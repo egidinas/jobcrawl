@@ -301,3 +301,26 @@ test('r3 slug: an API URL keeps the row\'s own slug rule (Workday tenant|wdN|sit
   assert.equal(b.provider, 'workday');
   assert.equal(b.slug, providers.workday.detect('https://borgwarner.wd5.myworkdayjobs.com/BorgWarner_Careers'));
 });
+
+test('r5 follow: a platform marker with no source (wp-job-manager) does not stop the follow to the careers page', async () => {
+  const site = {
+    'https://acme.example/': '<div class="wp-job-manager">x</div><a href="/career/">Karriere</a>',
+    'https://acme.example/career/': '<a href="https://acme.recruitee.com/o/job-1">Job</a>',
+  };
+  const seen = [];
+  const r = await detect({ url: 'https://acme.example/', fetch: async (u) => { seen.push(u); return page(u, site[u]); }, lookupImpl: publicDns });
+  assert.equal(seen.length, 2);
+  assert.equal(best(r.candidates).provider, 'recruitee');
+  assert.equal(best(r.candidates).slug, 'acme');
+});
+
+test('r5 rank: of two boards with the same evidence, the tenant named like the page\'s own domain wins (loftorbital, not loftfederal)', () => {
+  const html = '<a href="https://boards.greenhouse.io/loftfederal">Federal</a><a href="https://jobs.lever.co/loftorbital/">Jobs</a>';
+  const r = detectOffline({ url: 'https://loftorbital.com/careers/', html });
+  const b = best(r.candidates);
+  assert.equal(b.provider, 'lever');
+  assert.equal(b.slug, 'loftorbital');
+  // the other order of the links does not change the answer
+  const r2 = detectOffline({ url: 'https://loftorbital.com/careers/', html: html.split('</a>').reverse().join('</a>') });
+  assert.equal(best(r2.candidates).provider, 'lever');
+});

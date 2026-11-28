@@ -230,3 +230,36 @@ Decision: the lower bound of the headline gap is below 0, so **v1 stays the defa
 provider drops beyond noise, but v2's follow rule loses recall on ashby (-0.04 F1), lever (-0.10), greenhouse (-0.04), recruitee (-0.06) in the
 two-page tier. workday (6) and successfactors (4) are below the 10-row evaluability line. v2's one-page edge is small and comes from the `custom`
 class and successfactors precision.
+
+## Round 5: recall loss of round 4 (r4 is now a DEV set)
+
+Round 4's rows were read to find the cause, so **r4 is spent as a hold-out; everything below on it is dev**. The default stays v1. Flipping it needs a
+new frozen set (round 6) that nothing here was tuned on.
+
+**Cause.** Of the 5 rows v1 got right and v2 got wrong (`r4-rows.json`), none was a follow overriding a direct hit on page 1 (page 1 named no source on 4 of 5):
+- 3 rows (orasio lever, enact ashby, chaos greenhouse): the follow page names the vendor but not the tenant (`https://jobs.eu.lever.co/${LEVER_COMPANY}`, a
+  templated board URL). v1 reports the provider without a slug; v2 reports a source only when it can read a slug (`best()`), so the row is `custom`. This is a design
+  choice, not a bug (see the slug-less diagnostic below).
+- 1 row (eleqtron recruitee): page 1 carries a `wp-job-manager` platform marker with no provider; `namedSource` counted it as "the page named a source", so the follow rule
+  was switched off and the Recruitee link one click away was never read. **Bug, fixed**: only a candidate with a provider counts.
+- 1 row (loftorbital lever): the careers page links two boards with identical evidence (`lever.co/loftorbital`, `greenhouse.io/loftfederal`, a sister brand); v2 picked greenhouse
+  by registry order, v1 by link order. **Fixed**: among readable candidates with a tenant slug, the one named like the page's own domain ranks first (`own`).
+
+**Slug-less diagnostic (not adopted).** `eval-detect.mjs --slugless 0.3` also counts a named ATS whose slug could not be read. On r4 dev it removes all 3 remaining losses
+(6 wins / 0 losses, macro-F1 0.415) but costs macro-F1 versus the fixed strict scorer (0.426) through new false positives, and on the 41 rechecked r2 rows it removes v2's whole
+gain (0.185 vs 0.238; new `custom -> workable` false positive). v2 keeps naming only sources it can read.
+
+| set | rows | v1 | v2 (round 4) | v2 (round 5) | gap v2-new minus v1, 95 % | wins / losses (new) |
+|---|---|---|---|---|---|---|
+| r4, two-page, **dev** | 290 | 0.395 | 0.421 | **0.426** | [-0.020, +0.066] | 6 / 3 |
+| r2, two-page, regression (41 of 134 rows, see below) | 41 | 0.185 | 0.238 | 0.238 | [+0.018, +0.167] | 4 / 0 |
+| r1 hold-out, one page, regression | 101 | 0.694 | 0.718 | 0.718 | [0.000, +0.075] | 2 / 0 |
+| r1 dev, one page, regression | 356 | 0.670 | 0.667 | 0.667 | [-0.053, +0.041] | 5 / 2 |
+
+r4 dev per class (`results/r5-r4dev-perclass.tsv`), F1 v2 round 4 to round 5: lever 0.67 to 0.72 (v1 0.77), recruitee 0.76 to 0.82 (v1 0.82), greenhouse 0.70 to 0.71
+(v1 0.74), ashby 0.65 (v1 0.69); others unchanged. No class gap is below 0 beyond noise.
+
+**Limits.** The r2 pages were fetched again for this check (386 requests, robots.txt strict, 1.5 s apart); only 41 of 134 rows still have the pinned sha1 (93 pages changed since), so
+the r2 line is a 41-row subset and its absolute numbers are not the published 0.181 / 0.208. The r2 and r1 numbers are unchanged by the fix (both fixes act on a second page or on a tie).
+The two fixes were found on 2 rows of the dev set: expect no measurable effect on a fresh set beyond those cases.
+Tests: `core/tests/detect.test.mjs` (two new, both fail on the old code); suite 565/565.

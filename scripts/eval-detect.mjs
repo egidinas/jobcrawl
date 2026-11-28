@@ -2,7 +2,7 @@
 // Detector benchmark (JOBCRAWLX row 2A.5): detector v1 (what ships) vs detector v2 (core/detect) on the frozen split.
 //
 //   node scripts/eval-detect.mjs --split holdout|dev|all [--cache <evalcache dir>] [--tier page|url|both] [--out report.json]
-//        [--split-file bench/detect/split-v1.jsonl] [--pages-file bench/detect/split-v2.pages.jsonl] [--min-conf 0.4] [--boot 2000] [--log <file>] [--misses] [--json-only]
+//        [--split-file bench/detect/split-v1.jsonl] [--pages-file bench/detect/split-v2.pages.jsonl] [--min-conf 0.4] [--slugless <min conf>] [--boot 2000] [--log <file>] [--misses] [--json-only]
 //
 // Never touches the network: pages come from --cache only (the eval-detect page cache, <id>.json = { url, final, status, html, cname });
 // a row whose cached HTML no longer has the sha1 the split recorded is skipped and counted.
@@ -43,7 +43,9 @@ say(`start split=${SPLIT} rows=${rows.length} tier=${TIER} cache=${CACHE ?? '(no
 
 // v1 top-1: the first hit with a provider; v2 top-1: the best candidate at or above MIN (generic candidates map to 'custom')
 const v1Top = (hits) => hits.find((h) => h.provider) ?? null;
-const v2Top = (cands) => best(cands, { minConfidence: MIN });
+// --slugless <min>: classify by provider like v1 does, i.e. also accept a named ATS whose tenant slug could not be read (default off: a readable source is required)
+const SLUGLESS = opt('slugless') ? Number(opt('slugless')) : null;
+const v2Top = (cands, strict = false) => (SLUGLESS == null || strict ? best(cands, { minConfidence: MIN }) : best(cands, { minConfidence: MIN }) ?? cands.find((c) => c.provider && c.kind !== 'generic' && !c.slug && c.confidence >= SLUGLESS) ?? null);
 
 function scoreSet(list, key, { customClass = false } = {}) {
   const per = {};
@@ -168,7 +170,7 @@ if (TIER === 'url' || TIER === 'both') {
   const list = [];
   for (const r of rows) {
     const h1 = resolveEntry({ careers_url: r.url });
-    const t2 = v2Top(detectOffline({ url: r.url }).candidates);
+    const t2 = v2Top(detectOffline({ url: r.url }).candidates, true);
     list.push({ label: r.label, provider: r.provider, v1: cls(h1?.provider), v2: cls(t2?.provider), v2slugOk: !!t2 && (!r.slug || normSlug(t2.slug) === normSlug(r.slug)) });
     if (h1) v1hit++;
     if (h1 && t2 && h1.provider === t2.provider) { agree++; if (normSlug(h1.slug) === normSlug(t2.slug)) slugAgree++; else if (disagree.length < 25) disagree.push({ url: r.url, provider: h1.provider, v1: h1.slug, v2: t2.slug }); }

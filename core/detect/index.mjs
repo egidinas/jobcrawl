@@ -83,6 +83,16 @@ function slugRule(fp, evidenceUrl, pageUrl) {
   return null;
 }
 
+// A tenant slug that is the page's own company name (loftorbital on loftorbital.com, not loftfederal) is the employer's board; used as a
+// tie-break between two named sources with the same evidence (r5, dev r4: a careers page linking a second board of a sister brand).
+const alnum = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function ownSlug(slug, doms) {
+  const s = alnum(String(slug ?? '').split('|')[0].replace(/^https?:\/\//, '').split(/[./]/)[0]);
+  if (s.length < 4) return false;
+  for (const d of doms) { const l = alnum(String(d).split('.')[0]); if (l.length >= 4 && (l === s || l.includes(s) || s.includes(l))) return true; }
+  return false;
+}
+
 /** Everything a page references, by the tag that references it, plus meta generator values and JSON-LD blocks. */
 export function pageFeatures(html = '', pageUrl = '') {
   const refs = [];
@@ -216,7 +226,7 @@ export function detectOffline({ url = '', finalUrl = '', html = '', headers = nu
     const markupOnly = [...kinds.keys()].every((k) => ['markup', 'meta_generator', 'jsonld', 'inline'].includes(k));
     if (slug && !tenant) conf *= 0.75;
     else if (!slug && markupOnly) conf *= 0.75;
-    out.push({ provider: fp.provider, ...(fp.platform ? { platform: fp.platform } : {}), kind: fp.kind, slug, tenant, confidence: +conf.toFixed(3), hits: count, order: ORDER.get(fp.id) ?? 999, evidence: [...kinds.values()] });
+    out.push({ provider: fp.provider, ...(fp.platform ? { platform: fp.platform } : {}), kind: fp.kind, slug, tenant, own: ownSlug(slug, ownDoms), confidence: +conf.toFixed(3), hits: count, order: ORDER.get(fp.id) ?? 999, evidence: [...kinds.values()] });
   }
   if (html && content) out.push(...contentCandidates({ html, pageUrl, features, ats: out }));
   out.sort(byRank);
@@ -229,7 +239,7 @@ export const ATS_FLOOR = 0.4;
 // A named source without a slug (an unsupported tenant UI, a platform with no reader) is reported but is not a readable answer.
 const tierOf = (c) => (c.kind !== 'generic' && c.provider && c.slug && c.confidence >= ATS_FLOOR ? 1 : 0);
 // Within the readable tier, evidence that names a tenant outranks a slug made from the page's own address (r2).
-export const byRank = (a, b) => tierOf(b) - tierOf(a) || (tierOf(a) ? (b.tenant ? 1 : 0) - (a.tenant ? 1 : 0) : 0) || b.confidence - a.confidence || (b.slug ? 1 : 0) - (a.slug ? 1 : 0) || (a.order ?? 999) - (b.order ?? 999) || (b.hits ?? 0) - (a.hits ?? 0);
+export const byRank = (a, b) => tierOf(b) - tierOf(a) || (tierOf(a) ? (b.tenant ? 1 : 0) - (a.tenant ? 1 : 0) || (b.own ? 1 : 0) - (a.own ? 1 : 0) : 0) || b.confidence - a.confidence || (b.slug ? 1 : 0) - (a.slug ? 1 : 0) || (a.order ?? 999) - (b.order ?? 999) || (b.hits ?? 0) - (a.hits ?? 0);
 
 /** The one answer for a page: the first readable candidate in rank order at or above minConfidence, else null. */
 export function best(candidates, { minConfidence = ATS_FLOOR } = {}) {
@@ -260,7 +270,7 @@ export async function detect({ url, html, finalUrl, headers, cname = '', fetch: 
   let res = detectOffline({ url, finalUrl: page.final, html: page.html, headers: page.headers, cname });
   const top = best(res.candidates.filter((c) => c.kind !== 'generic'), { minConfidence: 0.8 });
   if (follow > 0 && !top) {
-    const next = followTarget(page.html, page.final, { namedSource: res.candidates.some((c) => c.kind !== 'generic') });
+    const next = followTarget(page.html, page.final, { namedSource: res.candidates.some((c) => c.kind !== 'generic' && c.provider) });
     if (next) {
       try {
         const p2 = await get(next);
