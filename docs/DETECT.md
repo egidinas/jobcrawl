@@ -213,3 +213,20 @@ Round 2's fresh hold-out is spent: these changes were found and checked on the r
   instead of `borgwarner|wd5|BorgWarner_Careers`.
 - **Dev split, one page:** macro-F1 unchanged (v2 0.667, v1 0.670); per-class F1 unchanged. v2 slug accuracy where the provider is
   right rose from 0.925 to 0.952. The follow-rule gain needs a two-page set to show up in F1.
+
+## Round 4: new frozen hold-out (292 rows, evaluated once)
+
+Protocol in `bench/detect/split-v4.meta.json`; set frozen at `f32f61f` (sha256 `2a64c567...b33d5`), pages pinned at `26d5d22`, both before any
+detector ran. Detector evaluated: jobcrawl main `0ac3d08`. 290 usable rows: custom 109, teamtailor 39, greenhouse 28, ashby 21, lever 16,
+personio 15, recruitee 13, workable 12, join 11, bamboohr 8, workday 6, successfactors 4, varbi 4, other 4. 128 of the inputs are employer websites
+found by `guess-sites.mjs` (name-verified guess, no ATS signal read); 157 are careers URLs on the employer's own host; 7 come from the profiler list.
+
+| set | rows | macro-F1 v1 | macro-F1 v2 | gap 95 % | wins / losses |
+|---|---|---|---|---|---|
+| **two-page (headline)** | 290 | 0.395 | 0.421 | **[-0.025, +0.057]** | 6 / 5 |
+| one page (secondary) | 290 | 0.266 | 0.291 | [+0.001, +0.055] | 6 / 0 |
+
+Decision: the lower bound of the headline gap is below 0, so **v1 stays the default**. Per class (`bench/detect/results/r4-perclass.tsv`): no major
+provider drops beyond noise, but v2's follow rule loses recall on ashby (-0.04 F1), lever (-0.10), greenhouse (-0.04), recruitee (-0.06) in the
+two-page tier. workday (6) and successfactors (4) are below the 10-row evaluability line. v2's one-page edge is small and comes from the `custom`
+class and successfactors precision.
