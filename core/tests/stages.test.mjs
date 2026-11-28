@@ -10,11 +10,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openSqliteStore } from '../state/sqlite-store.mjs';
 import { runBoardOn } from '../run-board.mjs';
+import { LEGACY_RULES } from '../delta/board-delta.mjs';
+import { hostname } from 'node:os';
 import { runResolver } from '../resolve/resolver.mjs';
 import { stageMeta, plan, cacheKey, contentHash, StageError } from '../stages/contract.mjs';
 import { execStage, checkArgv, execEnv } from '../stages/exec.mjs';
 import { loadStages } from '../stages/load.mjs';
-import { runStages } from '../stages/runner.mjs';
+import { runStages, holderDead } from '../stages/runner.mjs';
 import { stageValues } from '../stages/outputs.mjs';
 import { normTitle } from '../stages/builtin/title-norm.mjs';
 
@@ -284,6 +286,62 @@ test('runner: text inputs reach the stage (excerpt, description); a changed desc
   await runResolver(store, { facts: () => ({}), config: { companies: [] }, now: () => T(21, 12) });
   const r = await run(store, refs, { all: true });
   assert.deepEqual([r.stages.txt.run, r.stages.txt.hit], [1, 3]);
+  store.close();
+});
+
+test('contract: textOutput defaults to true for exec stages, false for JS stages; must be a boolean', () => {
+  assert.equal(stageMeta({ id: 'a', version: '1', run() {} }).textOutput, false);
+  assert.equal(stageMeta(execStage({ id: 'e', version: '1', argv: [process.execPath, ECHO] })).textOutput, true);
+  assert.equal(stageMeta(execStage({ id: 'e', version: '1', argv: [process.execPath, ECHO], textOutput: false })).textOutput, false);
+  assert.throws(() => stageMeta({ id: 'a', version: '1', textOutput: 'yes', run() {} }), /textOutput/);
+});
+
+test('compact --closed-days drops text-bearing stage outputs of closed postings, keeps non-text ones and every open posting', async () => {
+  const dir = tmp();
+  let now = T(20).getTime();
+  const store = await openSqliteStore(dir, { storeText: true, clock: () => now });
+  await runBoardOn(store, { name: 'Acme' }, { read: { ok: true, items: ITEMS(), complete: true, emptyOk: true }, now: () => T(20) });
+  await runResolver(store, { facts: () => ({}), config: { companies: [] }, now: () => T(20, 12) });
+  const refs = ['title_norm', { exec: { id: 'clean', version: '1', argv: [process.execPath, ECHO], inputs: ['title', 'excerpt'] } }, count({ id: 'flags', textOutput: false }), count({ id: 'spans', textOutput: true })];
+  await run(store, refs);
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM stage_outputs').get().n, 16);
+  // 502-504 leave the board on day 22 (LEGACY rules: the first complete miss closes)
+  await runBoardOn(store, { name: 'Acme' }, { read: { ok: true, items: ITEMS().slice(0, 1), complete: true, emptyOk: true }, now: () => T(22), rules: LEGACY_RULES });
+  const by = () => Object.fromEntries(store.db.prepare('SELECT stage, COUNT(*) AS n FROM stage_outputs GROUP BY stage').all().map((r) => [r.stage, Number(r.n)]));
+  assert.equal(store.compact({ closedDays: 7, now: () => T(26).getTime(), vacuum: 'none' }).closed_derived_dropped, 0, 'closed 4 days ago: kept');
+  const dry = store.compact({ closedDays: 7, now: () => T(30).getTime(), vacuum: 'none', dryRun: true });
+  assert.equal(dry.closed_derived_dropped, 0);
+  assert.deepEqual(by(), { clean: 4, flags: 4, spans: 4, title_norm: 4 }, 'dry run drops nothing');
+  const rep = store.compact({ closedDays: 7, now: () => T(30).getTime(), vacuum: 'none' });
+  assert.equal(rep.closed_derived_dropped, 6);
+  assert.deepEqual(by(), { clean: 1, flags: 4, spans: 1, title_norm: 4 }, 'text-bearing outputs (exec default, textOutput: true) of the 3 closed postings went');
+  const openId = store.db.prepare("SELECT DISTINCT id FROM postings WHERE status = 'open'").get().id;
+  assert.deepEqual(Object.keys(stageValues(store, openId)).sort(), ['clean', 'flags', 'spans', 'title_norm']);
+  // only derived text left (posting text already gone): still dropped by a later compact
+  store.db.prepare("UPDATE stage_outputs SET text_output = 1 WHERE stage = 'flags'").run();
+  assert.equal(store.compact({ closedDays: 7, now: () => T(31).getTime(), vacuum: 'none' }).closed_derived_dropped, 3);
+  store.close();
+});
+
+test('lease: a holder on this host whose process is gone is taken over at once; a live or remote holder keeps it', async () => {
+  const { store } = await fixture();
+  const DEAD = 2147483646;   // no such pid
+  const far = Date.now() + 3600e3;
+  const put = (owner) => store.db.prepare("INSERT INTO leases (board, token, owner, expires) VALUES ('stages:stages', 'x', ?, ?) ON CONFLICT (board) DO UPDATE SET owner = excluded.owner, expires = excluded.expires").run(owner, far);
+  assert.equal(holderDead(`${hostname()}:${DEAD}:stages`), true);
+  assert.equal(holderDead(`${hostname()}:${DEAD}:stages`, { probe: () => { const e = new Error('perm'); e.code = 'EPERM'; throw e; } }), false, 'EPERM: alive under another user');
+  assert.equal(holderDead(`other-host:${DEAD}:stages`), false);
+  assert.equal(holderDead(`${hostname()}:${process.pid}:stages`), false);
+  put(`other-host:${DEAD}:stages`);
+  assert.match((await run(store, ['title_norm'])).skipped, /lease held/);
+  put(`${hostname()}:${process.ppid}:stages`);
+  assert.match((await run(store, ['title_norm'])).skipped, /lease held/, 'a live process on this host keeps its lease');
+  put(`${hostname()}:${DEAD}:stages`);
+  const lines = [];
+  const r = await run(store, ['title_norm'], { log: (l) => lines.push(l) });
+  assert.equal(r.stages.title_norm.ok, 4);
+  assert.ok(lines.some((l) => /lease-takeover: "stages:stages" was held by .*:2147483646:stages/.test(l)), lines.join('\n'));
+  assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM leases WHERE board = 'stages:stages'").get().n, 0, 'released after the run');
   store.close();
 });
 

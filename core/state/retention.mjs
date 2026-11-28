@@ -10,7 +10,8 @@
 //              (run-board.mjs) unless the run is started with --allow-readmit.
 //              VECTOR STORES (row 2B.2) DO NOT EXIST YET: the hook is `purgeHooks` below, called inside the same transaction with the purged
 //              ids; the embedding store registers a function there that deletes the vectors of those ids (and must be idempotent).
-// retention    closed_days: the text (posting_text, and the excerpt/description inside event and resolver bodies) of postings that closed more
+// retention    closed_days: the text (posting_text, the excerpt/description inside event and resolver bodies, and text-bearing stage outputs
+//              through closedTextHooks) of postings that closed more
 //              than N days ago is dropped, metadata kept. events_days: events older than N days are compacted away; the highest compacted
 //              event_id is the store's events_floor, and a bookmark below it gets a BOOKMARK_EXPIRED error (never a silent gap).
 // compact      applies the retention, then gives the pages back (incremental_vacuum, or VACUUM for a store created before auto_vacuum was on).
@@ -25,6 +26,12 @@ const CHUNK = 20000;
 
 /** Hooks called inside the purge transaction with ({ db, ids, boards }); the embedding/vector store (row 2B.2) plugs in here. */
 export const purgeHooks = [];
+/**
+ * Extensions that keep text derived from postings (stage outputs, row 2B.1) and must lose it with closed_days retention:
+ * { candidates(db) -> ids that are not open anywhere and still hold such text, drop({ db, ids }) -> rows removed }. drop runs inside the
+ * same transaction that drops the posting text.
+ */
+export const closedTextHooks = [];
 
 export const hashId = (id) => sha256(`id:${id}`);
 export const hashKey = (key) => sha256(`key:${key}`);
@@ -219,13 +226,19 @@ const fileBytes = (file) => { let n = 0; for (const f of [file, `${file}-wal`]) 
  */
 export function compact(store, { closedDays = null, eventsDays = null, vacuum = 'auto', dryRun = false, now = () => store.clock() } = {}) {
   const t0 = now();
-  const rep = { dry_run: !!dryRun, closed_days: closedDays, events_days: eventsDays, closed_text_dropped: 0, events_compacted: 0, events_floor: store.eventsFloor(),
+  const rep = { dry_run: !!dryRun, closed_days: closedDays, events_days: eventsDays, closed_text_dropped: 0, closed_derived_dropped: 0, events_compacted: 0, events_floor: store.eventsFloor(),
     expired_consumers: [], vacuum: 'none', bytes_before: store.file === ':memory:' ? 0 : fileBytes(store.file), bytes_after: 0 };
   // 1. closed postings' text
   if (closedDays) {
     const cutoff = t0 - closedDays * DAY;
-    const old = store.readTransaction((db) => db.prepare("SELECT p.id AS id, p.rec AS rec FROM postings p WHERE p.status <> 'open' AND EXISTS (SELECT 1 FROM posting_text t WHERE t.id = p.id)").all())
-      .filter((r) => { const c = closedAtOf(JSON.parse(r.rec)); return Number.isFinite(c) && c <= cutoff; }).map((r) => r.id);
+    const old = store.readTransaction((db) => {
+      const rows = db.prepare("SELECT p.id AS id, p.rec AS rec FROM postings p WHERE p.status <> 'open' AND EXISTS (SELECT 1 FROM posting_text t WHERE t.id = p.id)").all();
+      // ids whose only remaining text is derived (stage outputs): their posting rows too
+      const seen = new Set(rows.map((r) => r.id));
+      const extra = [...new Set(closedTextHooks.flatMap((h) => h.candidates(db)))].filter((i) => !seen.has(i));
+      for (const g of chunks(extra)) rows.push(...db.prepare(`SELECT id, rec FROM postings WHERE status <> 'open' AND id IN (${placeholders(g.length)})`).all(...g));
+      return rows;
+    }).filter((r) => { const c = closedAtOf(JSON.parse(r.rec)); return Number.isFinite(c) && c <= cutoff; }).map((r) => r.id);
     // an id listed open on another board keeps its text (posting_text is shared per id)
     const keep = new Set(store.readTransaction((db) => db.prepare("SELECT DISTINCT id FROM postings WHERE status = 'open'").all()).map((r) => r.id));
     const ids = [...new Set(old)].filter((i) => !keep.has(i));
@@ -244,6 +257,7 @@ export function compact(store, { closedDays = null, eventsDays = null, vacuum = 
         const upM = db.prepare('UPDATE resolver_members SET rec = ? WHERE board = ? AND id = ?');
         for (const e of db.prepare(`SELECT board, id, rec FROM resolver_members WHERE id IN (${ph})`).all(...g)) { const b = JSON.parse(e.rec); if (stripText(b)) upM.run(JSON.stringify(b), e.board, e.id); }
       }
+      for (const h of closedTextHooks) rep.closed_derived_dropped += Number(h.drop({ db, ids: g }) || 0);
     });
   }
   // 2. old events into a baseline epoch (the floor)

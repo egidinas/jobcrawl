@@ -56,7 +56,7 @@ Settings come from `profile.json` or the flags (flags win); unset means off:
 { "retention": { "closed_days": 90, "events_days": 365 } }
 ```
 
-- `closed_days`: the text (`posting_text`, plus the excerpt/description copies inside event and resolver bodies) of postings that closed more than N
+- `closed_days`: the text (`posting_text`, the excerpt/description copies inside event and resolver bodies, and text-bearing stage outputs, docs/STAGES.md) of postings that closed more than N
   days ago is dropped. Title, URL, location, dates and status stay. A posting that is open on another board keeps its text. A reappearing posting
   gets its text again at its next read.
 - `events_days`: events older than N days are removed. The highest removed `event_id` is the store's **events floor** (`store_meta`), the baseline

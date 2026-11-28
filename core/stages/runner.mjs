@@ -132,11 +132,27 @@ export function postingViews(db, ids) {
 
 // ---- lease -------------------------------------------------------------------------------------------------------------------------
 const leaseBoard = (consumer) => `stages:${consumer}`;
-function acquireLease(store, consumer, ttlMs, now) {
+/**
+ * Whether a live lease's holder is a dead process on this host: owner "<host>:<pid>:stages" with host = ours, pid not ours, and
+ * process.kill(pid, 0) failing with ESRCH (EPERM means the process exists under another user: alive). Holders on other hosts keep their
+ * lease until it expires.
+ */
+export function holderDead(owner, { host = hostname(), probe = (pid) => process.kill(pid, 0) } = {}) {
+  const m = /^(.*):(\d+):stages$/.exec(String(owner ?? ''));
+  if (!m || m[1] !== host) return false;
+  const pid = Number(m[2]);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try { probe(pid); return false; } catch (e) { return e?.code === 'ESRCH'; }
+}
+
+function acquireLease(store, consumer, ttlMs, now, log = () => {}) {
   const token = randomUUID(), board = leaseBoard(consumer);
   const ok = store.withTransaction((db) => {
-    const cur = db.prepare('SELECT expires FROM leases WHERE board = ?').get(board);
-    if (cur && cur.expires > now()) return false;
+    const cur = db.prepare('SELECT owner, expires FROM leases WHERE board = ?').get(board);
+    if (cur && cur.expires > now()) {
+      if (!holderDead(cur.owner)) return false;
+      log(`[stages] lease-takeover: "${board}" was held by ${cur.owner} (process gone on this host; lease would expire ${new Date(Number(cur.expires)).toISOString()}); taken now`);
+    }
     db.prepare('INSERT INTO leases (board, token, owner, expires) VALUES (?, ?, ?, ?) ON CONFLICT (board) DO UPDATE SET token = excluded.token, owner = excluded.owner, expires = excluded.expires')
       .run(board, token, `${hostname()}:${process.pid}:stages`, now() + ttlMs);
     return true;
@@ -181,7 +197,7 @@ export async function runStages(store, opts = {}) {
     const metas = worker.metas ?? await worker.start();
     const order = plan(metas, only);
     const ttl = Math.max(leaseMs, Math.max(...order.map((m) => m.timeoutMs), 0) + GRACE_MS + 60e3);
-    lease = acquireLease(store, consumer, ttl, clock);
+    lease = acquireLease(store, consumer, ttl, clock, log);
     if (!lease) { log(`[stages] skipped: lease "${leaseBoard(consumer)}" held by another run`); return { skipped: `stage runner lease held by another run (${consumer})` }; }
     const moveCursor = !all && !only?.length;
     const cursorKey = `cursor:${consumer}`;
@@ -212,7 +228,7 @@ export async function runStages(store, opts = {}) {
       const bt = Date.now();
       const views = store.readTransaction((db) => postingViews(db, ids));
       const work = [...views.values()].filter((v) => want.has(v.status));
-      const rows = [];                                   // [id, stage, key, status, value, prov, basis, error]
+      const rows = [];                                   // [id, stage, key, status, value, prov, basis, error, t, text_output]
       const keyOf = new Map();                           // `${stage}\u0000${id}` -> key (only for ok results: dependents need it)
       const valOf = new Map();                           // same -> v
       const line = [];
@@ -267,15 +283,15 @@ export async function runStages(store, opts = {}) {
             if (r.error != null) {
               const st = r.timeout ? 'timeout' : 'error';
               s[st]++; failures++;
-              rows.push([c.v.id, m.id, c.key, st, null, provenance(m), m.basis, String(r.error).slice(0, 2048), t]);
+              rows.push([c.v.id, m.id, c.key, st, null, provenance(m), m.basis, String(r.error).slice(0, 2048), t, m.textOutput ? 1 : 0]);
               if (errs.length < 3) errs.push(`${c.v.id}: ${String(r.error).slice(0, 200)}`);
             } else if (r.skip != null) {
               s.skipped++;
-              rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip) }), provenance(m), m.basis, null, t]);
+              rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip) }), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
             } else {
               s.ok++;
               const val = { v: r.v ?? null, ...(r.conf != null ? { conf: r.conf } : {}), ...(r.evidence != null ? { evidence: r.evidence } : {}) };
-              rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t]);
+              rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
               keyOf.set(`${m.id}\u0000${c.v.id}`, c.key); valOf.set(`${m.id}\u0000${c.v.id}`, val.v);
             }
           });
@@ -292,9 +308,9 @@ export async function runStages(store, opts = {}) {
         const gone = new Set();
         const live = db.prepare('SELECT 1 FROM resolver_groups WHERE id = ?'), dead = db.prepare('SELECT 1 FROM purged WHERE h = ?');
         for (const id of new Set(rows.map((r) => r[0]))) if (!live.get(id) || dead.get(hashId(id))) gone.add(id);
-        const ins = db.prepare(`INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, error, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        const ins = db.prepare(`INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, error, t, text_output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (id, stage, cache_key) DO UPDATE SET status = excluded.status, value = excluded.value, provenance = excluded.provenance, basis = excluded.basis,
-          error = excluded.error, t = excluded.t, attempts = stage_outputs.attempts + 1`);
+          error = excluded.error, t = excluded.t, text_output = excluded.text_output, attempts = stage_outputs.attempts + 1`);
         const drop = db.prepare('DELETE FROM stage_outputs WHERE id = ? AND stage = ? AND cache_key <> ?');
         for (const r of rows) {
           if (gone.has(r[0])) continue;

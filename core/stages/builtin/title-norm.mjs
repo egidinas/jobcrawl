@@ -18,6 +18,7 @@ export default {
   description: 'title normalisation: NFKC, gender tags removed and flagged, whitespace; key for grouping',
   inputs: ['title'],
   basis: 'derived',
+  textOutput: false,   // a title is metadata, kept by retention like the posting's own title
   output: { type: 'object', required: ['title', 'key', 'gender_tag'], properties: { title: { type: 'string' }, key: { type: 'string' }, gender_tag: { type: 'boolean' } } },
   timeoutMs: 10000,
   batch: 500,

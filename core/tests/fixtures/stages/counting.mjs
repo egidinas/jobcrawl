@@ -1,10 +1,10 @@
-// Test stage factory (stages.test.mjs): a configurable JS stage. options: { id, version, deps, corpus, inputs, timeoutMs, batch, mode, match, dir, delayMs }
+// Test stage factory (stages.test.mjs): a configurable JS stage. options: { id, version, deps, corpus, inputs, timeoutMs, batch, mode, match, dir, delayMs, textOutput }
 //   mode ok (default) | throw (on titles matching `match`) | hang (busy loop) | exit (process.exit) | purge (purges the first item's id in
 //   the store at `dir`, through its own connection, then answers normally)
 export default function counting(o = {}) {
   return {
     id: o.id ?? 'count', version: o.version ?? '1', deps: o.deps ?? [], corpus: o.corpus === true, inputs: o.inputs ?? ['title'],
-    timeoutMs: o.timeoutMs ?? 10000, batch: o.batch ?? 100,
+    timeoutMs: o.timeoutMs ?? 10000, batch: o.batch ?? 100, ...(o.textOutput != null ? { textOutput: o.textOutput } : {}),
     async run(items, ctx) {
       if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs * items.length));
       if (o.mode === 'hang') for (;;) { /* never answers */ }

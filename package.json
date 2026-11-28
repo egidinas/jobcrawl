@@ -32,6 +32,11 @@
     "./core/graceful": "./core/compat/graceful.mjs",
     "./core/mcp": "./core/mcp/serve.mjs",
     "./core/detect": "./core/detect/index.mjs",
+    "./core/stages": "./core/stages/runner.mjs",
+    "./core/stages/contract": "./core/stages/contract.mjs",
+    "./core/stages/exec": "./core/stages/exec.mjs",
+    "./core/stages/load": "./core/stages/load.mjs",
+    "./core/stages/outputs": "./core/stages/outputs.mjs",
     "./schemas/*": "./schemas/*",
     "./crawler/*": "./crawler/*",
     "./package.json": "./package.json"

@@ -1,7 +1,8 @@
 // Stage output tables of the SQLite store (row 2B.1; docs/STAGES.md). Created on first use by the stage runner, like the resolver's tables:
 // no store schema (user_version) change.
 //
-//   stage_outputs  (id, stage, cache_key) -> status ok|skipped|error|timeout, the value JSON { v, conf?, evidence? }, provenance
+//   stage_outputs  (id, stage, cache_key) -> status ok|skipped|error|timeout, the value JSON { v, conf?, evidence? }, provenance,
+//                  text_output (1: the value carries posting text, dropped by closed_days retention),
 //                  "<stage>@<version>", basis, time, attempts, error text. An ok/skipped row is the cache hit for its key; when a new key
 //                  succeeds, the older rows of that (id, stage) are removed, so a posting holds one current value per stage (plus failed
 //                  attempts at newer keys until they succeed).
@@ -9,18 +10,26 @@
 //
 // Purge: this module registers a purgeHook (retention.mjs) that deletes the stage outputs of purged ids inside the purge transaction. It is
 // imported by sqlite-store.mjs for that side effect, so every purge (CLI or library) removes stage outputs, whether or not stages ran.
-import { purgeHooks } from '../state/retention.mjs';
+import { purgeHooks, closedTextHooks } from '../state/retention.mjs';
 
 export const STAGE_DDL = `
 CREATE TABLE IF NOT EXISTS stage_outputs (id TEXT NOT NULL, stage TEXT NOT NULL, cache_key TEXT NOT NULL, status TEXT NOT NULL, value TEXT,
-  provenance TEXT NOT NULL, basis TEXT NOT NULL, t TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, error TEXT, PRIMARY KEY (id, stage, cache_key)) WITHOUT ROWID;
+  provenance TEXT NOT NULL, basis TEXT NOT NULL, t TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, error TEXT, text_output INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (id, stage, cache_key)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS stage_outputs_stage ON stage_outputs (stage, status);
 CREATE TABLE IF NOT EXISTS stage_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
 `;
 
 const hasTable = (db, name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 
-export function ensureStageTables(store) { store.withTransaction((db) => db.exec(STAGE_DDL)); }
+const hasTextCol = (db) => db.prepare('PRAGMA table_info(stage_outputs)').all().some((c) => c.name === 'text_output');
+export function ensureStageTables(store) {
+  store.withTransaction((db) => {
+    db.exec(STAGE_DDL);
+    // a table made by the first 2B.1 commit has no text_output column: add it (existing rows count as text, the cautious side)
+    if (!hasTextCol(db)) db.exec('ALTER TABLE stage_outputs ADD COLUMN text_output INTEGER NOT NULL DEFAULT 1');
+  });
+}
 
 /** The purge hook: removes every stage output of the purged ids (idempotent; a store without stage tables is left alone). */
 export function purgeStageOutputs({ db, ids }) {
@@ -33,6 +42,22 @@ export function purgeStageOutputs({ db, ids }) {
   return n;
 }
 if (!purgeHooks.includes(purgeStageOutputs)) purgeHooks.push(purgeStageOutputs);
+
+/** closed_days retention (retention.mjs compact): text-bearing stage outputs (text_output = 1) of postings open nowhere are dropped with the
+ *  posting text; other outputs (flags, codes, keys) stay. A posting that reopens is re-staged by the next reconcile (its rows are missing). */
+export const closedStageText = {
+  candidates(db) {
+    if (!hasTable(db, 'stage_outputs') || !hasTextCol(db)) return [];
+    return db.prepare("SELECT DISTINCT s.id AS id FROM stage_outputs s WHERE s.text_output = 1 AND NOT EXISTS (SELECT 1 FROM postings p WHERE p.id = s.id AND p.status = 'open')").all().map((r) => r.id);
+  },
+  drop({ db, ids }) {
+    if (!ids?.length || !hasTable(db, 'stage_outputs') || !hasTextCol(db)) return 0;
+    let n = 0;
+    for (let i = 0; i < ids.length; i += 500) { const g = ids.slice(i, i + 500); n += Number(db.prepare(`DELETE FROM stage_outputs WHERE text_output = 1 AND id IN (${g.map(() => '?').join(',')})`).run(...g).changes); }
+    return n;
+  },
+};
+if (!closedTextHooks.includes(closedStageText)) closedTextHooks.push(closedStageText);
 
 export function metaGet(db, k, d = null) { if (!hasTable(db, 'stage_meta')) return d; const r = db.prepare('SELECT v FROM stage_meta WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; }
 export function metaSet(db, k, v) { db.prepare('INSERT INTO stage_meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v').run(k, JSON.stringify(v)); }

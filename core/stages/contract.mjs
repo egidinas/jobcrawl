@@ -9,6 +9,8 @@
 //                                  runner's corpus version enters the cache key and a corpus bump re-runs it (and its dependents)
 //     packs: ['esco@1.2.1'],       reference data packs (§3.12) by name@version; model: 'name@version' for model stages
 //     basis: 'derived' | 'declared' | 'model:<name+version>',   provenance written with every value
+//     textOutput,                  true: the value carries posting text (cleaned text, spans), so closed_days retention drops it;
+//                                  false: flags, codes, keys stay. Default true for exec stages, false for JS stages. Not in the key.
 //     output: { JSON schema },     optional: the value is validated against it (core/schema/validate.mjs subset)
 //     timeoutMs: 30000, batch: 100,
 //     run(items, ctx) }            items [{ id, input, upstream }] -> one result per item, same order:
@@ -57,9 +59,11 @@ export function stageMeta(def) {
   if (!['derived', 'declared'].includes(basis) && !/^model:\S+$/.test(basis)) bad('basis must be derived, declared or model:<name+version>');
   const num = (k, d, max) => { const v = def[k] ?? d; if (!Number.isInteger(v) || v < 1 || v > max) bad(`${k} must be an integer 1..${max}`); return v; };
   if (def.output != null && (typeof def.output !== 'object' || Array.isArray(def.output))) bad('output must be a JSON schema object');
+  if (def.textOutput != null && typeof def.textOutput !== 'boolean') bad('textOutput must be true or false');
   return {
     api: STAGE_API, id: def.id, version: String(def.version), inputs, deps, corpus: def.corpus === true, packs: packs.sort(), model: def.model ?? null,
     basis, output: def.output ?? null, timeoutMs: num('timeoutMs', 30000, 3600000), batch: num('batch', 100, 10000), kind: def.kind ?? 'js',
+    textOutput: def.textOutput ?? (def.kind === 'exec'),
     description: typeof def.description === 'string' ? def.description : '',
   };
 }

@@ -21,6 +21,8 @@ export default {
   packs: [],                   // reference data packs, name@version (§3.12)
   model: null,                 // name@version for a model stage; basis defaults to model:<model>
   basis: 'derived',            // derived | declared | model:<name+version>: written with every value
+  textOutput: false,           // true: the value carries posting text (cleaned text, spans): closed_days retention drops it
+                               //   default true for exec stages, false for JS stages; not part of the cache key
   output: { type: 'object' },  // optional JSON schema (core/schema/validate.mjs subset); a value that fails it is an error
   timeoutMs: 30000, batch: 100,
   run(items, ctx) {            // items: [{ id, input, upstream }]; ctx: { stage: 'id@version', corpusVersion }
@@ -81,7 +83,9 @@ jobcrawl stages run --data <dir> [--stages <file.json> | --profile <dir>] [--con
   - Dependents of a failed posting are `blocked` and wait.
   - The next `--all` retries every failure, because error rows are never cache hits.
 - **Checkpoint**: stages run first, with no transaction open. Then one short `BEGIN IMMEDIATE` per batch writes the outputs and moves the
-  cursor (compare-and-swap), fenced by the runner's lease (`leases` row `stages:<consumer>`).
+  cursor (compare-and-swap), fenced by the runner's lease (`leases` row `stages:<consumer>`, owner `<host>:<pid>:stages`).
+  - A lease whose holder is a process on this host that no longer exists (`kill(pid, 0)` gives ESRCH) is taken over at once and logged
+    (`lease-takeover`). A holder on another host keeps it until it expires (10 min or more).
   - A crash before the commit redoes the batch from the old cursor. Outputs committed earlier are cache hits.
   - An id purged while its batch was running (tombstoned, or gone from the resolver) is not written.
 - **Feedback** on stderr: a `[stages] start:` line, one `[stages] batch n:` line per batch (postings, run/hit per stage, seconds, rate),
@@ -139,10 +143,15 @@ The tables are created by the first `stages run`, beside the resolver's. The sto
 - Library: `stageValues(store, id)` (`core/stages/outputs.mjs`) returns a posting's current values.
 - `jobcrawl purge` deletes a posting's stage outputs in the purge transaction (docs/PURGE.md). The hook is registered by
   `core/stages/outputs.mjs`, which the SQLite store always loads.
+- `jobcrawl compact --closed-days n` (retention) drops the **text-bearing** outputs (`textOutput`, column `text_output`) of postings that closed
+  more than n days ago and are open on no board, in the same transaction as their posting text; other outputs (flags, codes, keys) stay. The
+  report counts them as `closed_derived_dropped`. A posting that reopens is re-staged by the next `--all`.
+- Library: `import { runStages } from '@egidinas/jobcrawl/core/stages'`, plus `/core/stages/contract`, `/exec`, `/load`, `/outputs`.
 
 ## Not yet
 
 - The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`, and `embed` (row 2B.2).
 - Data pack installation (§3.12): `packs` is part of the key, but nothing checks yet that a pack is installed.
-- `compact --closed-days` does not drop stage outputs of closed postings. Text-bearing stage values, such as a cleaned description, are
-  kept until purge.
+- A persistent exec process (one program kept across batches, for slow-starting Python models): with the embed stage, row 2B.2. Today an
+  exec program starts once per batch.
+- Per-board corpus versions: decided with `shape_text` (2B.x). Today there is one corpus version per store.

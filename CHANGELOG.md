@@ -13,7 +13,9 @@ This file groups the history by period, newest first. The commit log has the det
   (a throwing, hanging or exiting stage fails its postings, never the runner; per-stage timeout), one short checkpoint transaction per batch
   (crash/resume), outputs in `stage_outputs` with provenance `stage@version`; purge removes them. `exec` stages run external programs with
   argv only (no shell), JSON lines over stdin/stdout, an environment allowlist and scrubbed stderr. Reference stages: built-in `title_norm`.
-  New tables are created on first use; the store schema version stays 2.
+  New tables are created on first use; the store schema version stays 2. `compact --closed-days` drops text-bearing stage outputs
+  (`textOutput`, default on for exec stages) of closed postings; a dead same-host lease holder is taken over at once; `core/stages` is
+  exported.
 - **Takedown, retention, compaction (row 2B.5; SQLite store, nothing runs by default; docs/PURGE.md)**: `jobcrawl purge --url|--id|--board
   [--reason] [--dry-run]` removes a posting from the posting rows, stored text, ids/aliases, event bodies and resolver rows (so from every output and
   the search index), leaves a content-free tombstone (hashes, time, reason) that suppresses re-admission unless `run --allow-readmit`, and appends a
