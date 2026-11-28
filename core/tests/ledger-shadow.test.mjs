@@ -53,3 +53,32 @@ test('ledger-shadow refuses to run without a routing file (it would rewrite ever
   assert.notEqual(out.status, 0);
   assert.match(out.stderr, /needs --routing/);
 });
+
+test('ledger-shadow attribution: a disabled duplicate entry does not set the provider; a name with two enabled providers is skipped', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'jcx-ls3-'));
+  const store = join(dir, 'store'), lcFile = join(dir, 'state.json'), ledger = join(dir, 'ledger.json'), routing = join(dir, 'routing.json');
+  writeFileSync(routing, JSON.stringify({ schema: 'routing/v1', providers: { lever: 'shadow', ashby: 'shadow', greenhouse: 'shadow' } }));
+  writeFileSync(join(dir, 'companies.json'), JSON.stringify({ tracked_companies: [
+    { name: 'Gamma', provider: 'ashby', slug: 'gamma' }, { name: 'Gamma', provider: 'pinpoint', slug: 'gamma', enabled: false },   // disabled last entry
+    { name: 'Delta', provider: 'lever', slug: 'delta' }, { name: 'Delta', provider: 'pinpoint', slug: 'delta' },                    // two enabled
+  ] }));
+  mkdirSync(store, { recursive: true });
+  const L = (b, n) => `https://jobs.example.com/${b}/${n}`;
+  const fetchAt = Date.UTC(2026, 10, 28, 1, 0, 0), readAt = fetchAt + 10 * 60000;
+  const urls = {};
+  for (const b of ['Gamma', 'Delta']) {
+    const r = applyRun(openBoard(store, b), { ok: true, items: [L(b, 1), L(b, 2)].map((u) => ({ url: u, title: 'T' })) }, { board: b, now: new Date(readAt) });
+    commitRun(store, b, r.state, r.events);
+    for (const u of [L(b, 1), L(b, 2)]) urls[u] = [b, '2026-11-28', 0, fetchAt];
+  }
+  writeFileSync(lcFile, JSON.stringify({ urls }));
+  const out = cli(['ledger-shadow', '--shadow', store, '--lifecycle', lcFile, '--ledger', ledger, '--routing', routing, '--companies', join(dir, 'companies.json'), '--json']);
+  assert.equal(out.status, 0, out.stderr);
+  const r = JSON.parse(out.stdout);
+  assert.deepEqual(r.verdicts, { pass: 1 });
+  assert.equal(r.skipped.ambiguous, 1);
+  const led = JSON.parse(readFileSync(ledger, 'utf8'));
+  assert.equal(led.boards.Gamma.provider, 'ashby');
+  assert.equal(led.boards.Gamma.route, 'shadow');
+  assert.equal(led.boards.Delta, undefined, 'an ambiguous board is never recorded');
+});

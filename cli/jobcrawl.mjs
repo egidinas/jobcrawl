@@ -378,14 +378,23 @@ switch (cmd) {
     try { routing = loadRouting(routingFile); } catch (e) { fail(e.message); }
     const idx = lifecycleIndex(pathResolve(lc));
     const ledger = loadLedger(pathResolve(lf));
-    // the provider of each board (for the provider routes in the ledger), from --companies when given
-    const providerOf = new Map();
+    // the provider of each board (for the provider routes in the ledger), from --companies when given. Only enabled entries count (the
+    // crawl reads no other; a disabled duplicate used to win as the last entry: "Agility Robotics" greenhouse + disabled pinpoint was
+    // recorded as pinpoint/legacy). A name with enabled entries of two providers is ambiguous: the lifecycle state keys urls by board
+    // name, so its last fetch may be either entry's and same-fetch parity is undefined; such a board is skipped (counted), never recorded.
+    const providerOf = new Map(), ambiguous = new Set();
     if (opt('companies')) {
       const { resolve: resolveEntry } = await import('../crawler/providers.mjs');
-      for (const e of JSON.parse(readFileSync(pathResolve(opt('companies')), 'utf8')).tracked_companies ?? []) if (e?.name) providerOf.set(e.name, resolveEntry(e)?.provider ?? e.provider ?? null);
+      for (const e of JSON.parse(readFileSync(pathResolve(opt('companies')), 'utf8')).tracked_companies ?? []) {
+        if (!e?.name || e.enabled === false) continue;
+        const p = resolveEntry(e)?.provider ?? e.provider ?? null;
+        if (providerOf.has(e.name) && providerOf.get(e.name) !== p) ambiguous.add(e.name);
+        providerOf.set(e.name, p);
+      }
     }
-    const reports = [], skipped = { no_read: 0, no_fetch: 0, gap: 0, recorded: 0 };
+    const reports = [], skipped = { no_read: 0, no_fetch: 0, gap: 0, recorded: 0, ambiguous: 0 };
     for (const board of listBoards(pathResolve(store))) {
+      if (ambiguous.has(board)) { skipped.ambiguous++; continue; }
       // read-only: state.json as committed (openBoard could repair a log a running shadow hook is just committing)
       let st;
       try { st = JSON.parse(readFileSync(join(pathResolve(store), 'boards', boardKey(board), 'state.json'), 'utf8')); } catch { skipped.no_read++; continue; }
