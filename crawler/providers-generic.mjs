@@ -72,6 +72,9 @@ export function itemsOf(body, list) {
   return { items: [...body.matchAll(re)].map((m) => m[0]), total: 0 };
 }
 
+/** A URL-fragment slug: an id is kept (letters, digits, - _ .), a title is lowercased, de-accented and hyphenated. */
+const anchorSlug = (v = '') => String(v).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+
 /** One item -> job fields. JSON: dot paths. HTML: regexes with one capture group (first match), applied to the item text. */
 export function fieldsOf(item, list) {
   const f = list.fields ?? {};
@@ -82,10 +85,19 @@ export function fieldsOf(item, list) {
     const m = item.match(new RegExp(spec, 's'));
     return m ? text(m[1] ?? m[0]) : '';
   };
-  let url = pick('url');
-  if (!url && list.kind === 'html') url = text(item.match(/href="([^"]+)"/)?.[1] ?? '');
-  if (url && list.url_base) { try { url = new URL(decode(url), list.url_base).href; } catch { url = ''; } }
   const title = pick('title') || (list.kind === 'json' ? '' : text(item.match(/<a[^>]*>([\s\S]*?)<\/a>/)?.[1] ?? ''));
+  let url;
+  if (list.url_from === 'anchor') {
+    // On-page jobs without their own URL (tabs, accordions): <page url>#<fragment>, stable and distinct per job. The fragment is
+    // fields.anchor (an element id, e.g. the tab panel's) when it yields one, else a slug of the title.
+    const frag = anchorSlug(pick('anchor')) || anchorSlug(title);
+    const page = list.url_base ?? '';
+    url = frag && /^https?:/.test(page) ? `${page.split('#')[0]}#${frag}` : '';
+  } else {
+    url = pick('url');
+    if (!url && list.kind === 'html') url = text(item.match(/href="([^"]+)"/)?.[1] ?? '');
+    if (url && list.url_base) { try { url = new URL(decode(url), list.url_base).href; } catch { url = ''; } }
+  }
   const out = { title: text(title), url, location: pick('location'), department: pick('department'), postedAt: isoDate(pick('postedAt')) };
   const desc = pick('description'); if (desc) out.description = list.kind === 'json' ? plainText(desc) : desc;
   const company = pick('company'); if (company) out.company = list.company_suffix ? `${company} ${list.company_suffix}` : company;
@@ -156,8 +168,12 @@ export const paginatedListConfig = `entry.list for provider "paginated_list":
   url          list URL template with {page} (first_page, default 1) and/or {offset} ((page - first_page) * page_size); required
   kind         "json" | "html"; required
   items        json: dot path to the item array (default: the first array in the document); html: a regular expression (flags gs), each match one item
-  fields       { title, url, location, department, postedAt, description, company }: json dot paths ("*" joins arrays), html regexes with one capture group
+  fields       { title, url, anchor (url_from "anchor" only), location, department, postedAt, description, company }: json dot paths ("*" joins arrays), html regexes with one capture group
   url_base     base for relative item URLs (default: the list URL)
+  url_from     "anchor": jobs that sit on the page itself without a URL of their own (tabs, accordions): each job's URL is
+               <url_base or the list URL>#<fragment>, distinct and stable; the fragment is the id captured by fields.anchor
+               (html regex with one capture group, e.g. the tab panel's id="(...)") or, without it, a slug of the title.
+               Default (unset): the URL comes from fields.url / the item's first href, as before.
   page_size    items per page (default 20): a shorter page ends the walk;  max_pages (default 200);  delay_ms between pages (default 500)
   total        json: dot path to the total count (optional, ends the walk early)
   method, headers, body   request options; {page}/{offset} are substituted in url and body

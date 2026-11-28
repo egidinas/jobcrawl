@@ -205,3 +205,20 @@ test('jobsFromJsonLd: JSON-LD with raw newlines in strings or trailing commas is
   assert.equal(parseJsonLd('{"a":1}').a, 1);
   assert.equal(parseJsonLd('not json'), undefined);
 });
+
+test('paginated_list html url_from anchor: on-page tabs become distinct jobs with working #fragment links', async () => {
+  const PAGE = 'https://wpmsweden.se/sv/work-at-wpm';
+  const list = {
+    kind: 'html', url: PAGE, url_from: 'anchor', page_size: 20, delay_ms: 1,
+    items: String.raw`<div id="elementor-tab-content-\d+".*?</div>(?=\s*(?:<div class="elementor-tab-title|</div>))`,
+    fields: { title: String.raw`<h2><strong>([^<]*?)(?: s\S+kes till[^<]*)?</strong>`, anchor: String.raw`id="(elementor-tab-content-\d+)"` },
+  };
+  let jobs;
+  await withFetch(() => text('wpm-work-at-wpm.html'), async () => { jobs = await providers.paginated_list.fetch('x', { list }); });
+  assert.deepEqual(jobs.map((j) => j.title), ['Servicechef', 'Automationsansvarig', 'Servicetekniker']);
+  assert.deepEqual(jobs.map((j) => j.url), [1391, 1392, 1393].map((n) => `${PAGE}#elementor-tab-content-${n}`));
+  // without fields.anchor the fragment is a slug of the title; default behaviour (no url_from) is unchanged
+  const bare = fieldsOf('<div>x</div><h2>Räddningschef Ö</h2>', { kind: 'html', url_from: 'anchor', url_base: PAGE, fields: { title: '<h2>([^<]*)</h2>' } });
+  assert.equal(bare.url, `${PAGE}#raddningschef-o`);
+  assert.equal(fieldsOf('<a href="/j/1">T</a>', { kind: 'html', url_base: PAGE, fields: {} }).url, 'https://wpmsweden.se/j/1');
+});
