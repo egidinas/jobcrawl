@@ -9,7 +9,7 @@ This file groups the history by period, newest first. The commit log has the det
   `pack.json` (name, version, licence, attribution, stages, sinks, sha256 and size of every file); its digest is the sha256 of the `pack.json` bytes.
   `jobcrawl packs build|digest|install|verify|list`: install only when the consumer's `packs.lock.json` pins `name@version` to that digest
   (`--pin` writes a missing pin, never changes one); a strict zero-dependency tar reader (no links, `..`, absolute paths) and a deterministic
-  writer. Stage refs `{ "pack": "atlas@0.1.0", "stage": ... }`: the loader verifies the pack (every file re-hashed, every run) before importing any
+  writer. Stage refs `{ "pack": "atlas@0.1.1", "stage": ... }`: the loader verifies the pack (every file re-hashed, every run) before importing any
   of its code; the runner refuses a stage whose pack (or declared `packs`) does not verify, with its dependents, runs the others, holds the
   cursor and exits 2 (closes 2B.1 open question 7). The **atlas pack** holds MADE's 57 board functions and made-ext (the core stages carry none of it):
   `board_function` (the board's title-only function model, golden-tested: exact function / second function / confidence agreement with
@@ -20,6 +20,11 @@ This file groups the history by period, newest first. The commit log has the det
   (`row_id`), one file per ~5,000 rows committed as it goes (bounded memory; `bench/outbox-rss.mjs`); a purge scrubs the sink's files and sends a delete by hash. `examples/systemd/jobcrawl-stages.service` runs the stage runner with
   `--max-old-space-size=32 --max-semi-space-size=1` as node arguments. New tables (`outbox_emitted`, `outbox_deletes`) are created on first use:
   store `user_version` stays 2.
+  atlas@0.1.1 (coordinator answers): `embed_atlas` model `ax_b03` (the live service's model_id), no revision in the pack (the deployment sets it),
+  bearer key from an environment variable named by `http.authEnv` (EnvironmentFile in the example unit); data files' licence "not declared (all
+  rights reserved) until the owner decides", code MIT; refuse + hold cursor + exit 2 kept and documented as a change to §3.10; `held_out` stays
+  null (the importer decides); the outbox sends a retraction delete (`{op: "delete", posting_id_sha256, stage, cache_key}`) when a stage later
+  skips a posting whose value it had sent (embed: its vector removed).
 - **Embed stage, persistent exec, vector storage (row 2B.2; SQLite store, nothing runs by default; docs/EMBED.md)**: `embed` is a built-in stage with two
   pluggable backends, both outside the core process (no in-process ONNX): `http` (POST batches to a configured encoder endpoint; token from a named
   environment variable, never logged or stored; retries, no redirects) and `exec` (a persistent program speaking JSON lines; a reference script and

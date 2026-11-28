@@ -139,7 +139,7 @@ test('install: refused without a pin or with a different pin; --pin writes a mis
 
 test('the atlas pack in this repo verifies: pack.json lists every file with its current sha256', () => {
   const p = readPack(ATLAS);
-  assert.equal(p.ref, 'atlas@0.1.0');
+  assert.equal(p.ref, 'atlas@0.1.1');
   assert.deepEqual(Object.keys(p.manifest.stages).sort(), ['board_function', 'embed_atlas']);
   assert.ok(p.manifest.sinks.atlasdb);
   assert.equal(p.manifest.files.find((f) => f.path === 'data/functions.json').sha256, '936f1232423006c624de46046c0def0b61c4ad364573f5cc284b53e067559970', 'functions.json as published (madenetwork.de jobcrawl-profile)');
@@ -239,7 +239,7 @@ test('board_function through the runner from an installed atlas pack: provenance
   const prof = profileWith();
   const lockFile = join(prof, 'packs.lock.json');
   installPack({ source: ATLAS, dataDir: dir, lockFile, pinIt: true });
-  const r = await runStages(store, { refs: [{ pack: 'atlas@0.1.0', stage: 'board_function' }], baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
+  const r = await runStages(store, { refs: [{ pack: 'atlas@0.1.1', stage: 'board_function' }], baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
   assert.equal(r.stages.board_function.ok, 4);
   const rows = store.db.prepare("SELECT value, provenance, basis FROM stage_outputs WHERE stage = 'board_function' ORDER BY id").all();
   assert.ok(rows.every((x) => x.provenance === 'board_function@1' && x.basis === 'model:made-fn-title@a9812f37'));
@@ -333,21 +333,56 @@ test('embed http default format is unchanged (OpenAI style body, one request per
   } finally { await new Promise((r) => { srv.close(r); srv.closeAllConnections?.(); }); }
 });
 
-test('embed_atlas preset from the atlas pack: profile options merge over the preset (url), vectors stored with model atlas_v3@v3c', async () => {
-  const srv = await atlasService();
+test('embed_atlas preset: model ax_b03, the deployment sets revision, url and the bearer key env name; vectors stored as ax_b03@<revision>', async () => {
+  const srv = await atlasService({ modelId: 'ax_b03', token: 'key-from-file-123' });
+  const { dir, store } = await fixture();
+  process.env.JC_TEST_ATLAS_KEY = 'key-from-file-123';
+  try {
+    const prof = profileWith();
+    const lockFile = join(prof, 'packs.lock.json');
+    installPack({ source: ATLAS, dataDir: dir, lockFile, pinIt: true });
+    const preset = readPack(ATLAS).manifest.stages.embed_atlas.options;
+    assert.equal(preset.model, 'ax_b03'); assert.equal(preset.revision, undefined, 'no invented revision in the pack');
+    assert.equal(preset.http.authEnv, undefined, 'no key or key name in the pack');
+    await assert.rejects(loadStages([{ pack: 'atlas@0.1.1', stage: 'embed_atlas', options: { http: { url: srv.url } } }], prof, { packs: { dataDir: dir, lockFile } }), /revision/, 'without a revision the stage does not load');
+    const refs = [{ pack: 'atlas@0.1.1', stage: 'embed_atlas', options: { revision: 'deploy-1', http: { url: srv.url, authEnv: 'JC_TEST_ATLAS_KEY' } } }];
+    const r = await runStages(store, { refs, baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
+    assert.equal(r.stages.embed_atlas.ok, 4);
+    assert.ok(srv.seen.every((s) => s.body.kind === 'doc' && s.body.dim === 768 && s.headers.authorization === 'Bearer key-from-file-123'));
+    const v = store.db.prepare("SELECT model, dim, dtype FROM vectors WHERE stage = 'embed_atlas'").all();
+    assert.equal(v.length, 4); assert.ok(v.every((x) => x.model === 'ax_b03@deploy-1' && x.dim === 768 && x.dtype === 'f16'));
+    assert.ok(!JSON.stringify(store.db.prepare('SELECT * FROM stage_outputs').all()).includes('key-from-file-123'), 'the key is never stored');
+    const meta = (await loadStages(refs, prof, { packs: { dataDir: dir, lockFile } }))[0].meta;
+    assert.deepEqual(meta.packs, [], 'a preset of a built-in does not carry the pack in its key (a new pack version does not re-embed)');
+  } finally { delete process.env.JC_TEST_ATLAS_KEY; store.close(); await srv.close(); }
+});
+
+test('outbox: a value the stage later skips (embed: no text left, vector removed) is retracted by a delete row for that stage', async () => {
+  const srv = await atlasService({ modelId: 'ax_b03' });
   const { dir, store } = await fixture();
   try {
     const prof = profileWith();
     const lockFile = join(prof, 'packs.lock.json');
     installPack({ source: ATLAS, dataDir: dir, lockFile, pinIt: true });
-    const refs = [{ pack: 'atlas@0.1.0', stage: 'embed_atlas', options: { http: { url: srv.url } } }];
-    const r = await runStages(store, { refs, baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
-    assert.equal(r.stages.embed_atlas.ok, 4);
-    assert.ok(srv.seen.every((s) => s.body.kind === 'doc' && s.body.dim === 768));
-    const v = store.db.prepare("SELECT model, dim, dtype FROM vectors WHERE stage = 'embed_atlas'").all();
-    assert.equal(v.length, 4); assert.ok(v.every((x) => x.model === 'atlas_v3@v3c' && x.dim === 768 && x.dtype === 'f16'));
-    const meta = (await loadStages(refs, prof, { packs: { dataDir: dir, lockFile } }))[0].meta;
-    assert.deepEqual(meta.packs, [], 'a preset of a built-in does not carry the pack in its key (a new pack version does not re-embed)');
+    const refs = [{ pack: 'atlas@0.1.1', stage: 'embed_atlas', options: { revision: 'r1', http: { url: srv.url } } }];
+    await runStages(store, { refs, baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
+    const out = join(dir, 'ob');
+    const o = { sink: 'atlasdb', dir: out, stages: ['embed_atlas'], log: quiet };
+    assert.deepEqual((await runOutbox(store, o)).rows, { posting: 4, value: 4, delete: 0 });
+    const target = store.db.prepare("SELECT id FROM vectors WHERE stage = 'embed_atlas' ORDER BY id LIMIT 1").get().id;
+    const sentKey = store.db.prepare("SELECT key FROM outbox_emitted WHERE sink = 'atlasdb' AND id = ? AND part = 'embed_atlas'").get(target).key;
+    // the runner's commit of a skip at a new key (as embed does when a posting has no text left): a skipped row, the vector removed
+    store.withTransaction((db) => {
+      db.prepare("INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, t, text_output) VALUES (?, 'embed_atlas', ?, 'skipped', ?, 'embed_atlas@x', 'model:ax_b03@r1', ?, 0)").run(target, `sk1_${'f'.repeat(64)}`, JSON.stringify({ skip: 'no text to embed' }), new Date().toISOString());
+      db.prepare("DELETE FROM vectors WHERE id = ? AND stage = 'embed_atlas'").run(target);
+    });
+    const r = await runOutbox(store, o);
+    assert.deepEqual(r.rows, { posting: 0, value: 0, delete: 1 });
+    const del = outRows(out).filter((x) => x.op === 'delete');
+    assert.equal(del.length, 1);
+    assert.deepEqual([del[0].stage, del[0].cache_key, del[0].posting_id_sha256], ['embed_atlas', sentKey, hashId(target)]);
+    assert.equal(del[0].posting_id, undefined, 'same shape as the purge delete (hash, no id)');
+    assert.deepEqual((await runOutbox(store, o)).rows, { posting: 0, value: 0, delete: 0 }, 'retracted once');
   } finally { store.close(); await srv.close(); }
 });
 
@@ -355,13 +390,13 @@ test('embed_atlas preset from the atlas pack: profile options merge over the pre
 const outRows = (dir) => readdirSync(dir).filter((f) => f.endsWith('.ndjson')).sort().flatMap((f) => readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
 
 test('outbox: only added or changed rows, with lineage; a second run sends nothing; vectors ride along; purge scrubs the files and sends a delete', async () => {
-  const srv = await atlasService();
+  const srv = await atlasService({ modelId: 'ax_b03' });
   const { dir, store } = await fixture();
   try {
     const prof = profileWith();
     const lockFile = join(prof, 'packs.lock.json');
     installPack({ source: ATLAS, dataDir: dir, lockFile, pinIt: true });
-    const refs = [{ pack: 'atlas@0.1.0', stage: 'board_function' }, { pack: 'atlas@0.1.0', stage: 'embed_atlas', options: { http: { url: srv.url } } }];
+    const refs = [{ pack: 'atlas@0.1.1', stage: 'board_function' }, { pack: 'atlas@0.1.1', stage: 'embed_atlas', options: { revision: 'r1', http: { url: srv.url } } }];
     await runStages(store, { refs, baseDir: prof, packs: { dataDir: dir, lockFile }, log: quiet });
     const out = join(dir, 'outbox');
     const o = { sink: 'atlasdb', dir: out, stages: ['board_function', 'embed_atlas'], schema: 'atlasdb-outbox/1', log: quiet };
@@ -440,7 +475,7 @@ test('CLI: packs install (pin) / verify / list / digest; stages run refuses an u
   store.close();
   const prof = profileWith();
   const stagesFile = join(prof, 'stages.json');
-  writeFileSync(stagesFile, JSON.stringify({ stages: ['title_norm', { pack: 'atlas@0.1.0', stage: 'board_function' }] }));
+  writeFileSync(stagesFile, JSON.stringify({ stages: ['title_norm', { pack: 'atlas@0.1.1', stage: 'board_function' }] }));
   let r = cli(['stages', 'run', '--data', dir, '--stages', stagesFile, '--json']);
   assert.equal(r.status, 2, r.stderr);
   assert.match(JSON.parse(r.stdout).refused.board_function, /not pinned/);
@@ -449,29 +484,29 @@ test('CLI: packs install (pin) / verify / list / digest; stages run refuses an u
   r = cli(['packs', 'install', ATLAS, '--data', dir, '--lock', join(prof, 'packs.lock.json'), '--pin', '--json']);
   assert.equal(r.status, 0, r.stderr); assert.equal(JSON.parse(r.stdout).installed, true);
   r = cli(['packs', 'verify', '--data', dir, '--lock', join(prof, 'packs.lock.json')]);
-  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /^ok +atlas@0\.1\.0/);
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /^ok +atlas@0\.1\.1/);
   r = cli(['packs', 'digest', ATLAS, '--json']);
-  assert.equal(JSON.parse(r.stdout).digest, readLock(join(prof, 'packs.lock.json')).packs['atlas@0.1.0']);
+  assert.equal(JSON.parse(r.stdout).digest, readLock(join(prof, 'packs.lock.json')).packs['atlas@0.1.1']);
   r = cli(['stages', 'list', '--data', dir, '--stages', stagesFile]);
-  assert.match(r.stdout, /board_function@1\tjs\tfrom atlas@0\.1\.0/);
+  assert.match(r.stdout, /board_function@1\tjs\tfrom atlas@0\.1\.1/);
   r = cli(['stages', 'run', '--data', dir, '--stages', stagesFile, '--json']);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).stages.board_function.ok, 4);
-  r = cli(['outbox', 'run', '--data', dir, '--dir', join(dir, 'ob'), '--pack', 'atlas@0.1.0', '--sink', 'atlasdb', '--lock', join(prof, 'packs.lock.json'), '--json']);
+  r = cli(['outbox', 'run', '--data', dir, '--dir', join(dir, 'ob'), '--pack', 'atlas@0.1.1', '--sink', 'atlasdb', '--lock', join(prof, 'packs.lock.json'), '--json']);
   assert.equal(r.status, 0, r.stderr);
   const res = JSON.parse(r.stdout);
   assert.deepEqual(res.rows, { posting: 4, value: 4, delete: 0 }, 'embed_atlas did not run: only board_function values');
   r = cli(['outbox', 'status', '--data', dir, '--name', 'atlasdb', '--json']);
   assert.deepEqual(JSON.parse(r.stdout).parts.map((p) => [p.part, p.n]), [['_posting', 4], ['board_function', 4]]);
   // tampering is caught by verify (exit 2) and refuses the stage again
-  appendFileSync(join(dir, 'packs', 'atlas', '0.1.0', 'data', 'functions.json'), ' ');
+  appendFileSync(join(dir, 'packs', 'atlas', '0.1.1', 'data', 'functions.json'), ' ');
   r = cli(['packs', 'verify', '--data', dir, '--lock', join(prof, 'packs.lock.json')]);
-  assert.equal(r.status, 2); assert.match(r.stdout, /FAIL atlas@0\.1\.0.*sha256/);
+  assert.equal(r.status, 2); assert.match(r.stdout, /FAIL atlas@0\.1\.1.*sha256/);
 });
 
 test('examples: the atlas lock pins the digest of the pack in this repo; the stages unit runs with its heap flags (--max-old-space-size=32 --max-semi-space-size=1)', async () => {
   const lock = readLock(join(ROOT, 'examples', 'atlas', 'packs.lock.json'));
-  assert.equal(lock.packs['atlas@0.1.0'], readPack(ATLAS).digest, 'examples/atlas/packs.lock.json is stale: re-pin after `jobcrawl packs build packs/atlas`');
+  assert.equal(lock.packs['atlas@0.1.1'], readPack(ATLAS).digest, 'examples/atlas/packs.lock.json is stale: re-pin after `jobcrawl packs build packs/atlas`');
   const unit = readFileSync(join(ROOT, 'examples', 'systemd', 'jobcrawl-stages.service'), 'utf8');
   const flags = ['--max-old-space-size=32', '--max-semi-space-size=1'];
   for (const l of unit.split('\n').filter((x) => x.startsWith('ExecStart='))) assert.ok(flags.every((f) => l.includes(`node ${flags.join(' ')} `) && l.includes(f)), l);
@@ -480,12 +515,12 @@ test('examples: the atlas lock pins the digest of the pack in this repo; the sta
   store.close();
   const prof = tmp();
   cpSync(join(ROOT, 'examples', 'atlas', 'packs.lock.json'), join(prof, 'packs.lock.json'));
-  writeFileSync(join(prof, 'stages.json'), JSON.stringify({ stages: [{ pack: 'atlas@0.1.0', stage: 'board_function' }] }));
+  writeFileSync(join(prof, 'stages.json'), JSON.stringify({ stages: [{ pack: 'atlas@0.1.1', stage: 'board_function' }] }));
   assert.equal(cli(['packs', 'install', ATLAS, '--data', dir, '--profile', prof]).status, 0, 'installs against the example pin, no --pin needed');
   const r = spawnSync(process.execPath, ['--no-warnings', ...flags, CLI, 'stages', 'run', '--data', dir, '--profile', prof, '--stages', join(prof, 'stages.json'), '--json'], { encoding: 'utf8', env: ENV, input: '' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).stages.board_function.ok, 4);
-  const o = spawnSync(process.execPath, ['--no-warnings', ...flags, CLI, 'outbox', 'run', '--data', dir, '--profile', prof, '--pack', 'atlas@0.1.0', '--sink', 'atlasdb', '--dir', join(dir, 'ob'), '--json'], { encoding: 'utf8', env: ENV, input: '' });
+  const o = spawnSync(process.execPath, ['--no-warnings', ...flags, CLI, 'outbox', 'run', '--data', dir, '--profile', prof, '--pack', 'atlas@0.1.1', '--sink', 'atlasdb', '--dir', join(dir, 'ob'), '--json'], { encoding: 'utf8', env: ENV, input: '' });
   assert.equal(o.status, 0, o.stderr);
   assert.equal(JSON.parse(o.stdout).rows.value, 4);
 });

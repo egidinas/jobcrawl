@@ -71,7 +71,7 @@ commands (phase 0):
                                              run reads the resolved stream from the consumer's cursor (--since-bookmark, the default) or
                                              reconciles every current posting (--all: after a version or corpus bump); only stages whose
                                              cache key changed re-run; outputs go to stage_outputs with provenance stage@version (sqlite)
-         [--lock <packs.lock.json>]          a stage from a pack ({ "pack": "atlas@0.1.0", "stage": ... }) or one that declares packs runs only
+         [--lock <packs.lock.json>]          a stage from a pack ({ "pack": "atlas@0.1.1", "stage": ... }) or one that declares packs runs only
                                              when the pack is pinned in the lock (default: packs.lock.json beside profile.json or the stages
                                              file) and its copy in <data>/packs verifies; otherwise it and its dependents are refused (exit 2,
                                              the others run, the cursor is held). docs/PACKS.md

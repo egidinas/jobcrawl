@@ -9,9 +9,11 @@ Description=jobcrawl stages + atlasdb outbox
 Type=oneshot
 Environment=JOBCRAWL_DATA=%h/jobcrawl/data
 Environment=JOBCRAWL_PROFILE=%h/jobcrawl/profile
-# Environment=ATLAS_ENCODER_KEY=...   only if the encoder service checks a bearer key (then set "authEnv": "ATLAS_ENCODER_KEY" in stages.json)
+# The encoder's bearer key: an EnvironmentFile (chmod 600) with one line ATLAS_ENCODER_KEY=<contents of the key file>; stages.json names the
+# variable ("authEnv": "ATLAS_ENCODER_KEY"). The key is never in the pack, the stages file or a log (docs/ATLAS_PACK.md).
+EnvironmentFile=%h/.config/jobcrawl/atlas-encoder.env
 ExecStart=/usr/bin/env node --max-old-space-size=32 --max-semi-space-size=1 %h/jobcrawl/cli/jobcrawl.mjs stages run --data ${JOBCRAWL_DATA} --profile ${JOBCRAWL_PROFILE} --stages ${JOBCRAWL_PROFILE}/stages.json
-ExecStart=/usr/bin/env node --max-old-space-size=32 --max-semi-space-size=1 %h/jobcrawl/cli/jobcrawl.mjs outbox run --data ${JOBCRAWL_DATA} --profile ${JOBCRAWL_PROFILE} --pack atlas@0.1.0 --sink atlasdb --dir %h/jobcrawl/outbox/atlasdb
+ExecStart=/usr/bin/env node --max-old-space-size=32 --max-semi-space-size=1 %h/jobcrawl/cli/jobcrawl.mjs outbox run --data ${JOBCRAWL_DATA} --profile ${JOBCRAWL_PROFILE} --pack atlas@0.1.1 --sink atlasdb --dir %h/jobcrawl/outbox/atlasdb
 SuccessExitStatus=1 143 130
 KillSignal=SIGTERM
 TimeoutStartSec=50min

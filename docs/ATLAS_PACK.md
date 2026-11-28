@@ -8,7 +8,7 @@ atlasdb or changes madenetwork.de serving.
 
 ```
 packs/atlas/
-  pack.json                          name atlas, version 0.1.0, stages, sinks, files (sha256 each)
+  pack.json                          name atlas, version 0.1.1, stages, sinks, files (sha256 each)
   stages/board-function.mjs          the board_function stage
   data/functions.json                the 57 functions in 16 families (madenetwork.de jobcrawl-profile/functions.json, sha256 936f1232...)
   data/function-title-model.json     the title-word part of the board's function model (source function-model.json, sha256 a9812f37...)
@@ -21,7 +21,7 @@ Install (the example lock pins this repo's pack):
 cp examples/atlas/packs.lock.json  ~/jobcrawl/profile/packs.lock.json
 jobcrawl packs install packs/atlas --data ~/jobcrawl/data --profile ~/jobcrawl/profile
 jobcrawl stages run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --stages examples/atlas/stages.json
-jobcrawl outbox run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --pack atlas@0.1.0 --sink atlasdb --dir ~/jobcrawl/outbox/atlasdb
+jobcrawl outbox run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --pack atlas@0.1.1 --sink atlasdb --dir ~/jobcrawl/outbox/atlasdb
 ```
 
 ## `board_function`
@@ -49,12 +49,13 @@ The board's display function from the posting title: value `{ fn, fn2, conf, fam
 
 ## `embed_atlas`
 
-A preset of the built-in `embed` stage (docs/EMBED.md) for the Atlas encoder service (`POST /embed`, at most 32 texts, bearer key optional):
+A preset of the built-in `embed` stage (docs/EMBED.md) for the Atlas encoder service (`POST /embed`, at most 32 texts, dims 256 or 768, bearer key):
 
 | option | preset | note |
 |---|---|---|
-| `model`, `revision` | `atlas_v3`, `v3c` | `model` is also the expected `model_id` of the answer; set both to the deployed service (`--model-id`) |
-| `dim`, `dtype` | 768, f16 | the full vector; Matryoshka 256 at query time (`similar --dims 256`) |
+| `model` | `ax_b03` | the `model_id` the live service reports; the answer's `model_id` is checked against it |
+| `revision` | **none: the deployment sets it** | required by the embed stage, so `embed_atlas` does not load until the stages file sets it; it is part of the cache key (`ax_b03@<revision>`), so a new revision re-embeds everything |
+| `dim`, `dtype` | 768, f16 | the full vector; Matryoshka 256 at query time (`similar --dims 256`); `dim: 256` is the other size the service serves |
 | `kind` | `posting` | sent as `"kind": "doc"` (the service truncates at 2048 tokens; anything else is a query, 512 tokens) |
 | `fields` | `title`, `description` | the store needs `--keep-description`, else only titles are embedded |
 | `http.format` | `atlas` | `POST {texts, dim, kind}`, at most 32 texts and 256 KiB per request, `model_id` and `dim` checked |
@@ -62,21 +63,55 @@ A preset of the built-in `embed` stage (docs/EMBED.md) for the Atlas encoder ser
 | `timeoutMs` | derived | per batch: the request timeout x (retries + 1) x the requests a batch can need (32 texts each, and a split when 32 long multibyte texts pass 256 KiB) |
 
 Profile options merge over the preset key by key (`{"http": {"url": ...}}` keeps `format`). The pack is **not** in this stage's cache key: a new
-pack version does not re-embed anything unless the options change. A bearer key, if the service checks one, goes in an environment variable named
-by `http.authEnv` (never in a file). The one-space rule holds: a different model or revision is a new `model@revision`, every posting is
-re-embedded, vectors are never mixed.
+pack version does not re-embed anything unless the options change. The one-space rule holds: a different model or revision is a new
+`model@revision`, every posting is re-embedded, vectors are never mixed.
+
+**The bearer key** never appears in the pack, the stages file, a log line or a stored row. The service's key lives in a key file on the host; the
+deployment puts it into an environment variable and names that variable in `stages.json`:
+
+```jsonc
+// stages.json (the deployment's, beside profile.json)
+{ "pack": "atlas@0.1.1", "stage": "embed_atlas",
+  "options": { "revision": "<the deployed revision>", "http": { "url": "http://127.0.0.1:8791/embed", "authEnv": "ATLAS_ENCODER_KEY" } } }
+```
+
+```ini
+# systemd: an EnvironmentFile readable only by the service user (chmod 600), one line ATLAS_ENCODER_KEY=<contents of the key file>
+EnvironmentFile=%h/.config/jobcrawl/atlas-encoder.env
+```
+
+The http backend reads `ATLAS_ENCODER_KEY` per request, sends `Authorization: Bearer <key>`, and replaces the value by `[redacted]` in any error
+text. A missing variable fails the batch ("environment variable ATLAS_ENCODER_KEY is not set"); the postings are retried by the next `--all`.
 
 ## The atlasdb sink
 
 `sinks.atlasdb` is a preset of the lineage outbox (docs/PACKS.md "Sinks"): stages `board_function` and `embed_atlas`, vectors on, row schema
 `atlasdb-outbox/1`. It writes NDJSON files for an atlasdb importer and **never touches atlasdb itself**. Every row carries posting id,
 `stage@version`, cache key, basis and generation; only added or changed parts are sent; deletes arrive for purged postings; delivery is at least
-once (dedupe on `row_id`). The importer on the atlasdb side (not part of this row) decides `held_out` and the generation cap.
+once (dedupe on `row_id`). When `embed_atlas` later skips a posting (no text left; the runner removes its vector), the outbox sends a delete for
+that value (`{op: "delete", posting_id_sha256, stage, cache_key}`, the purge delete's shape plus the retracted stage and key).
+
+`held_out` is always `null` in the outbox rows: jobcrawl does not know atlasdb's split, so the importer on the atlasdb side (not part of this
+row) decides `held_out`, and the generation cap.
+
+## Licence
+
+Code (the stage module): MIT, the jobcrawl repository licence. The data files (`functions.json`, `function-title-model.json`, made-ext): licence
+**not declared (all rights reserved) until the owner decides**. Attribution: made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0) and NACE
+Rev. 2.1 (Eurostat, reuse with attribution).
+
+## A missing or unverified pack: refused, not skipped (design change)
+
+Design §3.10 said "a missing model or data pack makes the stage skip and log; it never fails the run". This row changes that for packs: the stage
+and its dependents are **refused** (logged as `stage-refused`, listed under `refused`), the other stages still run, the stream cursor is **held**,
+and the CLI exits **2**. Why: a silent skip looks the same as "no output for these postings", the cursor would move past them, and they would get
+their values only from a later `--all`; a tampered or unpinned pack would go unnoticed. Explicit beats silent: the unit fails visibly, and once
+the pack is installed the same stream stages the held postings. A missing *model endpoint* is still a per-posting failure (retried), not a refusal.
 
 ## made-ext
 
 `data/made-ext/` holds the MADE classification extensions 0.1.0 (occupations below ESCO v1.2.1, activities below NACE Rev. 2.1, the domain axis)
-as published at `madenetwork.de/atlas/taxonomy/`. They are data only in 0.1.0: no stage reads them yet (the `skills_occ` and `taxonomy` stages of
+as published at `madenetwork.de/atlas/taxonomy/`. They are data only in this pack version: no stage reads them yet (the `skills_occ` and `taxonomy` stages of
 §3.10 will). The function-to-ESCO crosswalk (`function_esco_map.tsv`) is not published yet and is not in the pack.
 
 ## systemd

@@ -2,7 +2,7 @@
 //   "title_norm" | { use: "title_norm" }                              a built-in stage
 //   { module: "./my-stage.mjs", export?: "default", options?: {} }    a module; an exported function is called with options
 //   { exec: { id, version, argv: [...], ... } }                       an external program (exec.mjs)
-//   { pack: "atlas@0.1.0", stage: "board_function", options?: {} }    a stage of an installed, pinned pack (row 2B.4; docs/PACKS.md)
+//   { pack: "atlas@0.1.1", stage: "board_function", options?: {} }    a stage of an installed, pinned pack (row 2B.4; docs/PACKS.md)
 // Relative module paths and the exec cwd resolve against baseDir (the folder of the stages file or profile).
 // Loading runs stage module code: the runner does it only inside its worker process (worker.mjs); `stages list` does it in the CLI.
 //

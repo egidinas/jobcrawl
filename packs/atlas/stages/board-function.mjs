@@ -9,7 +9,7 @@
 // Numbers follow numpy 2 (NEP 50) as the Python does: float32 arrays, the word term in float64 then rounded into the float32 sum, numpy's
 // pairwise float32 sum, round half to even. Text rules follow Python's Unicode regex semantics (\b, \d, \w) by explicit lookarounds.
 //
-//   { "pack": "atlas@0.1.0", "stage": "board_function" }      value { fn, fn2, conf, family }   basis model:made-fn-title@<model sha8>
+//   { "pack": "atlas@0.1.1", "stage": "board_function" }      value { fn, fn2, conf, family }   basis model:made-fn-title@<model sha8>
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

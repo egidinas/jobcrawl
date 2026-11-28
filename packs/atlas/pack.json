@@ -1,9 +1,9 @@
 {
  "pack": 1,
  "name": "atlas",
- "version": "0.1.0",
+ "version": "0.1.1",
  "description": "The MADE Atlas deployment pack: the board's 57 display functions and their title model, the made-ext classification extensions, the Atlas encoder endpoint preset and the atlasdb outbox sink (docs/ATLAS_PACK.md).",
- "licence": "MIT, the jobcrawl repository licence, for the code; the data files (functions, title model, made-ext) carry no licence declaration of their own yet",
+ "licence": "Code: MIT (the jobcrawl repository licence). Data files (functions, title model, made-ext): licence not declared (all rights reserved) until the owner decides.",
  "attribution": "MADE Atlas, madenetwork.de. made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0: attribution required) and NACE Rev. 2.1 (Eurostat: reuse with attribution).",
  "source_url": "https://github.com/egidinas/jobcrawl/tree/main/packs/atlas",
  "built_by": "jobcrawl packs build packs/atlas; data/function-title-model.json by scripts/packs/atlas_golden.py --write-title-model",
@@ -15,11 +15,10 @@
   },
   "embed_atlas": {
    "use": "embed",
-   "description": "one vector per posting from the Atlas encoder service (format atlas); set http.url, model and revision to the deployed service",
+   "description": "one vector per posting from the Atlas encoder service (format atlas, model_id ax_b03); the deployment sets http.url, revision and, for the bearer key, http.authEnv",
    "options": {
     "id": "embed_atlas",
-    "model": "atlas_v3",
-    "revision": "v3c",
+    "model": "ax_b03",
     "dim": 768,
     "dtype": "f16",
     "kind": "posting",
@@ -77,7 +76,7 @@
   },
   {
    "path": "stages/board-function.mjs",
-   "sha256": "e15a44224e6517e7d2c7c4c885e981fc74bb6f0a2430d6b274f1c9efbfdf96f5",
+   "sha256": "8fc48d24dda31e61e02aef8b02ce74f35a813f62120057811550d8d73e379913",
    "bytes": 8416
   }
  ]

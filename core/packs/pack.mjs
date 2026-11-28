@@ -8,7 +8,7 @@
 //                  "files": [{ "path", "sha256", "bytes" }] }
 //   its digest   "sha256:" + sha256 of the pack.json BYTES. pack.json lists the sha256 of every other file, so the digest covers all of it,
 //                whether the pack came as a folder or a tarball (tarball bytes differ with gzip settings; the digest does not).
-//   the pin      the consumer's lock file (packs.lock.json beside profile.json): { "lock": 1, "packs": { "atlas@0.1.0": "sha256:..." } }.
+//   the pin      the consumer's lock file (packs.lock.json beside profile.json): { "lock": 1, "packs": { "atlas@0.1.1": "sha256:..." } }.
 //                The pin lives with the consumer, never inside the pack: a pack cannot vouch for itself.
 //   installed    <data>/packs/<name>/<version>/ (a copy; immutable per name@version).
 //
