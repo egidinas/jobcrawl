@@ -163,6 +163,9 @@ The tables are created by the first `stages run`, beside the resolver's. The sto
 
 - `stage_outputs (id, stage, cache_key)` holds:
   - `status`: `ok`, `skipped`, `error` or `timeout`;
+  - `input_hash`: the sha256 of the stage's declared inputs for that row (row 2B.3; added to older tables by `ALTER TABLE`, NULL for older
+    rows). A skip result may carry `transient: true` (a model stage's fallback). Such a skip keeps a vector stage's stored vector, and the
+    outbox keeps the value it sent while `input_hash` is unchanged;
   - `value` (`{v, conf?, evidence?}`), `provenance` (`id@version`), `basis`, `t`, `attempts`, `error`.
   - When a new key succeeds, the older rows of that posting and stage are deleted, so each posting holds one current value per stage.
 - `stage_meta` holds the cursors, the corpus version and the last run of each consumer.

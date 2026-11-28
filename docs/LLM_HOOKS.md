@@ -179,7 +179,8 @@ jobcrawl llm propose-config <url> [--llm <llm.json>] [--llm-allow-remote] [--dat
      - an ATS source builds its URLs from the slug itself.
      - A config that fails the shape check is never fetched.
    - **Dry-run:** the production source reads the config (at most 2 list pages and 3 posting pages). `globalThis.fetch` is swapped for the
-     guarded fetch, inside an abortable board context, with a 60 s cap.
+     guarded fetch (the crawl policy over the egress guard), inside an abortable board context, with a 60 s cap. A list URL that robots.txt
+     disallows fails the candidate in either robots mode.
    - **Jobs:**
      - at least `minItems` (3) items with a title and a URL;
      - distinct URLs, and titles that are not all equal;
@@ -229,17 +230,37 @@ replay fixture `extract-replay.jsonl`. No real model and no key are used. It cov
 If a prompt or a schema changes, the request hashes change and the replay fixture must be recorded again. Record it with `mode: "auto"`
 against the fake endpoint, then run `jobcrawl llm verdicts export`.
 
-## Open points
+## Decisions on the open points (coordinator, 2026-11-29)
 
-- **Same site, not strict same-origin.** Job URLs and config URLs must be on the page's host or the same registrable domain (last two
-  labels, three for `co.uk`-like suffixes), or on a known ATS host. `jobs.acme.com` for a page on `www.acme.com` passes. There is no
-  public-suffix list, so a shared hosting suffix such as `github.io` counts as one site.
-- **Crawl policy in the dry-run.** The dry-run swaps in the guarded fetch but not the crawl policy (`crawler/policy.mjs`), so robots.txt and
-  opt-outs are not applied to its few requests (one page, at most 2 list pages and 3 posting pages).
-- **Outbox retraction.** When a posting's extract key changes (new text or a version bump) and the new call degrades, the skipped row makes
-  the outbox send a retraction of the value it had sent before (row 2B.4 rule). The value comes back with the next successful pass.
+- **LAN endpoint:** a LAN model needs both `allowRemote` and `allowPrivate`. `allowRemote` alone covers public addresses only. Kept as is.
+- **Propose-config replay:** a replay re-uses the recorded model answer, while the page and the dry-run are fetched live, through the
+  egress guard and the crawl policy. A fully offline replay would also need the page recorded. Kept as is.
+- **Same site, not strict same-origin:** job URLs and config URLs must be on the page's host, on the same registrable domain (last two
+  labels, three for `co.uk`-like suffixes), or on a known ATS host. `jobs.acme.com` passes for a page on `www.acme.com`. **Gap:** there is
+  no public-suffix list, so every host under a shared hosting suffix such as `github.io`, `netlify.app`, `azurewebsites.net` or
+  `blogspot.com` counts as one site. A config on `evil.github.io` would pass the site check for a page on `acme.github.io`. The other checks
+  (visible links, dry-run, jobs) still apply.
+- **Crawl policy (fixed):** every propose-config request passes the crawl policy (`crawler/policy.mjs` `makeGuard`) over the egress guard,
+  as a crawl's requests do: the page, its redirect hops, robots.txt and the dry-run.
+  - The policy covers the never-fetch rules, opt-out hosts, robots.txt per the profile's mode (`crawl.robots`, `crawl.robots_hosts`),
+    Crawl-delay and the 429/503 cooldowns.
+  - `strict`: robots.txt is read first, and a disallowed page or list is refused (`status: refused`, or a candidate with stage `robots`).
+  - `advisory`: the requests go ahead as in a crawl, but **a list URL that robots.txt disallows fails the proposal** with a stage `robots`
+    reason. No board is proposed on such a list.
+  - CLI: `--profile <dir>` brings the profile's policy, in memory only: no robots cache, audit or flag files are written. Without a profile
+    the defaults apply (advisory, no opt-outs). Library: `proposeConfig(url, { policy })` resets the process's policy to these options
+    first. MCP uses the policy as the process has it.
+- **Plain-text limit:** stored descriptions are plain text, so hidden-CSS text has already merged in (see "Untrusted text" above). Only
+  invisible characters can be removed from them. `extract` strips hidden elements only when its input still holds HTML. This is a
+  documented limit, and the evidence check is the backstop.
+- **Outbox retraction (fixed):** the extract fallback skip carries `transient: true`, and every `stage_outputs` row now records
+  `input_hash` (the sha256 of the stage's declared inputs).
+  - On a transient skip, the outbox retracts the value sent before **only if the inputs changed**: the old value no longer describes the
+    text.
+  - On a stage version bump (same inputs) with a fallback, the sent value stays until a successful run replaces it.
+  - Any other skip, and rows written before `input_hash` existed, keep the 2B.4 rule (retract).
+  - A transient skip also keeps a vector stage's stored vector.
 
-- A LAN endpoint needs both `allowRemote` and `allowPrivate`. Whether `allowRemote` alone should cover a LAN host is an operator decision.
-- A propose-config replay re-uses the recorded answer, but the page and the dry-run are fetched live (through the guard). A fully offline
-  replay would also need a recorded page.
+Other notes:
+
 - `extract` charges each call to the posting's first open board (from the store's `postings` table) as its board scope.

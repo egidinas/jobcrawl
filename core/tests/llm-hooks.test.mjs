@@ -22,6 +22,8 @@ import { stripHidden, promptText, untrustedBlock, cleanText, hiddenByAttrs } fro
 import extractStage, { groundExtraction, postingText } from '../stages/builtin/extract.mjs';
 import { proposeConfig, checkJobs, checkShape, siteOf } from '../ai/propose-config.mjs';
 import { buildTools } from '../mcp/tools.mjs';
+import { configurePolicy } from '../../crawler/policy.mjs';
+import { runOutbox } from '../stages/outbox.mjs';
 import { fakeLlm, docOf } from './fixtures/llm/fake-llm.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -455,8 +457,8 @@ test('propose-config (injection fixtures): injected links, configs and ATS tenan
   assert.deepEqual(calls, []);
   // a redirect to a private host is refused at the hop
   const red = { calls: [], fetchImpl: async (u) => { red.calls.push(String(u)); return new Response('', { status: 302, headers: { location: 'http://intranet.acme.example/jobs' } }); } };
-  assert.equal((await proposeConfig(PAGE_URL, { fetchImpl: red.fetchImpl, lookupImpl })).status, 'refused');
-  assert.deepEqual(red.calls, [PAGE_URL]);
+  assert.equal((await proposeConfig(PAGE_URL, { fetchImpl: red.fetchImpl, lookupImpl, policy: {} })).status, 'refused');
+  assert.deepEqual(red.calls.filter((u) => !u.endsWith('/robots.txt')), [PAGE_URL]);
 });
 
 test('propose-config: a recorded "accepted" never bypasses the checks; budget and endpoint-down degrade to the deterministic result with the reason', async () => {
@@ -549,4 +551,75 @@ test('CLI: llm usage errors exit 2; status and verdicts export/import on a data 
   assert.equal(pr.status, 2, pr.stdout + pr.stderr); assert.equal(JSON.parse(pr.stdout).status, 'refused');
   assert.ok(!existsSync(join(data, 'proposals')));
   assert.deepEqual(readdirSync(data).filter((f) => !f.startsWith('store.sqlite')), []);
+});
+
+// ---- crawl policy in propose-config (coordinator decision 4) ------------------------------------------------------------------------
+const ROBOTS = 'https://careers.acme.example/robots.txt';
+test('propose-config applies the crawl policy: strict robots refuses the page, advisory fetches it but a disallowed list URL fails the proposal, opt-out hosts are never requested, Crawl-delay spaces the requests', async () => {
+  try {
+    // strict: robots.txt is read first and the disallowed page is never requested
+    const s = web({ [ROBOTS]: 'User-agent: *\nDisallow: /team\n', [PAGE_URL]: PAGE });
+    const rs = await proposeConfig(PAGE_URL, { fetchImpl: s.fetchImpl, lookupImpl, policy: { robots: 'strict' } });
+    assert.equal(rs.status, 'refused', JSON.stringify(rs)); assert.match(rs.error, /robots\.txt disallows https:\/\/careers\.acme\.example\/team/);
+    assert.deepEqual(s.calls, [ROBOTS]);
+    // per-host strict mode from the profile (crawl.robots_hosts) works the same
+    const s2 = web({ [ROBOTS]: 'User-agent: *\nDisallow: /team\n', [PAGE_URL]: PAGE });
+    assert.equal((await proposeConfig(PAGE_URL, { fetchImpl: s2.fetchImpl, lookupImpl, policy: { robots: 'advisory', robotsHosts: { 'acme.example': 'strict' } } })).status, 'refused');
+    // advisory: the page is fetched (as a crawl would), the configs that read the disallowed list URL fail with a clear reason
+    const a = web({ [ROBOTS]: 'User-agent: *\nDisallow: /team\n', [PAGE_URL]: PAGE });
+    const ra = await proposeConfig(PAGE_URL, { fetchImpl: a.fetchImpl, lookupImpl, policy: { robots: 'advisory' } });
+    assert.equal(ra.status, 'no-proposal', JSON.stringify(ra));
+    const robotsFail = ra.tried.find((t) => t.stage === 'robots');
+    assert.ok(robotsFail, JSON.stringify(ra.tried)); assert.match(robotsFail.reasons[0], /robots\.txt disallows the list URL https:\/\/careers\.acme\.example\/team \(crawl\.robots advisory\)/);
+    // the same page with robots allowing it is proposed (control)
+    const ok = web({ [ROBOTS]: 'User-agent: *\nDisallow: /private\n', [PAGE_URL]: PAGE });
+    assert.equal((await proposeConfig(PAGE_URL, { fetchImpl: ok.fetchImpl, lookupImpl, policy: { robots: 'strict' } })).status, 'proposed');
+    // an opt-out host is never requested, not even robots.txt
+    const o = web({ [ROBOTS]: '', [PAGE_URL]: PAGE });
+    const ro = await proposeConfig(PAGE_URL, { fetchImpl: o.fetchImpl, lookupImpl, policy: { optOutHosts: [{ host: 'acme.example', reason: 'terms forbid automated access' }] } });
+    assert.equal(ro.status, 'refused'); assert.match(ro.error, /opt-out/); assert.deepEqual(o.calls, []);
+    // Crawl-delay: the dry-run's request to the host waits for its slot after the page request
+    const times = [];
+    const d = web({ [ROBOTS]: 'User-agent: *\nCrawl-delay: 1\n', [PAGE_URL]: PAGE });
+    const timed = async (u, i) => { if (String(u) === PAGE_URL) times.push(Date.now()); return d.fetchImpl(u, i); };
+    const rd = await proposeConfig(PAGE_URL, { fetchImpl: timed, lookupImpl, policy: { robots: 'advisory' } });
+    assert.equal(rd.status, 'proposed', JSON.stringify(rd.tried));
+    assert.ok(times.length >= 2, `${times.length} page requests`); assert.ok(times[1] - times[0] >= 900, `requests ${times[1] - times[0]} ms apart, Crawl-delay 1 s`);
+  } finally { configurePolicy({}); }
+});
+
+// ---- outbox: a fallback retracts only when the text changed (coordinator decision 6) ------------------------------------------------
+test('outbox: a transient fallback after a version bump keeps the sent value; a fallback after the posting text changed retracts it', async () => {
+  const srv = await fakeLlm(smartAnswer);
+  const dead = await freePort();
+  const { store } = await storeFixture();
+  const out = tmp();
+  const ob = () => runOutbox(store, { sink: 'llm', dir: out, stages: ['extract'], log: quiet });
+  const deletes = () => readdirSync(out).filter((f) => f.endsWith('.ndjson')).flatMap((f) => readFileSync(join(out, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((r) => r.op === 'delete');
+  try {
+    await runStages(store, { refs: [extractRef(srv.url)], baseDir: HERE, log: quiet });
+    assert.equal((await ob()).rows.value, 4);
+    // version bump, endpoint down: every posting falls back (transient skip, same inputs) -> nothing retracted
+    // (mode live: in auto the recorded verdicts would answer, since a stage version bump does not change the request)
+    await runStages(store, { refs: [extractRef(`http://127.0.0.1:${dead}`, { version: '2', mode: 'live' })], baseDir: HERE, all: true, log: quiet });
+    const skipped = outputs(store).filter((r) => r.status === 'skipped');
+    assert.equal(skipped.length, 4); assert.ok(skipped.every((r) => r.value.transient === true));
+    assert.deepEqual((await ob()).rows, { posting: 0, value: 0, delete: 0 }, 'the values sent before stay');
+    assert.equal(deletes().length, 0);
+    // the endpoint back: the successful run replaces the values (sent as new keys)
+    await runStages(store, { refs: [extractRef(srv.url, { version: '2' })], baseDir: HERE, all: true, log: quiet });
+    assert.equal((await ob()).rows.value, 4);
+    // the posting text changes and the call falls back: the old value no longer describes the text -> retracted
+    const items = ITEMS();
+    items[0] = { ...items[0], description: '<p>New text: we now offer a fully remote role. Requirements: 9 years of experience.</p>' };
+    await runBoardOn(store, { name: 'Acme' }, { read: { ok: true, items, complete: true, emptyOk: true }, now: () => T(21) });
+    await runResolver(store, { facts: () => ({}), config: { companies: [] }, now: () => T(21, 12) });
+    await runStages(store, { refs: [extractRef(`http://127.0.0.1:${dead}`, { version: '2' })], baseDir: HERE, all: true, log: quiet });
+    const r = await ob();
+    assert.equal(r.rows.delete, 1, JSON.stringify(r.rows));
+    const del = deletes();
+    assert.equal(del.length, 1); assert.equal(del[0].stage, 'extract');
+    // (a non-transient skip keeps the 2B.4 retraction rule: covered by packs.test.mjs, embed "no text to embed")
+    assert.equal(store.db.prepare("SELECT COUNT(*) AS n FROM stage_outputs WHERE stage = 'extract' AND input_hash IS NULL").get().n, 0, 'every row carries its input hash');
+  } finally { store.close(); await srv.close(); }
 });

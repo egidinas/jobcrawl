@@ -94,10 +94,11 @@ commands (phase 0):
                                              guard (detect_page, propose_config; discover and crawl_board answer unsupported); --llm lets
                                              propose_config ask that model (session budget in memory, the store stays read-only); docs/MCP.md
   llm propose-config <url> [--llm <llm.json>] [--llm-allow-remote] [--data <dir>] [--out <file>] [--mode auto|replay|live|off]
-                     [--min-items <n>] [--json]
+                     [--min-items <n>] [--profile <dir>] [--json]
                                              a provider config for an unknown careers page (row 2B.3, docs/LLM_HOOKS.md): deterministic detection
                                              first, then the model (localhost only unless --llm-allow-remote); accepted only after shape, dry-run
-                                             (guarded fetch) and structural checks; writes a proposal file (--out, or <data>/proposals/), never
+                                             (guarded fetch, the profile's crawl policy: robots.txt, opt-outs, Crawl-delay) and structural
+                                             checks; writes a proposal file (--out, or <data>/proposals/), never
                                              companies.json. Exit 0 proposed, 1 no proposal, 2 usage, 4 store
   llm status --data <dir> [--json] | verdicts export --data <dir> [--hook <h>] [--out <file>] | verdicts import <file.jsonl> --data <dir>
                                              today's budgets per scope, recorded verdicts per hook, audit outcomes (24 h); verdicts as JSONL for
@@ -317,7 +318,7 @@ switch (cmd) {
       break;
     }
     // propose-config
-    const VALUED = new Set(['--llm', '--data', '--out', '--mode', '--min-items']);
+    const VALUED = new Set(['--llm', '--data', '--out', '--mode', '--min-items', '--profile']);
     const url = rest.slice(1).find((a, i, arr) => !a.startsWith('--') && !(i > 0 && VALUED.has(arr[i - 1])));
     if (!url) fail('llm propose-config <url>');
     const { MODES } = await import('../core/ai/hook.mjs');
@@ -335,8 +336,15 @@ switch (cmd) {
     const ledger = at?.ledger ?? new L.MemoryLedger();
     if (!at) console.error('jobcrawl llm: no --data: budgets and recorded verdicts are kept for this process only');
     const { proposeConfig } = await import('../core/ai/propose-config.mjs');
+    // the crawl policy of the profile (robots mode, per-host modes, opt-out hosts), memory only (no audit or cache files written)
+    let policy = {};
+    if (opt('profile')) {
+      PROFILE_MOD ??= await import('../crawler/profile.mjs');
+      const { policyFromProfile } = await import('../crawler/policy.mjs');
+      try { policy = { ...policyFromProfile(PROFILE_MOD.loadProfile(opt('profile')), null), httpCache: null }; } catch (e) { ledger.close(); fail(`profile: ${e.message}`); }
+    }
     let r;
-    try { r = await proposeConfig(url, { client, ledger, mode, budget: cfg?.budget ?? null, minItems, log: (m) => console.error(m) }); }
+    try { r = await proposeConfig(url, { client, ledger, mode, policy, budget: cfg?.budget ?? null, minItems, log: (m) => console.error(m) }); }
     finally { ledger.close(); }
     let file = opt('out') ? pathResolve(opt('out')) : null;
     if (!file && at && r.status === 'proposed') {

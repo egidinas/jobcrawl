@@ -269,7 +269,7 @@ export async function runStages(store, opts = {}) {
       const bt = Date.now();
       const views = store.readTransaction((db) => postingViews(db, ids));
       const work = [...views.values()].filter((v) => want.has(v.status));
-      const rows = [];                                   // [id, stage, key, status, value, prov, basis, error, t, text_output]
+      const rows = [];                                   // [id, stage, key, status, value, prov, basis, error, t, text_output, input_hash]
       const vrows = [], vdrop = [];                      // vectors (sink 'vectors'): rows to write, [id, stage, key] whose older vectors go
       const keyOf = new Map();                           // `${stage}\u0000${id}` -> key (only for ok results: dependents need it)
       const valOf = new Map();                           // same -> v
@@ -280,7 +280,8 @@ export async function runStages(store, opts = {}) {
         for (const v of work) {
           if (m.deps.some((d) => !keyOf.has(`${d}\u0000${v.id}`))) { s.blocked++; continue; }
           const upstreamKeys = Object.fromEntries(m.deps.map((d) => [d, keyOf.get(`${d}\u0000${v.id}`)]));
-          cand.push({ v, key: cacheKey(m, { content: contentHash(m, v), upstreamKeys, corpusVersion: corpus }) });
+          const content = contentHash(m, v);
+          cand.push({ v, content, key: cacheKey(m, { content, upstreamKeys, corpusVersion: corpus }) });
         }
         if (!cand.length) { line.push(`${m.id} 0`); continue; }
         // cache hits: ok rows with the same key
@@ -325,25 +326,28 @@ export async function runStages(store, opts = {}) {
             if (r.error != null) {
               const st = r.timeout ? 'timeout' : 'error';
               s[st]++; failures++;
-              rows.push([c.v.id, m.id, c.key, st, null, provenance(m), m.basis, String(r.error).slice(0, 2048), t, m.textOutput ? 1 : 0]);
+              rows.push([c.v.id, m.id, c.key, st, null, provenance(m), m.basis, String(r.error).slice(0, 2048), t, m.textOutput ? 1 : 0, c.content]);
               if (errs.length < 3) errs.push(`${c.v.id}: ${String(r.error).slice(0, 200)}`);
             } else if (r.skip != null) {
               s.skipped++;
-              if (m.sink === 'vectors') vdrop.push([c.v.id, m.id, '']);   // no text any more: no vector either
-              rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip) }), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
+              // a transient skip (a model stage that fell back: endpoint down, budget) keeps the stored vector and, for the outbox, the value
+              // sent before, as long as the inputs are unchanged (row 2B.3); any other skip means "no value any more"
+              const transient = r.transient === true;
+              if (m.sink === 'vectors' && !transient) vdrop.push([c.v.id, m.id, '']);   // no text any more: no vector either
+              rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip), ...(transient ? { transient: true } : {}) }), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0, c.content]);
             } else {
               s.ok++;
               if (m.sink === 'vectors') {
                 const vm = r.v ?? {};
                 if (typeof r.blob !== 'string' || !vm.model || !Number.isInteger(vm.dim) || !vm.dtype) {
                   s.ok--; s.error++; failures++;
-                  rows.push([c.v.id, m.id, c.key, 'error', null, provenance(m), m.basis, 'vector result needs a base64 blob and v.{model,dim,dtype}', t, 0]);
+                  rows.push([c.v.id, m.id, c.key, 'error', null, provenance(m), m.basis, 'vector result needs a base64 blob and v.{model,dim,dtype}', t, 0, c.content]);
                   return;
                 }
                 vrows.push([c.v.id, m.id, c.key, String(vm.model), vm.dim, String(vm.dtype), Buffer.from(r.blob, 'base64'), t]);
               }
               const val = { v: r.v ?? null, ...(r.conf != null ? { conf: r.conf } : {}), ...(r.evidence != null ? { evidence: r.evidence } : {}) };
-              rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
+              rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0, c.content]);
               keyOf.set(`${m.id}\u0000${c.v.id}`, c.key); valOf.set(`${m.id}\u0000${c.v.id}`, val.v);
             }
           });
@@ -360,9 +364,9 @@ export async function runStages(store, opts = {}) {
         const gone = new Set();
         const live = db.prepare('SELECT 1 FROM resolver_groups WHERE id = ?'), dead = db.prepare('SELECT 1 FROM purged WHERE h = ?');
         for (const id of new Set(rows.map((r) => r[0]))) if (!live.get(id) || dead.get(hashId(id))) gone.add(id);
-        const ins = db.prepare(`INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, error, t, text_output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        const ins = db.prepare(`INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, error, t, text_output, input_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT (id, stage, cache_key) DO UPDATE SET status = excluded.status, value = excluded.value, provenance = excluded.provenance, basis = excluded.basis,
-          error = excluded.error, t = excluded.t, text_output = excluded.text_output, attempts = stage_outputs.attempts + 1`);
+          error = excluded.error, t = excluded.t, text_output = excluded.text_output, input_hash = excluded.input_hash, attempts = stage_outputs.attempts + 1`);
         const drop = db.prepare('DELETE FROM stage_outputs WHERE id = ? AND stage = ? AND cache_key <> ?');
         for (const r of rows) {
           if (gone.has(r[0])) continue;

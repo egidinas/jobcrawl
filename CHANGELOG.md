@@ -24,6 +24,11 @@ This file groups the history by period, newest first. The commit log has the det
   applied to companies.json. MCP marks model-derived fields (`llm_derived`, untrusted). `jobcrawl llm status|verdicts export|import`.
   `core/fetch/guard.mjs` exports `baseFetch()` (the fetch under the installed guard, for the loopback-only LLM client); the stage runner passes
   `storeFile` in the stage ctx. Tests with a local fake endpoint, injection fixtures and a JSONL replay fixture (`core/tests/llm-hooks.test.mjs`).
+  Coordinator follow-up: propose-config requests (page, hops, robots.txt, dry-run) pass the crawl policy (`crawler/policy.mjs`) over the
+  egress guard, like a crawl; `--profile` brings robots mode, per-host modes and opt-outs; a robots-disallowed list URL fails the proposal in
+  either mode. A skip may carry `transient: true` (extract's fallback); `stage_outputs` gains `input_hash` (ALTER TABLE on first use, store
+  `user_version` stays 2); the outbox retracts on a transient skip only when the inputs changed, so a version bump with a fallback keeps the
+  sent value until a successful run replaces it.
 - **Packs and the atlas pack (row 2B.4; nothing runs by default; docs/PACKS.md, docs/ATLAS_PACK.md)**: a pack is a folder or tarball with
   `pack.json` (name, version, licence, attribution, stages, sinks, sha256 and size of every file); its digest is the sha256 of the `pack.json` bytes.
   `jobcrawl packs build|digest|install|verify|list`: install only when the consumer's `packs.lock.json` pins `name@version` to that digest

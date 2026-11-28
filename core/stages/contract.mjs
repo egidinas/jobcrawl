@@ -16,7 +16,9 @@
 //     output: { JSON schema },     optional: the value is validated against it (core/schema/validate.mjs subset)
 //     timeoutMs: 30000, batch: 100,
 //     run(items, ctx) }            items [{ id, input, upstream }] -> one result per item, same order:
-//                                  { v, conf?, evidence? } | { skip: 'reason' } | { error: 'reason' }
+//                                  { v, conf?, evidence? } | { skip: 'reason', transient? } | { error: 'reason' }
+//                                  transient: true marks a fallback (a model endpoint down, a budget spent): the vector store and the outbox
+//                                  keep the previous value while the inputs are unchanged (row 2B.3)
 //
 // The cache key is computed by the runner, never by the stage:
 //   sk1_ + sha256(stage id, version, the cache keys of its direct upstream stages (so a change anywhere upstream propagates), packs,

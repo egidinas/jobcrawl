@@ -14,6 +14,8 @@
 //               { op: "value", posting_id, stage, provenance: "<id>@<version>", cache_key, basis, generation, held_out: null, value: { v, conf?,
 //                 evidence? }, t, vector?: { model, dim, dtype, b64 } }
 //               { op: "delete", posting_id_sha256 }                      a purged posting: everything of it goes
+//               (row 2B.3: a skip marked transient, a model stage's fallback, on unchanged inputs (input_hash) retracts nothing: the value sent
+//                 before stays until a successful run replaces it)
 //               { op: "delete", posting_id_sha256, stage, cache_key }     a RETRACTED value: the stage later skipped the posting (e.g. embed
 //                 with no text left, its vector removed), so the value sent under cache_key is no longer current; the part is then marked
 //                 "retracted:<skipped key>" and a later ok value is sent as new. (The runner keeps the old ok row beside the newer skipped
@@ -167,8 +169,10 @@ export async function runOutbox(store, opts = {}) {
         lastId = ids.at(-1);
         const { views, vals, sent, vecs, skips } = store.readTransaction((db) => {
           const views = postingViews(db, ids);
-          const skips = new Map(db.prepare(`SELECT id, stage, cache_key FROM stage_outputs WHERE status = 'skipped' AND stage IN (${ph(stages.length)}) AND id IN (${ph(ids.length)})`).all(...stages, ...ids).map((r) => [`${r.id}\u0000${r.stage}`, r.cache_key]));
-          const vals = db.prepare(`SELECT id, stage, cache_key, value, provenance, basis, t FROM stage_outputs WHERE status = 'ok' AND stage IN (${ph(stages.length)}) AND id IN (${ph(ids.length)})`).all(...stages, ...ids);
+          const hasInput = db.prepare('PRAGMA table_info(stage_outputs)').all().some((c) => c.name === 'input_hash');
+          const ih = hasInput ? 'input_hash' : 'NULL AS input_hash';
+          const skips = new Map(db.prepare(`SELECT id, stage, cache_key, value, ${ih} FROM stage_outputs WHERE status = 'skipped' AND stage IN (${ph(stages.length)}) AND id IN (${ph(ids.length)})`).all(...stages, ...ids).map((r) => [`${r.id}\u0000${r.stage}`, r]));
+          const vals = db.prepare(`SELECT id, stage, cache_key, value, provenance, basis, t, ${ih} FROM stage_outputs WHERE status = 'ok' AND stage IN (${ph(stages.length)}) AND id IN (${ph(ids.length)})`).all(...stages, ...ids);
           const sent = new Map(db.prepare(`SELECT id, part, key FROM outbox_emitted WHERE sink = ? AND id IN (${ph(ids.length)})`).all(sink, ...ids).map((r) => [`${r.id}\u0000${r.part}`, r.key]));
           const vecs = new Map();
           if (vectors && hasTable(db, 'vectors')) for (const r of db.prepare(`SELECT id, stage, cache_key, model, dim, dtype, blob FROM vectors WHERE stage IN (${ph(stages.length)}) AND id IN (${ph(ids.length)})`).all(...stages, ...ids)) vecs.set(`${r.id}\u0000${r.stage}\u0000${r.cache_key}`, r);
@@ -186,7 +190,14 @@ export async function runOutbox(store, opts = {}) {
             marks.push([id, '_posting', pk]); any = true;
           }
           for (const v of byId.get(id) ?? []) {
-            const sk = skips.get(`${id}\u0000${v.stage}`);
+            const skr = skips.get(`${id}\u0000${v.stage}`);
+            const sk = skr?.cache_key;
+            // a TRANSIENT skip (a model stage fell back: endpoint down, budget; row 2B.3) on the SAME inputs (a version bump, say) keeps the
+            // value sent before until a successful run replaces it; a skip on changed inputs (the old value no longer describes the text)
+            // or any non-transient skip retracts it. Rows without an input hash count as changed.
+            const keep = skr && sk !== v.cache_key && (() => { try { return JSON.parse(skr.value ?? 'null')?.transient === true; } catch { return false; } })()
+              && skr.input_hash != null && skr.input_hash === v.input_hash;
+            if (keep) continue;
             if (sk && sk !== v.cache_key) {               // skipped after this ok value: retract what was sent, send nothing else
               const was = sent.get(`${id}\u0000${v.stage}`), marker = `retracted:${sk}`;
               if (was !== undefined && was !== marker) {

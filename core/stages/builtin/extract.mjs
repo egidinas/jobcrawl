@@ -215,7 +215,7 @@ export default function extractStage(o = {}, { clientFactory = null, ledgerFacto
         const board = led.boardOf?.(it.id) ?? null;
         const r = await callHook({ hook: 'extract', version: `${EXTRACT_VERSION}-${cfgHash}`, client: mode === 'replay' || mode === 'off' ? null : getClient(), model: ref, ledger: led, mode,
           system: SYSTEM, user: block.text, docs: [text], schema, check: { type: 'object' }, maxTokens: llm?.maxTokens ?? 800, scopes: scopesFor(budget, board), postingId: it.id, board });
-        if (!r.ok) { out.push({ skip: `llm-degraded: ${r.degraded}` }); continue; }
+        if (!r.ok) { out.push({ skip: `llm-degraded: ${r.degraded}`, transient: true }); continue; }
         const g = groundExtraction(r.json, text, { fields });
         const verdict = { kept: g.kept, dropped: g.dropped.length };
         if (r.source === 'live' || JSON.stringify(r.recordedVerdict) !== JSON.stringify(verdict)) led.setVerdict(r.reqHash, verdict);

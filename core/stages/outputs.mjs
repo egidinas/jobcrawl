@@ -2,7 +2,7 @@
 // no store schema (user_version) change.
 //
 //   stage_outputs  (id, stage, cache_key) -> status ok|skipped|error|timeout, the value JSON { v, conf?, evidence? }, provenance,
-//                  text_output (1: the value carries posting text, dropped by closed_days retention),
+//                  text_output (1: the value carries posting text, dropped by closed_days retention), input_hash (sha256 of the declared inputs),
 //                  "<stage>@<version>", basis, time, attempts, error text. An ok/skipped row is the cache hit for its key; when a new key
 //                  succeeds, the older rows of that (id, stage) are removed, so a posting holds one current value per stage (plus failed
 //                  attempts at newer keys until they succeed).
@@ -17,7 +17,7 @@ import '../ai/ledger.mjs';                      // registers the LLM ledger's pu
 
 export const STAGE_DDL = `
 CREATE TABLE IF NOT EXISTS stage_outputs (id TEXT NOT NULL, stage TEXT NOT NULL, cache_key TEXT NOT NULL, status TEXT NOT NULL, value TEXT,
-  provenance TEXT NOT NULL, basis TEXT NOT NULL, t TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, error TEXT, text_output INTEGER NOT NULL DEFAULT 1,
+  provenance TEXT NOT NULL, basis TEXT NOT NULL, t TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, error TEXT, text_output INTEGER NOT NULL DEFAULT 1, input_hash TEXT,
   PRIMARY KEY (id, stage, cache_key)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS stage_outputs_stage ON stage_outputs (stage, status);
 CREATE TABLE IF NOT EXISTS stage_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
@@ -32,6 +32,9 @@ export function ensureStageTables(store) {
     db.exec(VECTOR_DDL);
     // a table made by the first 2B.1 commit has no text_output column: add it (existing rows count as text, the cautious side)
     if (!hasTextCol(db)) db.exec('ALTER TABLE stage_outputs ADD COLUMN text_output INTEGER NOT NULL DEFAULT 1');
+    // input_hash (row 2B.3): sha256 of the stage's declared inputs for that row (contract.mjs contentHash), so the outbox can tell a
+    // changed text from a version bump; rows written before it are NULL (treated as "changed")
+    if (!db.prepare('PRAGMA table_info(stage_outputs)').all().some((c) => c.name === 'input_hash')) db.exec('ALTER TABLE stage_outputs ADD COLUMN input_hash TEXT');
   });
 }
 

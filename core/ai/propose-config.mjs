@@ -21,7 +21,9 @@
 //        shape      allowlisted keys only; no method/headers/body; every URL in it on the page's site (or, for an ATS source, built by the
 //                   source from the slug)
 //        dry-run    the production source runs the config (2 list pages, 3 posting pages at most) with globalThis.fetch swapped for the
-//                   guarded fetch inside an abortable board context (core/fetch/context.mjs), 60 s cap
+//                   guarded fetch inside an abortable board context (core/fetch/context.mjs), 60 s cap. Every request (the page too) passes
+//                   the crawl policy (crawler/policy.mjs) as in a crawl: opt-out hosts and never-fetch rules, robots.txt per the profile's
+//                   mode (strict refuses), Crawl-delay, cooldowns. A list URL robots.txt disallows fails the proposal in either mode.
 //        jobs       >= minItems (3) items with title and URL; distinct URLs; titles not all equal; every job URL on the page's site or a
 //                   known ATS host; >= 80 % of the URLs share one path pattern (first directory and depth); no navigation/footer items (a
 //                   title or path like About, Contact, Privacy, Impressum, Login: at most 10 %); >= minItems job-like titles (profiler rule).
@@ -135,6 +137,17 @@ export async function checkShape(entry, { site }) {
   return why;
 }
 
+/**
+ * The fetch every propose-config request uses: the crawl policy guard (crawler/policy.mjs makeGuard) over the egress guard
+ * (makeGuardedFetch, allowPrivate false). robotsBase: the fetch robots.txt is read with (the egress-guarded one).
+ */
+export async function policedFetch(fetchImpl = globalThis.fetch, { lookupImpl, policy } = {}) {
+  const P = await import('../../crawler/policy.mjs');
+  if (policy) P.configurePolicy(policy);
+  const egress = makeGuardedFetch(fetchImpl, { allowPrivate: false, ...(lookupImpl ? { lookupImpl } : {}) });
+  return { guarded: P.makeGuard(egress, { stripCrossOrigin: true }), robotsBase: egress };
+}
+
 let swapChain = Promise.resolve();
 /** Runs the production source on a trimmed copy of the entry, every request through `guarded`. -> { jobs } | { error } */
 export async function dryRun(entry, { guarded, timeoutMs = 60000 } = {}) {
@@ -147,11 +160,13 @@ export async function dryRun(entry, { guarded, timeoutMs = 60000 } = {}) {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(new Error(`dry-run over ${timeoutMs} ms`)), timeoutMs);
     const prev = globalThis.fetch;
-    globalThis.fetch = guarded;   // the source calls fetch() itself; inside the board context the guard also merges the abort signal
+    const requested = [];
+    // the source calls fetch() itself; inside the board context the guard also merges the abort signal
+    globalThis.fetch = (input, init) => { requested.push(String(input?.url ?? input)); return guarded(input, init); };
     try {
       const jobs = await runWithSignal(ac.signal, () => Promise.resolve(p.fetch(probe.slug, probe)));
-      return { jobs: Array.isArray(jobs) ? jobs : [] };
-    } catch (e) { return { error: ac.signal.aborted ? `dry-run over ${timeoutMs} ms` : String(e?.message ?? e).slice(0, 300) }; }
+      return { jobs: Array.isArray(jobs) ? jobs : [], requested };
+    } catch (e) { return { error: ac.signal.aborted ? `dry-run over ${timeoutMs} ms` : String(e?.message ?? e).slice(0, 300), requested }; }
     finally { clearTimeout(timer); globalThis.fetch = prev; }
   };
   const next = swapChain.then(run, run);
@@ -195,7 +210,16 @@ async function tryEntry(entry, ctx) {
   const shape = await checkShape(entry, ctx);
   if (shape.length) return { ok: false, stage: 'shape', reasons: shape };   // nothing is fetched for a config that fails the shape check
   const dr = await dryRun(entry, ctx);
-  if (dr.error) return { ok: false, stage: 'dry-run', reasons: [dr.error] };
+  if (dr.error) return { ok: false, stage: /robots\.txt disallows/.test(dr.error) ? 'robots' : /not fetched: .*opt-out/.test(dr.error) ? 'opt-out' : 'dry-run', reasons: [dr.error] };
+  // robots.txt on the list URL (the dry-run's first request): strict mode already refused it above; in advisory mode a crawl would fetch it
+  // and log it, but no board is PROPOSED on a list robots.txt disallows
+  const first = dr.requested?.find((u) => !/\/robots\.txt$/.test(u));
+  if (first && ctx.robotsBase) {
+    const { robotsFor, robotsAllows, robotsModeFor } = await import('../../crawler/policy.mjs');
+    const u = new URL(first);
+    const rb = await robotsFor(u.origin, ctx.robotsBase);
+    if (!robotsAllows(rb, u.pathname + u.search)) return { ok: false, stage: 'robots', reasons: [`robots.txt disallows the list URL ${u.href} (crawl.robots ${robotsModeFor(u.hostname)}): no board is proposed on it`] };
+  }
   const jc = await checkJobs(dr.jobs, ctx);
   return { ok: jc.ok, stage: 'jobs', reasons: jc.reasons, n: jc.n, jobLike: jc.jobLike, samples: jc.samples };
 }
@@ -265,21 +289,26 @@ async function entriesFromAnswer(ans, page, cleanHtml, site) {
 /**
  * proposeConfig(url, opts) -> the proposal object (never applied anywhere).
  * opts: { client (createLlmClient result or null; in replay mode it names the model and is never called), model (ref; default client.ref), ledger, mode ('auto'), budget, fetchImpl (the base under the guard), lookupImpl,
- *         minItems (3), maxDeterministic (3), deterministic (true), follow (1), log, now }
+ *         minItems (3), maxDeterministic (3), deterministic (true), follow (1), log, now,
+ *         policy (configurePolicy options, e.g. policyFromProfile(profile, null): resets the process's crawl policy first; omitted: the
+ *         policy as configured, by default robots advisory, no opt-outs) }
  */
 export async function proposeConfig(url, opts = {}) {
   const { client = null, ledger = null, mode = 'auto', budget = null, fetchImpl = globalThis.fetch, lookupImpl, minItems = 3, maxDeterministic = 3, deterministic = true, follow = 1, log = () => {} } = opts;
-  const guarded = opts.guarded ?? makeGuardedFetch(fetchImpl, { allowPrivate: false, ...(lookupImpl ? { lookupImpl } : {}) });
+  // the egress guard (addresses) under the crawl policy (crawler/policy.mjs: never-fetch rules, opt-out hosts, robots.txt per the profile's
+  // mode, Crawl-delay, 429/503 cooldowns), exactly as a crawl's requests: the page, its redirect hops, the dry-run and robots.txt itself
+  const net = opts.guarded ? { guarded: opts.guarded, robotsBase: opts.robotsBase } : await policedFetch(fetchImpl, { lookupImpl, policy: opts.policy });
+  const guarded = net.guarded;
   const t = (opts.now ?? (() => new Date()))().toISOString();
   const base = { proposal: 'jobcrawl-config-proposal/v1', created: t, url, applied: false, note: 'A proposal only: nothing was written to companies.json. Review it, then add the entry by hand.' };
   let page;
   try { page = await fetchPage(url, { guarded }); }
   catch (e) {
     const msg = String(e?.message ?? e).slice(0, 300);
-    return { ...base, status: /SsrfError|non-public|loopback|only http|credentials|not a URL|does not resolve/.test(`${e?.name} ${e?.constructor?.name} ${msg}`) ? 'refused' : 'unreachable', error: msg };
+    return { ...base, status: /SsrfError|RobotsError|NoFetchError|non-public|loopback|only http|credentials|not a URL|does not resolve|robots\.txt disallows|not fetched:/.test(`${e?.name} ${e?.constructor?.name} ${msg}`) ? 'refused' : 'unreachable', error: msg };
   }
   const site = await siteOf(page.url, page.finalUrl);
-  const ctx = { guarded, site, pageUrl: page.finalUrl, minItems };
+  const ctx = { guarded, robotsBase: net.robotsBase, site, pageUrl: page.finalUrl, minItems };
   const tried = [];
   const accept = (from, entry, r, extra = {}) => ({ ...base, final_url: page.finalUrl, status: 'proposed', method: from.startsWith('llm') ? 'llm' : 'deterministic', from, entry, checks: { n: r.n, job_like: r.jobLike, min_items: minItems }, samples: r.samples, tried, ...extra });
   if (deterministic) {
@@ -313,7 +342,7 @@ export async function proposeConfig(url, opts = {}) {
   if (result) return result;
   if (next && follow > 0) {
     log(`[propose-config] following the full-list link ${next}`);
-    const sub = await proposeConfig(next, { ...opts, guarded, follow: follow - 1 });
+    const sub = await proposeConfig(next, { ...opts, guarded, robotsBase: net.robotsBase, policy: undefined, follow: follow - 1 });
     return { ...sub, via: { url, final_url: page.finalUrl, llm } };
   }
   return none();
