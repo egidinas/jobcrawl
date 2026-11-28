@@ -97,6 +97,9 @@ Examples in `examples/systemd/`:
   `systemctl --user enable --now jobcrawl.service`.
 - `jobcrawl-due.service` + `jobcrawl-due.timer`: a oneshot slice every 10 minutes (`run --max-minutes 10 --every-min 55`) for hosts without a daemon.
   `systemctl --user enable --now jobcrawl-due.timer`.
+- `jobcrawl-stages.service` + `jobcrawl-stages.timer`: the enrichment stages (docs/STAGES.md) and then the atlasdb outbox (docs/ATLAS_PACK.md) every
+  15 minutes. ExecStart passes `--max-old-space-size=32 --max-semi-space-size=1` to node as arguments (row 2B.2: +25 MB RSS instead of +54 MB), never
+  through `NODE_OPTIONS`, which the stage worker and the encoder or exec programs would inherit. Exit 2 (a pack stage refused) fails the unit.
 
 Edit the three paths (`JOBCRAWL_PROFILE`, `JOBCRAWL_DATA`, `JOBCRAWL_ROUTING`) first. Run `jobcrawl doctor --profile ... --data ... --routing ... --strict` once to check the setup.
 

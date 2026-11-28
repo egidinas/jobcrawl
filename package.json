@@ -40,6 +40,9 @@
     "./core/stages/vectors": "./core/stages/vectors.mjs",
     "./core/stages/similar": "./core/stages/similar.mjs",
     "./core/stages/embed-backends": "./core/stages/embed-backends.mjs",
+    "./core/stages/outbox": "./core/stages/outbox.mjs",
+    "./core/packs": "./core/packs/pack.mjs",
+    "./core/packs/tar": "./core/packs/tar.mjs",
     "./schemas/*": "./schemas/*",
     "./crawler/*": "./crawler/*",
     "./package.json": "./package.json"

@@ -1,7 +1,8 @@
 // The stage worker (row 2B.1): a child process of the runner (runner.mjs) that loads the stage definitions and runs them, so a stage that
 // throws, hangs, leaks or exits takes down only this process. The runner kills it on a timeout and starts a fresh one.
 //
-// IPC: parent -> { type: 'init', refs, baseDir } -> { type: 'ready', stages: [meta] } | { type: 'init-error', error }
+// IPC: parent -> { type: 'init', refs, baseDir, packs } -> { type: 'ready', stages: [meta] } | { type: 'init-error', error }
+//      (a stage whose pack does not verify comes back as a meta with `refused`; its code was never imported: load.mjs, docs/PACKS.md)
 //      parent -> { type: 'run', rid, stage, items, ctx } -> { type: 'done', rid, results }
 //      (results null + error: the batch threw; the runner re-sends its items one by one, each with its own timeout)
 import { loadStages } from './load.mjs';
@@ -19,8 +20,8 @@ async function runOne(def, items, ctx) {
 process.on('message', async (m) => {
   if (m?.type === 'init') {
     try {
-      const loaded = await loadStages(m.refs, m.baseDir);
-      stages = new Map(loaded.map((s) => [s.meta.id, s.def]));
+      const loaded = await loadStages(m.refs, m.baseDir, { packs: m.packs ?? null, refused: 'mark' });
+      stages = new Map(loaded.filter((s) => s.def).map((s) => [s.meta.id, s.def]));
       send({ type: 'ready', stages: loaded.map((s) => s.meta) });
     } catch (e) { send({ type: 'init-error', error: msgOf(e) }); }
     return;

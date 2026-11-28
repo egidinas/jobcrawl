@@ -1,0 +1,577 @@
+{
+ "version": 1,
+ "_comment": "Job functions (jobcrawl/classify/functions.py): what a role does, in families. Ids are stable and never reused; a merged or split function goes to `retired` with the id that took its roles. `seed`: a title pattern that teaches the function (the fitted model then assigns every role); hue/color: one hue per family, its functions a little apart.",
+ "families": [
+  {
+   "id": "software",
+   "en": "Software & Data",
+   "de": "Software & Daten",
+   "hue": 250,
+   "color": "#4ba3f7"
+  },
+  {
+   "id": "it",
+   "en": "IT & Cybersecurity",
+   "de": "IT & Cybersicherheit",
+   "hue": 272,
+   "color": "#7e96fb"
+  },
+  {
+   "id": "systems",
+   "en": "Systems & Mission Engineering",
+   "de": "System- & Missionstechnik",
+   "hue": 205,
+   "color": "#00b7ca"
+  },
+  {
+   "id": "electronics",
+   "en": "Electronics & RF",
+   "de": "Elektronik & HF",
+   "hue": 92,
+   "color": "#c09a00"
+  },
+  {
+   "id": "optics",
+   "en": "Optics, Photonics & Quantum",
+   "de": "Optik, Photonik & Quanten",
+   "hue": 295,
+   "color": "#a689f1"
+  },
+  {
+   "id": "mechanical",
+   "en": "Mechanical & Structures",
+   "de": "Mechanik & Strukturen",
+   "hue": 47,
+   "color": "#e87d44"
+  },
+  {
+   "id": "propulsion",
+   "en": "Propulsion & Thermal",
+   "de": "Antrieb & Thermik",
+   "hue": 25,
+   "color": "#ed756e"
+  },
+  {
+   "id": "manufacturing",
+   "en": "Manufacturing & Production",
+   "de": "Fertigung & Produktion",
+   "hue": 137,
+   "color": "#6fb351"
+  },
+  {
+   "id": "test",
+   "en": "Test & Verification",
+   "de": "Test & Verifikation",
+   "hue": 182,
+   "color": "#00bba5"
+  },
+  {
+   "id": "quality",
+   "en": "Quality & Product Assurance",
+   "de": "Qualität & Produktsicherung",
+   "hue": 160,
+   "color": "#23ba7d"
+  },
+  {
+   "id": "supply",
+   "en": "Supply Chain & Procurement",
+   "de": "Lieferkette & Einkauf",
+   "hue": 70,
+   "color": "#d98b09"
+  },
+  {
+   "id": "facilities",
+   "en": "Facilities & EHS",
+   "de": "Gebäude & Arbeitssicherheit",
+   "hue": 115,
+   "color": "#9ca81f"
+  },
+  {
+   "id": "programmes",
+   "en": "Programmes, Projects & Product",
+   "de": "Programme, Projekte & Produkt",
+   "hue": 340,
+   "color": "#da76bb"
+  },
+  {
+   "id": "business",
+   "en": "Business, Sales & Communications",
+   "de": "Vertrieb, Geschäft & Kommunikation",
+   "hue": 317,
+   "color": "#c37edb"
+  },
+  {
+   "id": "corporate",
+   "en": "Corporate, Finance & People",
+   "de": "Unternehmen, Finanzen & Personal",
+   "hue": 2,
+   "color": "#e87297"
+  },
+  {
+   "id": "research",
+   "en": "Research & Academia",
+   "de": "Forschung & Lehre",
+   "hue": 227,
+   "color": "#00afe6"
+  }
+ ],
+ "functions": [
+  {
+   "id": "software.platform",
+   "en": "Cloud, Platform & DevOps",
+   "de": "Cloud, Plattform & DevOps",
+   "hue": 241,
+   "color": "#2ba8f2",
+   "seed": "\\b(devops|sre|site reliability|platform engineer|kubernetes|cloud engineer)\\b"
+  },
+  {
+   "id": "software.ai",
+   "en": "AI & Machine Learning",
+   "de": "KI & Maschinelles Lernen",
+   "hue": 245,
+   "color": "#3ba6f5",
+   "seed": "\\b(machine learning|ml engineer|deep learning|computer vision|perception engineer|ai engineer|ki-)\\b"
+  },
+  {
+   "id": "software.engineering",
+   "en": "Software Engineering",
+   "de": "Softwareentwicklung",
+   "hue": 248,
+   "color": "#45a4f6",
+   "seed": "\\b(software engineer|software developer|softwareentwickler\\w*|backend engineer|frontend engineer|full.?stack)\\b"
+  },
+  {
+   "id": "software.architecture",
+   "en": "Software & Solution Architecture",
+   "de": "Software- & Lösungsarchitektur",
+   "hue": 252,
+   "color": "#51a2f8",
+   "seed": ""
+  },
+  {
+   "id": "software.data",
+   "en": "Data Engineering & Analytics",
+   "de": "Data Engineering & Analytik",
+   "hue": 255,
+   "color": "#59a0f9",
+   "seed": "\\b(data engineer|data scientist|data analyst|analytics engineer|data architect|bi developer|business intelligence)\\b"
+  },
+  {
+   "id": "software.embedded",
+   "en": "Embedded Software & Autonomy",
+   "de": "Embedded-Software & Autonomie",
+   "hue": 259,
+   "color": "#639efa",
+   "seed": "\\b(embedded software|firmware|flight software|autonomy engineer|robotics software)\\b"
+  },
+  {
+   "id": "it.security",
+   "en": "Cybersecurity & Compliance",
+   "de": "Cybersicherheit & Compliance",
+   "hue": 263,
+   "color": "#6c9cfb",
+   "seed": "\\b(cyber ?security|information security|security engineer|security architect|soc analyst|it-sicherheit|informationssicherheit)\\b"
+  },
+  {
+   "id": "it.infrastructure",
+   "en": "IT Infrastructure & Operations",
+   "de": "IT-Infrastruktur & Betrieb",
+   "hue": 272,
+   "color": "#7e96fb",
+   "seed": "\\b(it (system|support|infrastructure|operations|administrator|specialist)|system ?administrator|systemadministrat\\w*|network engineer|netzwerk\\w*|service desk|helpdesk|active directory|windows|linux|vmware|citrix|m365|microsoft 365|sysadmin|it-systemadministrat\\w*|it-administrat\\w*)\\b"
+  },
+  {
+   "id": "it.enterprise",
+   "en": "Enterprise Applications & SAP",
+   "de": "Unternehmensanwendungen & SAP",
+   "hue": 281,
+   "color": "#8f91f9",
+   "seed": "\\b(sap|erp|crm|salesforce|servicenow|s/4|hana|mes|d365|dynamics 365|enterprise it|enterprise applications|business applications|it applications)\\b"
+  },
+  {
+   "id": "systems.engineering",
+   "en": "Systems Engineering & Architecture",
+   "de": "Systems Engineering & Architektur",
+   "hue": 196,
+   "color": "#00babd",
+   "seed": "\\b(systems engineer|system engineer|systemingenieur\\w*|mbse|requirements engineer|system architect)\\b"
+  },
+  {
+   "id": "systems.safety",
+   "en": "System Safety & Reliability",
+   "de": "Systemsicherheit & Zuverlässigkeit",
+   "hue": 202,
+   "color": "#00b8c6",
+   "seed": "\\b(system safety|safety engineer|(?<!site )reliability engineer|rams|functional safety|safety case|safety assurance|safety (lead|director|manager))\\b"
+  },
+  {
+   "id": "systems.gnc",
+   "en": "GNC & Control Systems",
+   "de": "GNC & Regelungstechnik",
+   "hue": 208,
+   "color": "#00b6cf",
+   "seed": "\\b(gnc|guidance|aocs|flight dynamics|attitude (and|&) orbit|control systems? engineer|regelungstechni\\w*)\\b"
+  },
+  {
+   "id": "systems.operations",
+   "en": "Mission & Launch Operations",
+   "de": "Missions- & Startbetrieb",
+   "hue": 214,
+   "color": "#00b4d7",
+   "seed": "\\b(mission operations|flight operations engineer|ground segment|launch operations|spacecraft operator|satellite operator|mission control)\\b"
+  },
+  {
+   "id": "electronics.power",
+   "en": "Electrical & Power Engineering",
+   "de": "Elektro- & Leistungstechnik",
+   "hue": 83,
+   "color": "#cb9400",
+   "seed": "\\b(electrical engineer|power electronics|elektroingenieur\\w*|elektrotechni\\w*|leistungselektron\\w*|harness)\\b"
+  },
+  {
+   "id": "electronics.hardware",
+   "en": "Electronics & Hardware Design",
+   "de": "Elektronik- & Hardwareentwicklung",
+   "hue": 88,
+   "color": "#c59700",
+   "seed": "\\b(hardware engineer|electronics engineer|pcb|fpga|elektronikentwickl\\w*|hardwareentwickl\\w*)\\b"
+  },
+  {
+   "id": "electronics.ic",
+   "en": "Chip & IC Design",
+   "de": "Chip- & IC-Design",
+   "hue": 92,
+   "color": "#c09a00",
+   "seed": "\\b(asic|analog design|mixed.signal|rtl|soc design|ic design|layout engineer|design verification)\\b"
+  },
+  {
+   "id": "electronics.avionics",
+   "en": "Avionics",
+   "de": "Avionik",
+   "hue": 96,
+   "color": "#ba9d00",
+   "seed": "\\bavionic\\w*"
+  },
+  {
+   "id": "electronics.rf",
+   "en": "RF, Radar & Payloads",
+   "de": "HF, Radar & Nutzlasten",
+   "hue": 101,
+   "color": "#b3a000",
+   "seed": "\\b(rf|radar|antenna|payload|microwave|satcom|electronic warfare|hf-)\\b"
+  },
+  {
+   "id": "optics.photonics",
+   "en": "Photonics & Semiconductor Process",
+   "de": "Photonik & Halbleiterprozesse",
+   "hue": 286,
+   "color": "#988ef7",
+   "seed": "\\b(photonic\\w*|epitaxy|wafer|lithograph\\w*|semiconductor process|process integration|metrology|cleanroom process)\\b"
+  },
+  {
+   "id": "optics.laser",
+   "en": "Lasers & Fibre Optics",
+   "de": "Laser & Faseroptik",
+   "hue": 292,
+   "color": "#a18bf3",
+   "seed": "\\b(laser|fib(er|re) optic\\w*)\\b"
+  },
+  {
+   "id": "optics.optical",
+   "en": "Optical Systems & Imaging",
+   "de": "Optische Systeme & Bildgebung",
+   "hue": 298,
+   "color": "#aa88ef",
+   "seed": "\\b(optical engineer|optical design|opto.?mechanical|optics engineer|imaging|camera)\\b"
+  },
+  {
+   "id": "optics.quantum",
+   "en": "Quantum Technologies",
+   "de": "Quantentechnologien",
+   "hue": 304,
+   "color": "#b384e9",
+   "seed": "\\b(quantum|qubit|superconduct\\w*|ion trap|quanten\\w*)\\b"
+  },
+  {
+   "id": "mechanical.design",
+   "en": "Mechanical Design & Mechatronics",
+   "de": "Konstruktion & Mechatronik",
+   "hue": 38,
+   "color": "#eb7955",
+   "seed": "\\b(mechanical (design )?engineer|mechanical designer|mechatronic\\w*|konstrukteur\\w*|konstruktion\\w*|mechanism\\w*|stress engineer|structural engineer|fea)\\b"
+  },
+  {
+   "id": "mechanical.technician",
+   "en": "Mechanical Technicians & MRO",
+   "de": "Mechaniker & Instandhaltung (MRO)",
+   "hue": 47,
+   "color": "#e87d44",
+   "seed": "\\b(aircraft mechanic|mro|fluggerätmechaniker\\w*|mechanical technician|airframe (and|&) powerplant|b1|b2 licen[cs]ed)\\b"
+  },
+  {
+   "id": "mechanical.materials",
+   "en": "Composites & Materials",
+   "de": "Faserverbund & Werkstoffe",
+   "hue": 56,
+   "color": "#e38231",
+   "seed": "\\b(composite\\w*|materials? (engineer|scientist)|metallurg\\w*|werkstoff\\w*|faserverbund\\w*|laminat\\w*)\\b"
+  },
+  {
+   "id": "propulsion.engines",
+   "en": "Propulsion & Engines",
+   "de": "Antriebe & Triebwerke",
+   "hue": 16,
+   "color": "#ec737e",
+   "seed": "\\b(propulsion|rocket engine|combustion|turbomachinery|triebwerk\\w*|cryogenic\\w*)\\b"
+  },
+  {
+   "id": "propulsion.thermal",
+   "en": "Thermal & Fluids",
+   "de": "Thermik & Fluide",
+   "hue": 34,
+   "color": "#ec775d",
+   "seed": "\\b(thermal (engineer|analyst|systems?)|thermodynamic\\w*|cfd|fluid dynamics|heat transfer)\\b"
+  },
+  {
+   "id": "manufacturing.engineering",
+   "en": "Manufacturing & Process Engineering",
+   "de": "Fertigungs- & Prozesstechnik",
+   "hue": 128,
+   "color": "#83af3e",
+   "seed": "\\b(manufacturing engineer|process engineer|industrial engineer|fertigungsingenieur\\w*|prozessingenieur\\w*|industrialization|industrialisation)\\b"
+  },
+  {
+   "id": "manufacturing.production",
+   "en": "Production & Assembly",
+   "de": "Produktion & Montage",
+   "hue": 137,
+   "color": "#6fb351",
+   "seed": "\\b(assembler|assembly technician|production (operator|technician|worker|associate)|montage\\w*|produktionsmitarbeiter\\w*|machine operator|cnc|fertigungsmechaniker\\w*|industriemechaniker\\w*|plant manager|production manager|produktionsleit\\w*|werkleit\\w*|shift supervisor|schweiß\\w*|welder|welding|soldering|löt\\w*)\\b"
+  },
+  {
+   "id": "manufacturing.automation",
+   "en": "Automation & Industrial Controls",
+   "de": "Automatisierung & Steuerungstechnik",
+   "hue": 146,
+   "color": "#58b762",
+   "seed": "\\b(automation engineer|plc|scada|controls engineer|automatisierung\\w*|steuerungstechni\\w*|robot programm\\w*)\\b"
+  },
+  {
+   "id": "test.software",
+   "en": "Software Test & V&V",
+   "de": "Softwaretest & V&V",
+   "hue": 173,
+   "color": "#00bb95",
+   "seed": "\\b(qa engineer|test automation|software test\\w*|verification (and|&) validation|v&v|testautomatisierung|qa|quality assurance engineer|test lead|non-functional|validation fonctionnelle|software validation|logiciels? embarqu\\w* .*validation)\\b"
+  },
+  {
+   "id": "test.flight",
+   "en": "Flight Test & UAV Operations",
+   "de": "Flugerprobung & UAV-Betrieb",
+   "hue": 182,
+   "color": "#00bba5",
+   "seed": "\\b(flight test|test pilot|uav (pilot|operator)|drone pilot|flugversuch\\w*|flugerprob\\w*)\\b"
+  },
+  {
+   "id": "test.hardware",
+   "en": "Hardware, Environmental & Bench Testing",
+   "de": "Hardware-, Umwelt- & Prüfstandstests",
+   "hue": 191,
+   "color": "#00bab5",
+   "seed": "\\b(test engineer|test technician|environmental test\\w*|prüfstand\\w*|prüfingenieur\\w*|versuchsingenieur\\w*|qualification engineer|ait engineer|aiv engineer|validation engineer|evaluation engineer|commissioning|prüfmittel\\w*|test equipment|test bench|ait|aiv|integration (and|&) test)\\b"
+  },
+  {
+   "id": "quality.inspection",
+   "en": "Inspection & Quality Control",
+   "de": "Prüfung & Qualitätskontrolle",
+   "hue": 151,
+   "color": "#49b86c",
+   "seed": "\\b(quality inspector|inspector|ndt|non.destructive|qualitätsprüfer\\w*|quality control|werkstoffprüf\\w*|materialprüf\\w*|qualitätssicherer\\w*|prüfer\\w*|inspection)\\b"
+  },
+  {
+   "id": "quality.assurance",
+   "en": "Quality & Product Assurance",
+   "de": "Qualitäts- & Produktsicherung",
+   "hue": 160,
+   "color": "#23ba7d",
+   "seed": "\\b(quality (engineer|manager)|product assurance|qualitätsmanag\\w*|qualitätsingenieur\\w*|qms)\\b"
+  },
+  {
+   "id": "quality.supplier",
+   "en": "Supplier Quality",
+   "de": "Lieferantenqualität",
+   "hue": 169,
+   "color": "#00bb8e",
+   "seed": "\\b(supplier quality|lieferantenqualit\\w*|sqe)\\b"
+  },
+  {
+   "id": "supply.procurement",
+   "en": "Procurement & Sourcing",
+   "de": "Einkauf & Beschaffung",
+   "hue": 61,
+   "color": "#e08525",
+   "seed": "\\b(procurement|purchas\\w*|sourcing|buyer|einkäufer\\w*|einkauf\\w*|beschaffung\\w*|category manager)\\b"
+  },
+  {
+   "id": "supply.logistics",
+   "en": "Logistics & Planning",
+   "de": "Logistik & Planung",
+   "hue": 79,
+   "color": "#d09100",
+   "seed": "\\b(logistic\\w*|planner|planung\\w*|disponent\\w*|warehouse|lager\\w*|inventory|material planner|demand planner|export control|zoll\\w*)\\b"
+  },
+  {
+   "id": "facilities.maintenance",
+   "en": "Facilities & Maintenance",
+   "de": "Gebäude & Instandhaltung",
+   "hue": 106,
+   "color": "#aba300",
+   "seed": "\\b(facilit\\w*|maintenance (technician|mechanic|engineer|electrician)|manutent\\w*|maintenance industrielle|wartung\\w*|instandhalt\\w*|haustechni\\w*|building services|data cent(er|re) (operations|technician))\\b"
+  },
+  {
+   "id": "facilities.ehs",
+   "en": "Environment, Health & Safety",
+   "de": "Umwelt-, Gesundheits- & Arbeitsschutz",
+   "hue": 124,
+   "color": "#8bad35",
+   "seed": "\\b(ehs|hse|she|health (and|&) safety|occupational safety|arbeitssicherheit\\w*|fachkraft für arbeitssicherheit|environmental (engineer|specialist|manager)|environmental engineer|hsse|hseq|qhse)\\b"
+  },
+  {
+   "id": "programmes.programme",
+   "en": "Programme Management",
+   "de": "Programmmanagement",
+   "hue": 331,
+   "color": "#d279c9",
+   "seed": "\\b(program(me)? manager|program(me)? director|technical program manager|tpm|programmleiter\\w*)\\b"
+  },
+  {
+   "id": "programmes.project",
+   "en": "Project Management",
+   "de": "Projektmanagement",
+   "hue": 337,
+   "color": "#d877c0",
+   "seed": "\\b(project manager|projektmanager\\w*|projektleiter\\w*|pmo|project controls?|project engineer)\\b"
+  },
+  {
+   "id": "programmes.construction",
+   "en": "Construction & Infrastructure Projects",
+   "de": "Bau- & Infrastrukturprojekte",
+   "hue": 343,
+   "color": "#dd75b7",
+   "seed": "\\b(construction|site (engineer|manager)|bauleit\\w*|bauüberwach\\w*|bauprojekt\\w*|tga|epcm|civil engineer|bauingenieur\\w*)\\b"
+  },
+  {
+   "id": "programmes.product",
+   "en": "Product Management",
+   "de": "Produktmanagement",
+   "hue": 349,
+   "color": "#e174ad",
+   "seed": "\\b(product manager|product owner|produktmanager\\w*|head of product|director of product)\\b"
+  },
+  {
+   "id": "business.development",
+   "en": "Business Development & Sales",
+   "de": "Geschäftsentwicklung & Vertrieb",
+   "hue": 308,
+   "color": "#b883e6",
+   "seed": "\\b(business development|accounts?|sales|vertrieb\\w*|key account|partnerships?|pre-?sales|avant-vente|solutions? consultant|sales engineer|talent solutions|partner enablement|enablement|business-development|technology-business)\\b"
+  },
+  {
+   "id": "business.bids",
+   "en": "Bids, Contracts & Commercial",
+   "de": "Angebote, Verträge & Kaufmännisches",
+   "hue": 313,
+   "color": "#bf80e0",
+   "seed": "\\b(bid manager|proposal|capture manager|tender|contract\\w* manager|contracts|commercial manager|angebotsmanag\\w*|vertragsmanag\\w*)\\b"
+  },
+  {
+   "id": "business.public",
+   "en": "Public Affairs & Regulatory",
+   "de": "Public Affairs & Regulierung",
+   "hue": 317,
+   "color": "#c37edb",
+   "seed": "\\b(public affairs|government relations|public policy|regulatory affairs|licensing|policy (lead|manager|advisor)|policy)\\b"
+  },
+  {
+   "id": "business.customer",
+   "en": "Customer Success & Service",
+   "de": "Kundenerfolg & Service",
+   "hue": 321,
+   "color": "#c87dd7",
+   "seed": "\\b(customer success|customer support|customer service|field service|service engineer|kundendienst\\w*|support engineer|mco|in-service support|sustainment)\\b"
+  },
+  {
+   "id": "business.marketing",
+   "en": "Marketing & Communications",
+   "de": "Marketing & Kommunikation",
+   "hue": 326,
+   "color": "#cd7bd0",
+   "seed": "\\b(marketing|communications|brand|social media|content|pr manager|graphic designer|kommunikation\\w*|pressesprecher\\w*)\\b"
+  },
+  {
+   "id": "corporate.finance",
+   "en": "Finance & Controlling",
+   "de": "Finanzen & Controlling",
+   "hue": 353,
+   "color": "#e473a6",
+   "seed": "\\b(finance|financial|controller|controlling|accountant|accounting|treasury|tax|audit\\w*|fp&a|buchhalt\\w*|finanzbuchhalt\\w*|pricing|accounts (receivable|payable)|payments|billing|payroll)\\b"
+  },
+  {
+   "id": "corporate.strategy",
+   "en": "Strategy, Operations & Leadership",
+   "de": "Strategie, Operations & Führung",
+   "hue": 359,
+   "color": "#e7739c",
+   "seed": "\\b(strategy|corporate development|chief of staff|business operations|general manager|geschäftsführ\\w*|chief executive|ceo|coo|managing director)\\b"
+  },
+  {
+   "id": "corporate.people",
+   "en": "People & HR",
+   "de": "Personal & HR",
+   "hue": 5,
+   "color": "#e97292",
+   "seed": "\\b(recruit\\w*|talent acquisition|hr |human resources|people (partner|operations|lead)|personal\\w*referent|personalwesen|hr business partner|personalentwickl\\w*|learning (and|&) development|hr|people|talent|recruiting|personal|hrbp|people partner)\\b"
+  },
+  {
+   "id": "corporate.legal",
+   "en": "Legal & Compliance",
+   "de": "Recht & Compliance",
+   "hue": 11,
+   "color": "#eb7287",
+   "seed": "\\b(legal|counsel|attorney|lawyer|paralegal|jurist\\w*|rechtsanwalt\\w*|syndikus\\w*|patentanwalt\\w*|export control\\w*|exportkontroll\\w*|trade compliance|compliance (officer|manager|specialist)|ethics)\\b"
+  },
+  {
+   "id": "research.science",
+   "en": "Research & Development Science",
+   "de": "Forschung & Entwicklung",
+   "hue": 218,
+   "color": "#00b3dc",
+   "seed": "\\b(research (scientist|fellow|engineer|associate)|scientist|postdoc\\w*|wissenschaftliche\\w* mitarbeiter\\w*|forscher\\w*|doktorand\\w*|phd)\\b"
+  },
+  {
+   "id": "research.lab",
+   "en": "Laboratory & Research Support",
+   "de": "Labor & Forschungsunterstützung",
+   "hue": 224,
+   "color": "#00b0e3",
+   "seed": "\\b(lab(oratory)? (technician|assistant|technologist|officer)|laborant\\w*|research assistant)\\b"
+  },
+  {
+   "id": "research.admin",
+   "en": "Research & Academic Administration",
+   "de": "Forschungs- & Hochschulverwaltung",
+   "hue": 230,
+   "color": "#00aee9",
+   "seed": "\\b(research administrat\\w*|grants? (manager|officer|administrator)|student (administration|services|success|affairs)|academic (affairs|administration)|hochschulverwaltung)\\b"
+  },
+  {
+   "id": "research.teaching",
+   "en": "Teaching & Academic Faculty",
+   "de": "Lehre & Fakultät",
+   "hue": 236,
+   "color": "#04abee",
+   "seed": "\\b(lecturer|professor|adjunct|instructor|faculty|dozent\\w*|lehrkraft\\w*|teaching)\\b"
+  }
+ ],
+ "retired": {}
+}

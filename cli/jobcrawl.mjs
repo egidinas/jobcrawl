@@ -71,6 +71,20 @@ commands (phase 0):
                                              run reads the resolved stream from the consumer's cursor (--since-bookmark, the default) or
                                              reconciles every current posting (--all: after a version or corpus bump); only stages whose
                                              cache key changed re-run; outputs go to stage_outputs with provenance stage@version (sqlite)
+         [--lock <packs.lock.json>]          a stage from a pack ({ "pack": "atlas@0.1.0", "stage": ... }) or one that declares packs runs only
+                                             when the pack is pinned in the lock (default: packs.lock.json beside profile.json or the stages
+                                             file) and its copy in <data>/packs verifies; otherwise it and its dependents are refused (exit 2,
+                                             the others run, the cursor is held). docs/PACKS.md
+  packs build <dir> [--out <file.tar.gz>] | digest <dir|tar.gz>
+        install <dir|tar.gz> --data <dir> (--profile <dir> | --lock <file>) [--pin] | verify [<name@version> ...] | list
+                                             packs (row 2B.4, docs/PACKS.md): stage code + data with pack.json (sha256 of every file); installed
+                                             into <data>/packs only when the consumer's lock pins name@version to the pack.json digest (--pin
+                                             writes a missing pin, never changes one); verify re-hashes every installed file
+  outbox run --data <dir> --dir <out> (--name <sink> --stages <id>[,<id>] [--no-vectors] | --pack <name@version> --sink <name>)
+             [--max-rows <n>] [--json] | status --data <dir> --name <sink>
+                                             the lineage outbox (row 2B.4): committed stage values (and vectors) of added or changed postings as
+                                             NDJSON files with posting id, stage@version, cache key, basis; deletes for purged postings; at least
+                                             once (row_id). The atlas pack's sink "atlasdb" feeds the atlasdb importer (docs/ATLAS_PACK.md)
   similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--json]
                                              the k nearest postings by cosine over the stored vectors (row 2B.2, docs/EMBED.md): brute force in
                                              JS, streamed; --dims compares on the first n values (Matryoshka). Read-only; needs an embed stage run
@@ -150,6 +164,12 @@ function recordedOutcomes(recDir) {
 }
 let PROFILE_MOD;
 const storeKind = () => { const k = opt('store', process.env.JOBCRAWL_STORE || 'json'); if (k !== 'json' && k !== 'sqlite') fail(`--store expects json or sqlite (got "${k}")`); return k; };
+/** Where packs are installed and the lock that pins them: --lock, else packs.lock.json beside --profile's profile.json, else in baseDir. */
+function packsConfig(baseDir = null) {
+  const lockFile = opt('lock') ? pathResolve(opt('lock')) : opt('profile') ? join(pathResolve(opt('profile')), 'packs.lock.json') : baseDir ? join(baseDir, 'packs.lock.json') : null;
+  const d = opt('data') ?? process.env.JOBCRAWL_DATA ?? null;
+  return { lockFile, dataDir: d ? pathResolve(d) : null };
+}
 async function openStoreOr(data, kind, code = 4) {
   const { openStore } = await import('../core/state/store.mjs');
   try { return await openStore(data, { kind, keepDescription: /^(1|true|yes|on)$/i.test(process.env.JOBCRAWL_KEEP_DESCRIPTION ?? ''), storeText: /^(1|true|yes|on)$/i.test(process.env.JOBCRAWL_STORE_TEXT ?? '') }); } catch (e) { fail(e.message, code); }
@@ -709,11 +729,13 @@ switch (cmd) {
     const { stageConfig, loadStages } = await import('../core/stages/load.mjs');
     let cfg;
     try { cfg = stageConfig({ file: opt('stages') ?? null, profileDir: opt('profile') ?? null }); } catch (e) { fail(e.message); }
+    const packs = packsConfig(cfg.baseDir);
     if (sub === 'list') {
       let loaded;
-      try { loaded = await loadStages(cfg.refs, cfg.baseDir); } catch (e) { fail(e.message); }
+      try { loaded = await loadStages(cfg.refs, cfg.baseDir, { packs, refused: 'mark' }); } catch (e) { fail(e.message); }
       const metas = loaded.map((x) => x.meta);
-      out({ source: cfg.source, stages: metas }, [`stages from ${cfg.source}:`, ...metas.map((m) => `${m.id}@${m.version}\t${m.kind}\tinputs ${m.inputs.join(',') || '-'}\tdeps ${m.deps.join(',') || '-'}${m.corpus ? '\tcorpus' : ''}${m.packs.length ? `\tpacks ${m.packs.join(',')}` : ''}${m.model ? `\tmodel ${m.model}` : ''}\ttimeout ${m.timeoutMs} ms${m.description ? `\t${m.description}` : ''}`)].join('\n'));
+      for (const x of loaded) { try { x.def?.close?.(); } catch { /* listing only */ } }
+      out({ source: cfg.source, stages: metas }, [`stages from ${cfg.source}:`, ...metas.map((m) => m.refused ? `${m.id}\tREFUSED\t${m.refused}` : `${m.id}@${m.version}\t${m.kind}${m.pack ? `\tfrom ${m.pack}` : ''}\tinputs ${m.inputs.join(',') || '-'}\tdeps ${m.deps.join(',') || '-'}${m.corpus ? '\tcorpus' : ''}${m.packs.length ? `\tpacks ${m.packs.join(',')}` : ''}${m.model ? `\tmodel ${m.model}` : ''}\ttimeout ${m.timeoutMs} ms${m.description ? `\t${m.description}` : ''}`)].join('\n'));
       break;
     }
     const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
@@ -728,7 +750,7 @@ switch (cmd) {
       } catch (e) { store.close(); fail(e.message, 4); }
       store.close();
       let metas = [];
-      try { metas = (await loadStages(cfg.refs, cfg.baseDir)).map((x) => x.meta); } catch (e) { metas = []; }
+      try { const l = await loadStages(cfg.refs, cfg.baseDir, { packs, refused: 'mark' }); for (const x of l) { try { x.def?.close?.(); } catch { /* status only */ } } metas = l.map((x) => x.meta).filter((m) => !m.refused); } catch (e) { metas = []; }
       const cursor = st.meta[`cursor:${consumer}`] ?? 0;
       const current = new Set(metas.map((m) => `${m.id}@${m.version}`));
       const rows = st.rows.map((r) => ({ ...r, current: current.has(r.provenance) }));
@@ -746,12 +768,76 @@ switch (cmd) {
     let r;
     try {
       r = await runStages(store, { refs: cfg.refs, baseDir: cfg.baseDir, consumer, all: flag('all'), only: opt('stage') ? String(opt('stage')).split(',').map((s) => s.trim()).filter(Boolean) : null,
-        statuses, corpusVersion: opt('corpus-version') ?? null, batch: num('batch') ?? 200, maxPostings: num('max-postings'), log: (m) => console.error(m) });
+        statuses, corpusVersion: opt('corpus-version') ?? null, batch: num('batch') ?? 200, maxPostings: num('max-postings'), packs, log: (m) => console.error(m) });
     } catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
     store.close();
     if (r.skipped) { out({ skipped: r.skipped }, `stages: ${r.skipped}`); process.exit(/lease/.test(r.skipped) ? 3 : 0); }
-    out(r, `stages ${r.mode}: ${r.postings} posting(s), ${Object.entries(r.stages).map(([k, s]) => `${k}@${s.version} run ${s.run} hit ${s.hit}${s.error + s.timeout ? ` failed ${s.error + s.timeout}` : ''}`).join('; ')}${r.mode === 'stream' ? `; cursor ${r.from} -> ${r.cursor}` : ''}`);
-    process.exit(r.failures ? 1 : 0);
+    out(r, `stages ${r.mode}: ${r.postings} posting(s), ${Object.entries(r.stages).map(([k, s]) => `${k}@${s.version} run ${s.run} hit ${s.hit}${s.error + s.timeout ? ` failed ${s.error + s.timeout}` : ''}`).join('; ')}${r.mode === 'stream' ? `; cursor ${r.from} -> ${r.cursor}` : ''}${r.refused ? `; REFUSED ${Object.entries(r.refused).map(([k, v]) => `${k} (${v})`).join(', ')}` : ''}`);
+    process.exit(r.refused ? 2 : r.failures ? 1 : 0);
+  }
+  case 'packs': {
+    const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'list';
+    const arg = rest[1] && !rest[1].startsWith('-') ? rest[1] : null;
+    const P = await import('../core/packs/pack.mjs');
+    const pc = packsConfig(null);
+    try {
+      if (sub === 'build') {
+        if (!arg) fail('packs build <source dir> [--out <file.tar.gz>]');
+        const r = P.buildPack(arg, { out: opt('out') ?? null });
+        out(r, `${r.ref}: ${r.files} file(s) listed in pack.json; digest ${r.digest}${r.tarball ? `; tarball ${r.tarball}` : ''}\npin it in the consumer's packs.lock.json: "${r.ref}": "${r.digest}"`);
+      } else if (sub === 'digest') {
+        if (!arg) fail('packs digest <dir|tar.gz>');
+        const p = P.readPack(arg);
+        out({ ref: p.ref, digest: p.digest, files: p.manifest.files.length, licence: p.manifest.licence }, `${p.ref} ${p.digest} (${p.manifest.files.length} files, all match pack.json; licence: ${p.manifest.licence})`);
+      } else if (sub === 'install') {
+        if (!arg) fail('packs install <dir|tar.gz> --data <dir> (--profile <dir> | --lock <file>) [--pin]');
+        if (!pc.dataDir) fail('--data <dir> is required');
+        if (!pc.lockFile) fail('--profile <dir> or --lock <file> is required (the lock that pins the pack)');
+        const r = P.installPack({ source: arg, dataDir: guardDataDir(pc.dataDir), lockFile: pc.lockFile, pinIt: flag('pin') });
+        out(r, `${r.ref} ${r.installed ? 'installed' : 'already installed'} in ${r.dir} (${r.digest})${r.pinned ? `; pinned in ${pc.lockFile}` : ''}`);
+      } else if (sub === 'verify' || sub === 'list') {
+        if (!pc.lockFile) fail('--profile <dir> or --lock <file> is required');
+        let rows = P.listPacks(pc);
+        const want = rest.slice(1).filter((x, i, a) => !x.startsWith('-') && !(i > 0 && a[i - 1].startsWith('--')));
+        if (sub === 'verify' && want.length) rows = want.map((ref) => { const v = P.verifyInstalled({ ...pc, ref }); return { ref, ok: v.ok, ...(v.ok ? { digest: v.digest } : { reason: v.reason }) }; });
+        out({ lock: pc.lockFile, data: pc.dataDir, packs: rows }, rows.length ? rows.map((r) => `${r.ok ? 'ok  ' : 'FAIL'} ${r.ref}${r.ok ? `\t${r.digest}${r.licence ? `\t${r.licence}` : ''}${r.stages ? `\tstages ${r.stages.join(',')}` : ''}` : `\t${r.reason}`}`).join('\n') : `no packs pinned in ${pc.lockFile} or installed`);
+        if (sub === 'verify') process.exit(rows.every((r) => r.ok) ? 0 : 2);
+      } else fail(`unknown packs command "${sub}" (build, digest, install, verify or list)`);
+    } catch (e) { fail(e.message, e?.name === 'PackError' ? 2 : 4); }
+    break;
+  }
+  case 'outbox': {
+    const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'status';
+    if (!['run', 'status'].includes(sub)) fail(`unknown outbox command "${sub}" (run or status)`);
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    const O = await import('../core/stages/outbox.mjs');
+    let sink = opt('name') ?? null, stages = opt('stages') ? String(opt('stages')).split(',').map((x) => x.trim()).filter(Boolean) : null, vectors = !flag('no-vectors'), schema;
+    if (opt('pack')) {
+      const { verifyInstalled } = await import('../core/packs/pack.mjs');
+      const v = verifyInstalled({ ...packsConfig(null), ref: opt('pack') });
+      if (!v.ok) fail(`pack refused: ${v.reason}`);
+      const name = opt('sink') ?? fail('--sink <name> is required with --pack');
+      const pre = v.manifest.sinks?.[name] ?? fail(`pack ${v.ref} has no sink "${name}" (it has: ${Object.keys(v.manifest.sinks ?? {}).join(', ') || 'none'})`);
+      sink ??= name; stages ??= pre.stages; schema = pre.schema;
+      if (!flag('no-vectors') && pre.vectors === false) vectors = false;
+    }
+    if (!sink) fail('--name <sink> (or --pack <name@version> --sink <name>) is required');
+    const store = await openStoreOr(data, 'sqlite');
+    if (sub === 'status') {
+      let st;
+      try { st = O.outboxStatus(store, sink); } catch (e) { store.close(); fail(e.message, 4); }
+      store.close();
+      out(st, [`outbox ${sink}: ${st.pending_deletes} pending delete(s)`, ...st.parts.map((r) => `${r.part}\t${r.n}\tlast ${r.last}`)].join('\n'));
+      break;
+    }
+    const mr = opt('max-rows'); if (mr != null && !(Number.isInteger(Number(mr)) && Number(mr) > 0)) fail(`--max-rows expects a whole number > 0 (got "${mr}")`);
+    let r;
+    try { r = await O.runOutbox(store, { sink, dir: opt('dir') ?? fail('--dir <output folder> is required'), stages: stages ?? fail('--stages <id>[,<id>] is required'), vectors, ...(schema ? { schema } : {}), ...(mr ? { maxRows: Number(mr) } : {}), log: (m) => console.error(m) }); }
+    catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
+    store.close();
+    if (r.skipped) { out(r, `outbox: ${r.skipped}`); process.exit(3); }
+    out(r, `outbox ${sink}: ${r.file ? r.file : 'nothing new'}; rows posting ${r.rows.posting}, value ${r.rows.value}, delete ${r.rows.delete}${r.more ? '; more waiting' : ''}`);
+    break;
   }
   case 'purge': {
     const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);

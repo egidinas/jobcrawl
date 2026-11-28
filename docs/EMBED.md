@@ -65,6 +65,15 @@ refused). Redirects are not followed (the header cannot leak to another host). 5
 back-off); other 4xx fail at once. The endpoint is the operator's choice, so private and loopback addresses are allowed on purpose (a local encoder);
 only public posting text is sent.
 
+**`http` with `"format": "atlas"`** (row 2B.4): the request/response of the Atlas encoder service (its `POST /embed`
+contract). `POST <url>` with exactly `{"texts": [...], "dim": <the stage dim>, "kind": "doc"|"query"}`; the stage
+kind `posting` is sent as `doc` (2048-token truncation), `query`/`title` as `query` (512); `http.kind` overrides. The backend chunks each batch to at most
+32 texts (`http.maxBatch`, 1..32) and `http.maxBodyBytes` (default 262,144, the service's `--max-body`; a single text over it fails permanently, lower
+`maxChars`). The answer `{"vectors", "dim", "model_id", "tokens", "ms"}` must carry `model_id` equal to `http.modelId` (default: the stage's `model`) and
+the requested `dim`: otherwise the batch fails, nothing is stored and nothing is retried. `dim` must be one the service serves (128, 256, 384, 512,
+768). Auth as above (`authEnv`, bearer). The atlas pack's `embed_atlas` stage is a preset of this (docs/ATLAS_PACK.md). The default format is
+unchanged.
+
 **`exec`.** A persistent program (docs/STAGES.md "Persistent mode"): argv only, environment allowlist, one process for the run, restart on crash,
 timeout per request with `startupMs` extra for the first one. Request `{"req", "op": "embed", "model", "revision", "kind", "dim", "texts": [...]}`,
 response `{"req", "vectors": [...]}` or `{"req", "error"}`. `examples/embed/encoder.py` is a 40-line reference (sentence-transformers, copy it; it is not a
@@ -72,6 +81,9 @@ dependency). The default for standalone users is `ibm-granite/granite-embedding-
 quantisation you run. argv paths are relative to the process's working directory.
 
 Both run inside the stage worker process, so the runner process stays small and a hung or crashing encoder fails its postings, never the run.
+
+**systemd.** Run the stage runner with `node --max-old-space-size=32 --max-semi-space-size=1 .../jobcrawl.mjs stages run ...` (node arguments, not
+`NODE_OPTIONS`): `examples/systemd/jobcrawl-stages.service` (+ `.timer`) does, and then exports the atlasdb outbox (docs/ATLAS_PACK.md).
 
 ## Storage
 

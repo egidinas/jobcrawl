@@ -1,0 +1,121 @@
+{"_golden": "board_function", "reference": "jobcrawl.classify.functions.assign, no vector", "model_sha256": "a9812f37148815bd1ca7dfbb2cf800617937f4b4455c306f0ac67f81f42030a6", "numpy": "2.4.4", "feed": "jobs.json", "scored": 5000, "kept": 120}
+{"title": "Elektriker für unsere Filialen (m/w/d) Vollzeit", "company": "Bachmeier GmbH", "expect": ["facilities.maintenance", "", 22]}
+{"title": "Senior Systems Engineer", "company": "Anduril", "expect": ["systems.engineering", "", 59]}
+{"title": "Director Application Engineering", "company": "Globalfoundries", "expect": ["optics.photonics", "", 59]}
+{"title": "Mechatroniker, Elektroniker als ServicetechnikerIn (m/w/d) für Aufzüge und Rolltreppen", "company": "KONE (Workday, all sites)", "expect": ["manufacturing.production", "", 59]}
+{"title": "Project Director / Senior Projektleiter (w/m/d) EPCM Industry ‒ Management von Großprojekten im schwerindustriellen Anlagen- und Kraftwerksbau", "company": "Drees & Sommer SE", "expect": ["programmes.project", "", 59]}
+{"title": "Systemingenjör inom Terminalsystem till LFV", "company": "Poolia AB (via EURES)", "expect": ["systems.engineering", "test.hardware", 49]}
+{"title": "Staff Product Designer", "company": "ICEYE", "expect": ["programmes.product", "", 59]}
+{"title": "Internship AI & Automation - Energy (m/f/d)", "company": "1KOMMA5°", "expect": ["manufacturing.automation", "", 59]}
+{"title": "Engineering Student - PCB Design and Electronic Integration - Winter 2027", "company": "MDA", "expect": ["electronics.hardware", "", 59]}
+{"title": "Quality Officer", "company": "Huntsman (workday)", "expect": ["quality.assurance", "quality.inspection", 45]}
+{"title": "Product Integrity Manager | AR5", "company": "TEKEVER", "expect": ["programmes.product", "", 59]}
+{"title": "Lead Product Engineer, Engagement", "company": "Neko Health", "expect": ["it.security", "", 59]}
+{"title": "UNTERNEHMENSBERATER (m/w/d) Schwerpunkt: Buchhaltung oder Controlling (Bilanzbuchhalter/in/Bachelor Professional in Bilanzbuchhaltung)", "company": "Markmann + Müller Datensysteme GmbH (via EURES)", "expect": ["research.lab", "", 59]}
+{"title": "Service Account Delivery Manager_Algeria based", "company": "Giesecke+Devrient Mobile Security Sweden AB", "expect": ["research.admin", "it.infrastructure", 38]}
+{"title": "Associate Director (Digital Engagement Partner) - Regulatory Affairs", "company": "MSD (Workday, all sites)", "expect": ["business.public", "", 59]}
+{"title": "Purchasing Quality Engineer", "company": "Bosch", "expect": ["quality.supplier", "quality.assurance", 52]}
+{"title": "Site Reliability Engineer (SRE)", "company": "RENESAS", "expect": ["software.platform", "", 59]}
+{"title": "Ausbildung zum Industriemechaniker (m/w/d)", "company": "Heristo (softgarden)", "expect": ["manufacturing.production", "", 59]}
+{"title": "Outbound Lead Generation & Appointment Setter / Move Coordinator", "company": "Jobgether (lever)", "expect": ["software.ai", "", 59]}
+{"title": "Mechanical/Structural Design Engineer (m/f/d)", "company": "SpaceTech GmbH", "expect": ["electronics.ic", "mechanical.design", 48]}
+{"title": "GS Air Logistics Operations Optimization Specialist", "company": "Kuehne & Nagel AB", "expect": ["supply.logistics", "", 59]}
+{"title": "Production Lab Technician", "company": "Soitec", "expect": ["research.lab", "", 59]}
+{"title": "Werkstudent – Maschinenbau (m/w/d)", "company": "3defacto GmbH", "expect": ["systems.engineering", "", 5]}
+{"title": "stage 6 mois optimisation projets production", "company": "SANOFI-AVENTIS DEUTSCHLAND GMBH", "expect": ["mechanical.materials", "", 59]}
+{"title": "CNC-Schleifer (m/w/d) in Karlstein am Main (CNC-Schleifer/in)", "company": "spp direkt Darmstadt GmbH Niederlassung Aschaffenburg (via EURES)", "expect": ["manufacturing.production", "", 15]}
+{"title": "Altenpfleger/Pflegefachkraft für ambulante Pflege in Birkenwerder/bis zu 4.850 Euro brutto (m/w/d) (Altenpfleger/in)", "company": "domino Altenpflege gGmbH (via EURES)", "expect": ["manufacturing.production", "", 32]}
+{"title": "Produktionsmitarbeiter (m/w/d) - Verkabelung von Solargeneratoren", "company": "SpaceTech GmbH", "expect": ["manufacturing.production", "", 59]}
+{"title": "Manufacturing Technician (Independent Contractor)", "company": "LeoLabs", "expect": ["manufacturing.production", "", 59]}
+{"title": "B.Sc. (50%) (m/f/d) in Civil Engineering, Mechatronics, Electrical Engineering or similar", "company": "Stuttgart (via Jobs-in-Photonics)", "expect": ["research.teaching", "", 59]}
+{"title": "Ingenieur (gn) LSA / LCC (Techniker/in - Schiffbautechnik)", "company": "Dock 22 GmbH (via EURES)", "expect": ["manufacturing.production", "", 59]}
+{"title": "Projektleiter Bahnbau (m/w/d)", "company": "Skalbach Gmbh (personio)", "expect": ["programmes.project", "", 59]}
+{"title": "Fachinformatiker (m/w/d) Systemintegration – 2027", "company": "Fassmer (softgarden)", "expect": ["mechanical.design", "", 59]}
+{"title": "Bearings, Sumps, Oil Systems Mechanical Design Engineer", "company": "EDGE Group", "expect": ["mechanical.design", "", 59]}
+{"title": "System Engineer", "company": "Jobgether (lever)", "expect": ["systems.engineering", "", 59]}
+{"title": "Studentische Hilfskräfte für den Bereich Hygrothermik", "company": "Fraunhofer-Gesellschaft (jobs.fraunhofer.de)", "expect": ["facilities.maintenance", "", 59]}
+{"title": "Product Manager Business Aviation - Flight Ops & Training (a)", "company": "Pilatus Aircraft", "expect": ["programmes.product", "", 59]}
+{"title": "(Senior) Bid Manager (w/m/d) EPCM Industry", "company": "Drees & Sommer SE", "expect": ["business.bids", "", 59]}
+{"title": "Business Operations & Finance Lead (all genders)", "company": "Lime Technologies Sweden AB", "expect": ["corporate.finance", "corporate.strategy", 59]}
+{"title": "Projektingenieur / Projekttechniker Automatisierungstechnik (w/m/d)", "company": "Actemium (softgarden)", "expect": ["optics.laser", "programmes.project", 52]}
+{"title": "Bauleiter - Elektrische Energieversorgung (m/w/d)", "company": "Omexom (softgarden)", "expect": ["quality.inspection", "", 59]}
+{"title": "Product Manager Intern (m/f/d)", "company": "Sereact", "expect": ["programmes.product", "", 59]}
+{"title": "Quality Line Side Leader A400M Airframe (Temp Agency)", "company": "Airbus (Workday, all sites)", "expect": ["manufacturing.engineering", "", 59]}
+{"title": "VIE Industrial Performance Engineer", "company": "Valeo (workday)", "expect": ["systems.engineering", "optics.optical", 36]}
+{"title": "CDIC - IRIS² - Ingénieur Assurance Qualité Logiciel F/H", "company": "Thales Alenia Space", "expect": ["quality.assurance", "", 59]}
+{"title": "Kernbohrer (m/w/d) (Bohrgeräteführer/in)", "company": "DIS AG Stuttgart (via EURES)", "expect": ["systems.engineering", "", 5]}
+{"title": "Director Digital Procurement", "company": "Infineon Technologies", "expect": ["business.marketing", "", 59]}
+{"title": "Softwareentwickler PHP (m/w/d) (Softwareentwickler/in)", "company": "Orange Engineering GmbH & Co. KG (via EURES)", "expect": ["systems.engineering", "", 5]}
+{"title": "Mitarbeiter*in im Bereich Instandhaltung mit dem Schwerpunkt technische Gebäudeausrüstung (m/w/d) (Anlagenmechaniker/in - Sanitär-, Heizungs- und Klimatechnik)", "company": "Max Delbrück Centrum (via EURES)", "expect": ["facilities.maintenance", "", 59]}
+{"title": "Projektleiter (m/w/d) Elektronik Aerospace (Ingenieur/in - Luft- und Raumfahrttechnik)", "company": "RLE INTERNATIONAL Group (via EURES)", "expect": ["manufacturing.production", "test.hardware", 59]}
+{"title": "Global PMO Lead", "company": "Jobgether (lever)", "expect": ["programmes.programme", "", 47]}
+{"title": "Mechanical Engineering Systems & CAD Specialist", "company": "ICEYE", "expect": ["mechanical.design", "", 59]}
+{"title": "Monteur/in (m/w/d) - Maschinenbau / Metalltechnik", "company": "SBI (via EURES)", "expect": ["systems.engineering", "", 5]}
+{"title": "Ingenieur (m/w/d) (Ingenieur/in - Elektrotechnik)", "company": "Karlsruher Institut für Technologie (KIT) Campus Nord (via EURES)", "expect": ["electronics.power", "", 39]}
+{"title": "Junior Risicomanager", "company": "The Members Company AB", "expect": ["systems.engineering", "", 5]}
+{"title": "Product Engineer – Cybersecurity Architect – Product & Innovation", "company": "Cygnify", "expect": ["it.security", "", 59]}
+{"title": "Kommissionierer (m/w/d) im Logistikzentrum", "company": "ALDI Nord", "expect": ["manufacturing.production", "", 59]}
+{"title": "Versuchsingenieur (m/w/d) Motor- und Systemerprobung", "company": "Rollsroyce (workday) [rrpowersystems]", "expect": ["test.hardware", "", 59]}
+{"title": "Treasury & P2P Manager", "company": "EarthDaily Analytics", "expect": ["corporate.finance", "", 59]}
+{"title": "Softwareentwickler Modellierung & Simulation (m/w/d) (Softwareentwickler/in)", "company": "FERCHAU GmbH Niederlassung Friedrichshafen (via EURES)", "expect": ["test.software", "", 17]}
+{"title": "Mechatroniker/Elektriker im Sonderanlagenbau(m/w/d)", "company": "Singulus Technologies", "expect": ["programmes.project", "facilities.maintenance", 21]}
+{"title": "QUALITÄTSMANAGERIN | QUALITÄTSMANAGER (M/W/D) CARGLASS® WIEN", "company": "The We Select Company AB", "expect": ["quality.assurance", "", 59]}
+{"title": "Senior It Enterprise Architect M W D 69748", "company": "BWI", "expect": ["software.architecture", "", 59]}
+{"title": "Intern - Test Equipment Engineer", "company": "Micron [External]", "expect": ["test.hardware", "", 59]}
+{"title": "Industriearbeit in der Produktion (Schichtbetrieb) am Standort Villach Sommer 2027 (w/m/div)", "company": "Infineon Technologies", "expect": ["manufacturing.production", "", 59]}
+{"title": "Senior Product Manager, App o11y | UK | Remote", "company": "Grafana Labs", "expect": ["programmes.product", "", 59]}
+{"title": "Praktikant/Werkstudent Digitalisierung von Vertriebsprozessen mit Office 365 (m/w/d) (Vertriebsingenieur/in)", "company": "PRETTL Electronics GmbH (via EURES)", "expect": ["programmes.project", "", 59]}
+{"title": "Fachkoordinator*in für Digitalisierung und Prozessbegleitung in der Pflege (m/w/d)", "company": "AWO Unterbezirk Hagen-Märkischer Kreis (via Karriere Südwestfalen)", "expect": ["programmes.project", "", 59]}
+{"title": "Pflegedienstleitung (m/w/d)", "company": "Alloheim (softgarden)", "expect": ["systems.engineering", "", 5]}
+{"title": "Mechatroniker (m/w/d) Nutzfahrzeugtechnik", "company": "VOLVO TECHNOLOGY AB", "expect": ["manufacturing.production", "", 49]}
+{"title": "System Design Engineer (m/w/d) (Ingenieur/in - Systems Engineering)", "company": "TKMS ATLAS ELEKTRONIK GmbH (via EURES)", "expect": ["systems.engineering", "", 59]}
+{"title": "Electrical Polishing Operator - temp", "company": "National Instruments Germany GmbH", "expect": ["test.hardware", "", 59]}
+{"title": "Field D&E Project Leader", "company": "Asml (workday)", "expect": ["programmes.project", "", 59]}
+{"title": "Vertriebsassistent (m/w/d) (Vertriebsassistent/in)", "company": "Job Impulse Süd GmbH Reutlingen (via EURES)", "expect": ["systems.engineering", "", 5]}
+{"title": "Contract Logistics Operations Manager", "company": "Kuehne & Nagel AB", "expect": ["supply.logistics", "", 59]}
+{"title": "CYS_Project Engineering Manager _TP", "company": "Leonardo (Workday, all sites)", "expect": ["propulsion.engines", "", 59]}
+{"title": "Manager Materials Management (m/w/d)", "company": "Heraeus (jobs.heraeus.com)", "expect": ["supply.logistics", "", 59]}
+{"title": "Technical Program Manager, Mission Integration", "company": "GITAI", "expect": ["programmes.programme", "", 59]}
+{"title": "Head of Business Operations (m/w/d)", "company": "Mühlbauer Group", "expect": ["corporate.strategy", "", 59]}
+{"title": "Senior Engineer Tester-Maintenance / Prüfstandsingenieur*in (all genders) Testsysteme LabVIEW & Test Engineering - in Voll- und Teilzeit-", "company": "VINCORION Advanced Systems GmbH", "expect": ["test.hardware", "", 59]}
+{"title": "PDK Integration & Model Validation Engineer (all gender)", "company": "ALTEN", "expect": ["test.software", "", 59]}
+{"title": "Technischer Produktdesigner (w/m/d) (Technische/r Produktdesigner/in - Maschinen- und Anlagenkonstruktion)", "company": "Brunel GmbH NL Kassel (via EURES)", "expect": ["programmes.project", "", 59]}
+{"title": "Alternance - Ingénieur Maintenance Laboratoire", "company": "Valeo (workday)", "expect": ["research.lab", "software.platform", 45]}
+{"title": "Elektroniker Job in Raum Lahr | BS Schuhmacher", "company": "BS Schuhmacher GmbH", "expect": ["business.marketing", "", 59]}
+{"title": "AI Automation Specialist for Podcast Production (Longform, Shorts, Social Media)", "company": "Jobgether (lever)", "expect": ["manufacturing.automation", "business.marketing", 59]}
+{"title": "Maschinenbediener (m/w/d) Kosmetikbranche I bis zu 22€ pro Stunde (Maschinen- und Anlagenführer/in (ohne Angabe des Schwerpunkts))", "company": "IMPACT GmbH HH Flexible Personalsysteme (via EURES)", "expect": ["programmes.construction", "", 59]}
+{"title": "STAFF A/T SUPPLIER QUALITY ENGINEER", "company": "Micron [External]", "expect": ["quality.supplier", "", 59]}
+{"title": "Wundmanager (m/w/d)", "company": "Alloheim (softgarden)", "expect": ["systems.engineering", "", 5]}
+{"title": "Opérateur Méca-Câbleur en AIT Instruments Optique Spatiaux (F/H)", "company": "Thales Alenia Space", "expect": ["test.hardware", "", 59]}
+{"title": "Manager de projet bâtiment H/F", "company": "Bouygues Construction", "expect": ["it.security", "", 59]}
+{"title": "Produktionsmitarbeiter (all genders), befristet für 1 Jahr", "company": "Coca-Cola Europacific Partners Sverige AB", "expect": ["manufacturing.production", "", 59]}
+{"title": "Junior Architectural Technical Engineer", "company": "IDOM", "expect": ["propulsion.engines", "", 59]}
+{"title": "Supplier Development and Quality Engineer", "company": "VAT Group", "expect": ["quality.supplier", "", 59]}
+{"title": "Production Engineer - Software Integration", "company": "Helsing", "expect": ["test.software", "software.embedded", 54]}
+{"title": "Physical Test Engineer", "company": "Aampower (workday)", "expect": ["test.flight", "", 59]}
+{"title": "GlobalFoundries Management Services GmbH & Co. KG: Facharbeiter*in für Automatisierungstechnik (Techniker/in - Mikrosystemtechnik)", "company": "GlobalFoundries Management Services GmbH & Co. KG (via EURES)", "expect": ["optics.laser", "", 59]}
+{"title": "Baumaschinenführer (m/w/d) Freileitungsbau", "company": "Omexom (softgarden)", "expect": ["systems.engineering", "", 5]}
+{"title": "#BECA AHE - SW Design, Coding and Integration Engineer", "company": "Airbus (Workday, all sites)", "expect": ["electronics.avionics", "systems.engineering", 35]}
+{"title": "Ausbildung zum Konstruktionsmechaniker:in (m/w/d) 2027 - Standort Duisburg", "company": "Steeleurope (workday)", "expect": ["manufacturing.production", "", 59]}
+{"title": "Produktionsmitarbeiter (w/m/d) 3-Schicht-Betrieb / 15,50 €/Stunde (Helfer/in - Metallbearbeitung)", "company": "WORK ANGEL Personalmanagement GmbH (via EURES)", "expect": ["manufacturing.production", "", 59]}
+{"title": "Senior Software Engineer I/II - Infrastructure", "company": "Samsara", "expect": ["software.engineering", "", 59]}
+{"title": "Layouter PCB / Elektrische Konstruktion (m/w/d)", "company": "Rohde & Schwarz (SuccessFactors group portal)", "expect": ["quality.inspection", "electronics.hardware", 43]}
+{"title": "Coating Solution Center Staff", "company": "Oerlikon", "expect": ["facilities.ehs", "", 59]}
+{"title": "Elektriker/Elektroniker/Mechatroniker (m/w/d)", "company": "Rheinmetall", "expect": ["systems.engineering", "", 5]}
+{"title": "Supervisory Base AME (Sept-Iles,QC)", "company": "Canadian Helicopters", "expect": ["research.lab", "quality.inspection", 34]}
+{"title": "Entwicklungsingenieur EMV & Testautomatisierung (m/w/d) (Ingenieur/in - Elektrotechnik)", "company": "HELMUT FISCHER GMBH INSTITUT FÜR ELEKTRONIK UND MESSTECHNIK (via EURES)", "expect": ["optics.laser", "electronics.power", 50]}
+{"title": "Director New Business & Incubation (m/f/d)", "company": "Rohde & Schwarz (SuccessFactors group portal)", "expect": ["business.development", "", 59]}
+{"title": "Supervisor, SAP (Power User)", "company": "Borgwarner (workday)", "expect": ["it.enterprise", "", 59]}
+{"title": "Manager - Parts and Service (General) - Operational Manager 1", "company": "Scania CV AB", "expect": ["manufacturing.production", "", 59]}
+{"title": "Qualitätsprüfer (m/w/d) im Wareneingang Schienenfahrzeuge (Qualitätskontrolleur/in)", "company": "TRIGO ADR Germany GmbH (via EURES)", "expect": ["quality.inspection", "", 59]}
+{"title": "Project Lead Statistician (UK)", "company": "UCB PHARMA SA", "expect": ["programmes.project", "", 59]}
+{"title": "Elektroniker für Betriebstechnik Job in Datteln | BS Benli", "company": "BS Benli GmbH", "expect": ["manufacturing.production", "", 59]}
+{"title": "AIT Technician – Vehicle Integration (Weekday Shift)", "company": "Terran Orbital Corporation", "expect": ["test.hardware", "", 59]}
+{"title": "Ausbildung Mechatroniker 2027 (m/w/d) für Hannover", "company": "Scania CV AB", "expect": ["manufacturing.production", "", 59]}
+{"title": "Junior Commercial and Contract Manager (m/f/d) – Graduate Program", "company": "Huaweidusseldorf 1719303222", "expect": ["business.bids", "", 59]}
+{"title": "Projektqualitätsmanager – Missionssysteme für Gefechtsfahrzeuge (m/w/d)", "company": "Rheinmetall", "expect": ["facilities.maintenance", "", 22]}
+{"title": "Contract Manager – OFCI Procurement (Data Centers)", "company": "Jobgether (lever)", "expect": ["software.data", "", 59]}
+{"title": "Elektroniker für Betriebstechnik Job in Marl | BS Benli", "company": "BS Benli GmbH", "expect": ["manufacturing.production", "", 59]}
+{"title": "Head of Software Engineering (all genders)", "company": "Inform Software (softgarden)", "expect": ["business.public", "", 59]}
+{"title": "Pflegedienstleitung Job in Leipzig | BS Benli", "company": "BS Benli GmbH", "expect": ["test.hardware", "", 59]}
+{"title": "Mechatroniker Job in Rheda-Wiedenbrück | BS Benli", "company": "BS Benli GmbH", "expect": ["research.lab", "", 59]}

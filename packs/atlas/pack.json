@@ -1,0 +1,84 @@
+{
+ "pack": 1,
+ "name": "atlas",
+ "version": "0.1.0",
+ "description": "The MADE Atlas deployment pack: the board's 57 display functions and their title model, the made-ext classification extensions, the Atlas encoder endpoint preset and the atlasdb outbox sink (docs/ATLAS_PACK.md).",
+ "licence": "MIT, the jobcrawl repository licence, for the code; the data files (functions, title model, made-ext) carry no licence declaration of their own yet",
+ "attribution": "MADE Atlas, madenetwork.de. made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0: attribution required) and NACE Rev. 2.1 (Eurostat: reuse with attribution).",
+ "source_url": "https://github.com/egidinas/jobcrawl/tree/main/packs/atlas",
+ "built_by": "jobcrawl packs build packs/atlas; data/function-title-model.json by scripts/packs/atlas_golden.py --write-title-model",
+ "stage_api": 1,
+ "stages": {
+  "board_function": {
+   "module": "stages/board-function.mjs",
+   "description": "board display function (57 functions) from the title words: the board's title-only path, golden-tested against jobcrawl/classify/functions.py"
+  },
+  "embed_atlas": {
+   "use": "embed",
+   "description": "one vector per posting from the Atlas encoder service (format atlas); set http.url, model and revision to the deployed service",
+   "options": {
+    "id": "embed_atlas",
+    "model": "atlas_v3",
+    "revision": "v3c",
+    "dim": 768,
+    "dtype": "f16",
+    "kind": "posting",
+    "fields": [
+     "title",
+     "description"
+    ],
+    "backend": "http",
+    "batchSize": 32,
+    "http": {
+     "format": "atlas",
+     "url": "http://127.0.0.1:8791/embed",
+     "timeoutMs": 120000,
+     "retries": 2
+    }
+   }
+  }
+ },
+ "sinks": {
+  "atlasdb": {
+   "schema": "atlasdb-outbox/1",
+   "stages": [
+    "board_function",
+    "embed_atlas"
+   ],
+   "vectors": true,
+   "description": "added or changed postings, values and vectors with lineage, as NDJSON files for the atlasdb importer (never written to atlasdb directly)"
+  }
+ },
+ "files": [
+  {
+   "path": "data/function-title-model.json",
+   "sha256": "6dac383c6c12c16a24278094d099b28908ab77fe7eeca97cea6fc95a05ab8e43",
+   "bytes": 297873
+  },
+  {
+   "path": "data/functions.json",
+   "sha256": "936f1232423006c624de46046c0def0b61c4ad364573f5cc284b53e067559970",
+   "bytes": 19719
+  },
+  {
+   "path": "data/made-ext/made-act.ttl",
+   "sha256": "9fa15746121f23bcffbe8f2e952818d1d03d114184d1f90edb7fa15be1758d70",
+   "bytes": 21981
+  },
+  {
+   "path": "data/made-ext/made-domain.ttl",
+   "sha256": "f28090c8d4c66216b0c6ba0560d0ee5b2eedc2749647cbbd0994a87e363858f3",
+   "bytes": 11851
+  },
+  {
+   "path": "data/made-ext/made-occ.ttl",
+   "sha256": "bcdc6149e7c25108a15a9c5e7ba36c55df793eeb8dcaee549cc441f202ea388a",
+   "bytes": 34829
+  },
+  {
+   "path": "stages/board-function.mjs",
+   "sha256": "e15a44224e6517e7d2c7c4c885e981fc74bb6f0a2430d6b274f1c9efbfdf96f5",
+   "bytes": 8416
+  }
+ ]
+}

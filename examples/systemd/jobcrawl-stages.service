@@ -1,0 +1,20 @@
+# systemd user unit: the enrichment stages after the resolver, then the atlasdb outbox (row 2B.4; docs/STAGES.md, docs/ATLAS_PACK.md).
+# Started by jobcrawl-stages.timer. The runner gets small V8 heap flags as node ARGUMENTS (row 2B.2 RSS finding: +25 MB instead of +54 MB);
+# not NODE_OPTIONS, which the stage worker and the encoder or exec programs would inherit.
+# Exit 1 (some postings failed, retried by the next --all) is a report; exit 2 (a pack stage refused, bad config) fails the unit on purpose.
+[Unit]
+Description=jobcrawl stages + atlasdb outbox
+
+[Service]
+Type=oneshot
+Environment=JOBCRAWL_DATA=%h/jobcrawl/data
+Environment=JOBCRAWL_PROFILE=%h/jobcrawl/profile
+# Environment=ATLAS_ENCODER_KEY=...   only if the encoder service checks a bearer key (then set "authEnv": "ATLAS_ENCODER_KEY" in stages.json)
+ExecStart=/usr/bin/env node --max-old-space-size=32 --max-semi-space-size=1 %h/jobcrawl/cli/jobcrawl.mjs stages run --data ${JOBCRAWL_DATA} --profile ${JOBCRAWL_PROFILE} --stages ${JOBCRAWL_PROFILE}/stages.json
+ExecStart=/usr/bin/env node --max-old-space-size=32 --max-semi-space-size=1 %h/jobcrawl/cli/jobcrawl.mjs outbox run --data ${JOBCRAWL_DATA} --profile ${JOBCRAWL_PROFILE} --pack atlas@0.1.0 --sink atlasdb --dir %h/jobcrawl/outbox/atlasdb
+SuccessExitStatus=1 143 130
+KillSignal=SIGTERM
+TimeoutStartSec=50min
+TimeoutStopSec=60
+MemoryMax=1G
+NoNewPrivileges=true

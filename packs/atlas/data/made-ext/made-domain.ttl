@@ -1,0 +1,248 @@
+# made-domain: the domain axis (version 0.1; owner decisions of 2026-11-02 applied).
+# The domain (space, aeronautics, defence, photonics, quantum, semiconductors, other deep tech) is its own axis next to NACE and
+# ESCO (ATLAS_REVIEW_2026-11-01_FABLE.md, 5): an employer, site or posting can carry a domain whatever its NACE class or occupation.
+# Links to official NACE classes use skos:relatedMatch: a class overlaps a domain but is neither equal to it nor inside it
+# (30.31 holds aircraft too, 26.70 holds cameras). Extension concepts that lie wholly inside a domain are linked with
+# skos:narrowMatch (the extension concept is narrower than the domain); occupations with skos:relatedMatch.
+# Constrained Turtle style; see made-occ.ttl.
+
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix nace: <http://data.europa.eu/ux2/nace2.1/> .
+@prefix ma: <https://w3id.org/made-atlas/act/> .
+@prefix mo: <https://w3id.org/made-atlas/occ/> .
+@prefix md: <https://w3id.org/made-atlas/domain/> .
+
+<https://w3id.org/made-atlas/domain>
+    a skos:ConceptScheme ;
+    skos:prefLabel "MADE domain axis"@en ;
+    skos:prefLabel "MADE-Domänenachse"@de ;
+    skos:definition "Technology domains of the employers and roles the atlas covers, kept separate from the economic activity (NACE) and the occupation (ESCO)."@en ;
+    owl:versionInfo "0.1.0" ;
+    dcterms:created "2026-11-01" ;
+    dcterms:modified "2026-11-02" ;
+    skos:hasTopConcept md:space ;
+    skos:hasTopConcept md:aeronautics ;
+    skos:hasTopConcept md:defence ;
+    skos:hasTopConcept md:photonics ;
+    skos:hasTopConcept md:quantum ;
+    skos:hasTopConcept md:semiconductors ;
+    skos:hasTopConcept md:deep-tech-other ;
+    skos:editorialNote "Owner decisions of 2026-11-02: Research/taxonomy/README.md, section 7. Space has three sibling branches: upstream, ground segment, downstream."@en .
+
+md:space
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "SPACE" ;
+    skos:prefLabel "space"@en ;
+    skos:prefLabel "Raumfahrt"@de ;
+    skos:definition "Activities and roles that build, launch, operate or use space systems: spacecraft, launch vehicles, their ground segment, and services that depend on satellite signals or data."@en ;
+    skos:editorialNote "relatedMatch to every NACE Rev. 2.1 class in Eurostat's space-economy correspondence (EU Vocabularies, http://data.europa.eu/ux2/nace2.1/SPACE_NACE2.1_NACE2; Research/data/nace/nace_space_economy.tsv, 53 classes). The list has no segment column, so the segments below link only to the classes that clearly belong to them."@en ;
+    skos:relatedMatch nace:2011 ;
+    skos:relatedMatch nace:2511 ;
+    skos:relatedMatch nace:2522 ;
+    skos:relatedMatch nace:2551 ;
+    skos:relatedMatch nace:2552 ;
+    skos:relatedMatch nace:2553 ;
+    skos:relatedMatch nace:2611 ;
+    skos:relatedMatch nace:2620 ;
+    skos:relatedMatch nace:2630 ;
+    skos:relatedMatch nace:2651 ;
+    skos:relatedMatch nace:2652 ;
+    skos:relatedMatch nace:2670 ;
+    skos:relatedMatch nace:2790 ;
+    skos:relatedMatch nace:2812 ;
+    skos:relatedMatch nace:3031 ;
+    skos:relatedMatch nace:3032 ;
+    skos:relatedMatch nace:3299 ;
+    skos:relatedMatch nace:3316 ;
+    skos:relatedMatch nace:3318 ;
+    skos:relatedMatch nace:4100 ;
+    skos:relatedMatch nace:4211 ;
+    skos:relatedMatch nace:4222 ;
+    skos:relatedMatch nace:4299 ;
+    skos:relatedMatch nace:4312 ;
+    skos:relatedMatch nace:4313 ;
+    skos:relatedMatch nace:4321 ;
+    skos:relatedMatch nace:5122 ;
+    skos:relatedMatch nace:5223 ;
+    skos:relatedMatch nace:5811 ;
+    skos:relatedMatch nace:5829 ;
+    skos:relatedMatch nace:6010 ;
+    skos:relatedMatch nace:6020 ;
+    skos:relatedMatch nace:6110 ;
+    skos:relatedMatch nace:6120 ;
+    skos:relatedMatch nace:6190 ;
+    skos:relatedMatch nace:6210 ;
+    skos:relatedMatch nace:6220 ;
+    skos:relatedMatch nace:6290 ;
+    skos:relatedMatch nace:6512 ;
+    skos:relatedMatch nace:7020 ;
+    skos:relatedMatch nace:7112 ;
+    skos:relatedMatch nace:7210 ;
+    skos:relatedMatch nace:7220 ;
+    skos:relatedMatch nace:7311 ;
+    skos:relatedMatch nace:7499 ;
+    skos:relatedMatch nace:8411 ;
+    skos:relatedMatch nace:8413 ;
+    skos:relatedMatch nace:8421 ;
+    skos:relatedMatch nace:8422 ;
+    skos:relatedMatch nace:8424 ;
+    skos:relatedMatch nace:8533 ;
+    skos:relatedMatch nace:8540 ;
+    skos:relatedMatch nace:9121 ;
+    dcterms:created "2026-11-01" .
+
+md:space-upstream
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:notation "SPACE.UP" ;
+    skos:prefLabel "space upstream"@en ;
+    skos:prefLabel "Raumfahrt, Upstream"@de ;
+    skos:definition "Design, manufacture, integration and test of spacecraft, launch vehicles and their equipment, and launch services. The ground segment and satellite operations are a branch of their own (space ground segment)."@en ;
+    skos:broader md:space ;
+    skos:relatedMatch nace:3031 ;
+    skos:relatedMatch nace:3032 ;
+    skos:relatedMatch nace:2630 ;
+    skos:relatedMatch nace:2651 ;
+    skos:relatedMatch nace:5122 ;
+    skos:narrowMatch ma:civil-spacecraft ;
+    skos:narrowMatch ma:civil-launch-vehicles ;
+    skos:narrowMatch ma:military-spacecraft-launchers ;
+    skos:relatedMatch ma:satcom-equipment ;
+    skos:relatedMatch ma:space-environmental-testing ;
+    skos:relatedMatch mo:ait-engineer ;
+    skos:relatedMatch mo:ait-technician ;
+    skos:relatedMatch mo:environmental-test-engineer ;
+    skos:relatedMatch mo:gnc-engineer ;
+    skos:relatedMatch mo:propulsion-engineer ;
+    skos:relatedMatch mo:payload-engineer ;
+    skos:relatedMatch mo:flight-software-engineer ;
+    skos:relatedMatch mo:product-assurance-engineer ;
+    skos:relatedMatch mo:launch-operations-engineer ;
+    skos:relatedMatch mo:spacecraft-thermal-engineer ;
+    dcterms:created "2026-11-01" .
+
+md:space-ground
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:notation "SPACE.GND" ;
+    skos:prefLabel "space ground segment"@en ;
+    skos:prefLabel "Raumfahrt, Bodensegment"@de ;
+    skos:definition "Ground stations, mission control and the operation of spacecraft from the ground, including tracking, telemetry and command services and the satellite operations of Earth observation operators."@en ;
+    skos:scopeNote "A branch of its own next to upstream and downstream (owner decision 2026-11-02), although industry reports (OECD) often count the ground segment as upstream. Earth observation data processing and analytics are space downstream; an EO operator doing both carries both domains."@en ;
+    skos:broader md:space ;
+    skos:relatedMatch nace:6190 ;
+    skos:narrowMatch ma:satellite-ground-stations ;
+    skos:relatedMatch mo:ground-segment-engineer ;
+    skos:relatedMatch mo:mission-operations-engineer ;
+    skos:relatedMatch mo:mission-analysis-engineer ;
+    dcterms:created "2026-11-01" .
+
+md:space-downstream
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:notation "SPACE.DOWN" ;
+    skos:prefLabel "space downstream"@en ;
+    skos:prefLabel "Raumfahrt, Downstream"@de ;
+    skos:definition "Services that depend on satellite signals or data: satellite communication, Earth observation data processing and analytics, navigation services. Operating Earth observation satellites is space ground segment."@en ;
+    skos:broader md:space ;
+    skos:relatedMatch nace:6110 ;
+    skos:relatedMatch nace:6120 ;
+    skos:relatedMatch nace:5829 ;
+    skos:relatedMatch nace:6310 ;
+    skos:narrowMatch ma:satellite-telecom ;
+    skos:narrowMatch ma:eo-data-processing ;
+    dcterms:created "2026-11-01" .
+
+md:aeronautics
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "AERO" ;
+    skos:prefLabel "aeronautics"@en ;
+    skos:prefLabel "Luftfahrt"@de ;
+    skos:definition "Design, manufacture and maintenance of aircraft and drones, their engines and equipment, civil and military."@en ;
+    skos:relatedMatch nace:3031 ;
+    skos:relatedMatch nace:3032 ;
+    skos:relatedMatch nace:3316 ;
+    skos:relatedMatch nace:3318 ;
+    skos:relatedMatch nace:5223 ;
+    skos:narrowMatch ma:civil-aircraft ;
+    skos:narrowMatch ma:military-aircraft ;
+    dcterms:created "2026-11-01" .
+
+md:defence
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "DEF" ;
+    skos:prefLabel "defence"@en ;
+    skos:prefLabel "Verteidigung"@de ;
+    skos:definition "Products and services for armed forces and security authorities: weapons and munitions, military vehicles, aircraft, ships and spacecraft, sensors, electronic warfare and their support."@en ;
+    skos:relatedMatch nace:2530 ;
+    skos:relatedMatch nace:3032 ;
+    skos:relatedMatch nace:3040 ;
+    skos:relatedMatch nace:3318 ;
+    skos:relatedMatch nace:8422 ;
+    skos:narrowMatch ma:missiles-guided-munitions ;
+    skos:narrowMatch ma:military-spacecraft-launchers ;
+    skos:narrowMatch ma:military-aircraft ;
+    skos:relatedMatch ma:detection-navigation-systems ;
+    skos:relatedMatch mo:radar-ew-engineer ;
+    skos:relatedMatch mo:export-control-specialist ;
+    dcterms:created "2026-11-01" .
+
+md:photonics
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "PHOT" ;
+    skos:prefLabel "photonics"@en ;
+    skos:prefLabel "Photonik"@de ;
+    skos:definition "Generation, transmission, shaping and detection of light: lasers, precision optics, optical instruments, optoelectronic components and optical communication."@en ;
+    skos:relatedMatch nace:2670 ;
+    skos:relatedMatch nace:2611 ;
+    skos:narrowMatch ma:precision-optics-lasers ;
+    skos:relatedMatch ma:satcom-equipment ;
+    skos:relatedMatch mo:optical-communication-engineer ;
+    dcterms:created "2026-11-01" .
+
+md:quantum
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "QUANT" ;
+    skos:prefLabel "quantum technologies"@en ;
+    skos:prefLabel "Quantentechnologien"@de ;
+    skos:definition "Quantum computing, quantum sensing and quantum communication hardware and software."@en ;
+    skos:relatedMatch nace:7210 ;
+    skos:relatedMatch nace:2620 ;
+    skos:relatedMatch mo:quantum-engineer ;
+    skos:editorialNote "No NACE Rev. 2.1 note names quantum technology; 72.10 (R&D) and 26.20 (computers) are where such firms are expected, unverified."@en ;
+    dcterms:created "2026-11-01" .
+
+md:semiconductors
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "SEMI" ;
+    skos:prefLabel "semiconductors"@en ;
+    skos:prefLabel "Halbleiter"@de ;
+    skos:definition "Design and manufacture of integrated circuits and other semiconductor devices, and of the machinery to make them."@en ;
+    skos:relatedMatch nace:2611 ;
+    skos:relatedMatch nace:2899 ;
+    dcterms:created "2026-11-01" .
+
+md:deep-tech-other
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/domain> ;
+    skos:topConceptOf <https://w3id.org/made-atlas/domain> ;
+    skos:notation "DEEP" ;
+    skos:prefLabel "other deep tech"@en ;
+    skos:prefLabel "sonstige Deep Tech"@de ;
+    skos:definition "Other science-based technology fields of the atlas, e.g. robotics and autonomy, fusion and novel energy, advanced materials."@en ;
+    skos:relatedMatch nace:7210 ;
+    dcterms:created "2026-11-01" .

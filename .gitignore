@@ -5,3 +5,5 @@ __pycache__/
 *.npz
 node_modules/
 *.egg-info/
+# packs ship their data folders (row 2B.4)
+!packs/*/data/

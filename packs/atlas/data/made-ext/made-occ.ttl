@@ -1,0 +1,439 @@
+# made-occ: occupation extension below ESCO v1.2.1 (version 0.1; owner decisions of 2026-11-02 applied).
+# Rules (README.md): never redefine an official concept; extend only by skos:broader to an ESCO occupation or ISCO-08 unit group;
+# ids are stable and never reused; a retired concept stays in the file with owl:deprecated true.
+# Constrained Turtle style (one subject per block, one "predicate object ;" per line, single-line literals) so that
+# scripts/atlas/taxonomy/validate_ttl.py can parse it without an RDF library.
+
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix made: <https://w3id.org/made-atlas/ns#> .
+@prefix mo: <https://w3id.org/made-atlas/occ/> .
+
+made:function
+    a owl:AnnotationProperty ;
+    rdfs:label "jobcrawl function"@en ;
+    rdfs:comment "The id of the display function in jobcrawl-profile/functions.json that a concept belongs to."@en .
+
+<https://w3id.org/made-atlas/occ>
+    a skos:ConceptScheme ;
+    skos:prefLabel "MADE occupation extension of ESCO"@en ;
+    skos:prefLabel "MADE-Berufserweiterung von ESCO"@de ;
+    skos:definition "Occupations of the space, aerospace, defence, photonics and deep-tech labour market that ESCO v1.2.1 holds only inside a coarser occupation or not at all. Every concept is narrower than one official ESCO occupation or ISCO-08 unit group."@en ;
+    owl:versionInfo "0.1.0" ;
+    dcterms:created "2026-11-01" ;
+    dcterms:modified "2026-11-02" ;
+    skos:editorialNote "Owner decisions of 2026-11-02: Research/taxonomy/README.md, section 7. Evidence per concept: Research/taxonomy/evidence/occ_candidates.tsv (scripts/atlas/taxonomy/occ_evidence.py)."@en .
+
+mo:ait-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2144.1.1.M1" ;
+    skos:prefLabel "AIT engineer"@en ;
+    skos:prefLabel "AIT-Ingenieur/AIT-Ingenieurin"@de ;
+    skos:altLabel "AIV engineer"@en ;
+    skos:altLabel "assembly, integration and test engineer"@en ;
+    skos:altLabel "integration and test engineer"@en ;
+    skos:altLabel "spacecraft integration and test engineer"@en ;
+    skos:altLabel "systems integration and test engineer"@en ;
+    skos:altLabel "AIV-Ingenieur/AIV-Ingenieurin"@de ;
+    skos:altLabel "Ingenieur Montage, Integration und Test"@de ;
+    skos:altLabel "Integrations- und Testingenieur"@de ;
+    skos:definition "AIT engineers plan, prepare and carry out the assembly, integration and functional and performance testing of spacecraft, launch vehicles and their subsystems on the flight article, from integration and test procedures and ground support equipment to test execution, anomaly and non-conformance handling, and verify the integrated system against its requirements."@en ;
+    skos:scopeNote "Narrower than aerospace engineer, which ESCO defines by development, testing and manufacture of flight vehicles as a whole: this role owns the integration and verification phase of a flight article. Environmental qualification campaigns go to environmental test engineer; hands-on integration work goes to AIT technician."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    made:function "test.hardware" ;
+    skos:editorialNote "Evidence 2026-11-01: 212 in-domain postings at 94 employers; the 7 EURES-coded ones sit 93% under aerospace engineer (2144.1.1)."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:ait-technician
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "3115.1.1.M1" ;
+    skos:prefLabel "AIT technician"@en ;
+    skos:prefLabel "AIT-Techniker/AIT-Technikerin"@de ;
+    skos:altLabel "AIV technician"@en ;
+    skos:altLabel "assembly, integration and test technician"@en ;
+    skos:altLabel "spacecraft integration technician"@en ;
+    skos:altLabel "AIT mechanical technician"@en ;
+    skos:altLabel "AIT electrical technician"@en ;
+    skos:altLabel "AIT-Mechaniker/AIT-Mechanikerin"@de ;
+    skos:altLabel "Techniker Satellitenintegration"@de ;
+    skos:altLabel "Mechatroniker AIT"@de ;
+    skos:definition "AIT technicians carry out the hands-on mechanical and electrical assembly, integration and testing of spacecraft, launch vehicles and their subsystems under cleanroom conditions, following integration and test procedures, handling flight hardware and ground support equipment, and recording as-run results."@en ;
+    skos:scopeNote "Narrower than aerospace engineering technician, whose ESCO alt labels already include spacecraft engineering technician; this role is the integration and test work on flight hardware, not general support to aerospace engineers. The employment services code it far away: 4 of 6 EURES-coded postings are industrial machinery mechanic (7233.7)."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/05a55bb3-68d6-4ff0-83fd-46a68a45a598> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/05a55bb3-68d6-4ff0-83fd-46a68a45a598> ;
+    made:function "test.hardware" ;
+    skos:editorialNote "Evidence 2026-11-01: 49 in-domain postings at 32 employers; EURES-coded mostly as 7233.7 industrial machinery mechanic."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:environmental-test-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.16.M1" ;
+    skos:prefLabel "environmental test engineer"@en ;
+    skos:prefLabel "Prüfingenieur für Umweltprüfungen/Prüfingenieurin für Umweltprüfungen"@de ;
+    skos:altLabel "TVAC test engineer"@en ;
+    skos:altLabel "thermal vacuum test engineer"@en ;
+    skos:altLabel "vibration test engineer"@en ;
+    skos:altLabel "EMI/EMC test engineer"@en ;
+    skos:altLabel "environmental qualification engineer"@en ;
+    skos:altLabel "Ingenieur Umweltsimulation"@de ;
+    skos:altLabel "EMV-Prüfingenieur"@de ;
+    skos:altLabel "Testingenieur Thermalvakuum"@de ;
+    skos:definition "Environmental test engineers plan, run and evaluate environmental qualification and acceptance tests of hardware, such as thermal vacuum, thermal cycling, vibration, shock, acoustic and electromagnetic compatibility tests: they derive test levels and set-ups, operate or supervise the test facilities, and judge whether the item withstands its launch and operating environment."@en ;
+    skos:scopeNote "Narrower than test engineer (ESCO 2149.16, whose alt labels are battery, inverter and agricultural equipment test engineers): this role is defined by the simulated environment, not by the product. Integration and functional test of a flight article goes to AIT engineer."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/c8fa93eb-7c2c-42c3-b135-c2e825a6615e> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/c8fa93eb-7c2c-42c3-b135-c2e825a6615e> ;
+    made:function "test.hardware" ;
+    skos:editorialNote "Evidence 2026-11-01: 38 in-domain postings at 22 employers (engineers only; environmental test technicians come on top)."@en ;
+    skos:changeNote "2026-11-02 (owner): kept at the ~20-posting threshold; recheck the evidence by 2026-12-01 and retire the concept (owl:deprecated, rule 9) if it does not grow."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:gnc-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2144.1.1.M2" ;
+    skos:prefLabel "GNC engineer"@en ;
+    skos:prefLabel "GNC-Ingenieur/GNC-Ingenieurin"@de ;
+    skos:altLabel "guidance, navigation and control engineer"@en ;
+    skos:altLabel "AOCS engineer"@en ;
+    skos:altLabel "attitude and orbit control systems engineer"@en ;
+    skos:altLabel "ADCS engineer"@en ;
+    skos:altLabel "GNC systems engineer"@en ;
+    skos:altLabel "AOCS-Ingenieur"@de ;
+    skos:altLabel "Ingenieur Lage- und Bahnregelung"@de ;
+    skos:definition "GNC engineers design, analyse and verify the guidance, navigation and control functions of flight vehicles, including the attitude and orbit control of spacecraft: control algorithms, sensor and actuator selection, simulation, on-board implementation and in-flight tuning."@en ;
+    skos:scopeNote "Narrower than aerospace engineer. Distinct from robotics engineer (ESCO 2149.15, alt label control systems engineer) by the flight-vehicle dynamics. Ground-based orbit determination and mission design go to mission analysis engineer."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/551a6797-3ca9-41fc-9dca-9a982a8fd8a6> ;
+    made:function "systems.gnc" ;
+    skos:editorialNote "Evidence 2026-11-01: 106 in-domain postings at 58 employers; none carries an ESCO code (105 direct-board postings, 1 BA posting)."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:mission-analysis-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2144.1.1.M3" ;
+    skos:prefLabel "mission analysis engineer"@en ;
+    skos:prefLabel "Ingenieur Missionsanalyse/Ingenieurin Missionsanalyse"@de ;
+    skos:altLabel "mission analyst"@en ;
+    skos:altLabel "mission design engineer"@en ;
+    skos:altLabel "flight dynamics engineer"@en ;
+    skos:altLabel "astrodynamics engineer"@en ;
+    skos:altLabel "orbit determination engineer"@en ;
+    skos:altLabel "Ingenieur Flugdynamik"@de ;
+    skos:altLabel "Missionsanalytiker"@de ;
+    skos:definition "Mission analysis engineers design and analyse the trajectories, orbits and mission profiles of spacecraft and launch vehicles, compute launch windows, manoeuvre and propellant budgets, coverage and lifetime, and provide orbit determination and flight-dynamics support during operations."@en ;
+    skos:scopeNote "Narrower than aerospace engineer; distinct from GNC engineer, who designs the on-board control functions."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    made:function "systems.gnc" ;
+    skos:editorialNote "Evidence 2026-11-01: 43 in-domain postings at 33 employers; no official code (direct boards only)."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:mission-operations-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2152.1.14.M1" ;
+    skos:prefLabel "mission operations engineer"@en ;
+    skos:prefLabel "Ingenieur Missionsbetrieb/Ingenieurin Missionsbetrieb"@de ;
+    skos:altLabel "spacecraft operations engineer"@en ;
+    skos:altLabel "satellite operations engineer"@en ;
+    skos:altLabel "flight operations engineer"@en ;
+    skos:altLabel "spacecraft operator"@en ;
+    skos:altLabel "flight controller"@en ;
+    skos:altLabel "Ingenieur Satellitenbetrieb"@de ;
+    skos:altLabel "Raumfahrzeugbetriebsingenieur"@de ;
+    skos:definition "Mission operations engineers prepare and conduct the in-orbit operation of spacecraft: they write and validate flight procedures, plan and command activities, monitor telemetry, respond to anomalies and maintain the operational databases, from launch and early orbit through routine operations to disposal."@en ;
+    skos:scopeNote "Narrower than satellite engineer, whose ESCO definition includes commanding and monitoring satellites in orbit and whose alt labels include satellite control engineer; this role is the operations phase alone. Aircraft flight operations are excluded."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    made:function "systems.operations" ;
+    skos:editorialNote "Evidence 2026-11-01: 183 in-domain postings at 81 employers; the 3 EURES-coded ones sit under aerospace engineer or electrical engineer, never satellite engineer."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:ground-segment-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2152.1.14.M2" ;
+    skos:prefLabel "ground segment engineer"@en ;
+    skos:prefLabel "Ingenieur Bodensegment/Ingenieurin Bodensegment"@de ;
+    skos:altLabel "ground station engineer"@en ;
+    skos:altLabel "ground systems engineer"@en ;
+    skos:altLabel "ground station systems engineer"@en ;
+    skos:altLabel "TT&C engineer"@en ;
+    skos:altLabel "Bodenstationsingenieur"@de ;
+    skos:altLabel "Systemingenieur Bodensegment"@de ;
+    skos:definition "Ground segment engineers design, integrate, validate and maintain the ground systems that operate spacecraft: ground stations and antennas, telemetry, tracking and command chains, mission control and payload data processing systems, and the networks between them."@en ;
+    skos:scopeNote "Narrower than satellite engineer, whose ESCO definition includes developing systems to command and control satellites. Airport ground systems are a different ESCO occupation (2149.4 aviation ground systems engineer)."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/02eb0ae6-ecdd-4602-9c8e-60ffe6dbe1e2> ;
+    made:function "systems.operations" ;
+    skos:editorialNote "Evidence 2026-11-01: 47 in-domain postings at 33 employers; no EURES ESCO code; the 4 BA-coded ones scatter over 4 ISCO groups."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:launch-operations-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2144.1.1.M4" ;
+    skos:prefLabel "launch operations engineer"@en ;
+    skos:prefLabel "Ingenieur Startbetrieb/Ingenieurin Startbetrieb"@de ;
+    skos:altLabel "launch site engineer"@en ;
+    skos:altLabel "launch pad operations engineer"@en ;
+    skos:altLabel "range operations engineer"@en ;
+    skos:altLabel "launch and flight operations engineer"@en ;
+    skos:altLabel "Ingenieur Startvorbereitung"@de ;
+    skos:altLabel "Ingenieur Startplatzbetrieb"@de ;
+    skos:definition "Launch operations engineers prepare and conduct launch campaigns: they plan and run vehicle and payload processing at the launch site, propellant loading and countdown operations, the ground systems and pad interfaces, and the coordination with range safety."@en ;
+    skos:scopeNote "Narrower than aerospace engineer; distinct from mission operations engineer, who operates the spacecraft after separation."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    made:function "systems.operations" ;
+    skos:editorialNote "Evidence 2026-11-01: 61 in-domain postings at 20 employers; none carries an ESCO code."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:propulsion-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2144.1.1.M5" ;
+    skos:prefLabel "propulsion engineer"@en ;
+    skos:prefLabel "Antriebsingenieur Luft- und Raumfahrt/Antriebsingenieurin Luft- und Raumfahrt"@de ;
+    skos:altLabel "rocket propulsion engineer"@en ;
+    skos:altLabel "rocket engine engineer"@en ;
+    skos:altLabel "propulsion test engineer"@en ;
+    skos:altLabel "propulsion design engineer"@en ;
+    skos:altLabel "electric propulsion engineer"@en ;
+    skos:altLabel "Triebwerksingenieur"@de ;
+    skos:altLabel "Ingenieur Raketenantriebe"@de ;
+    skos:definition "Propulsion engineers design, analyse and test the propulsion systems of launch vehicles, spacecraft and aircraft, such as liquid, solid and hybrid rocket engines, chemical and electric thrusters, turbomachinery and propellant feed systems, and run development and qualification tests on test stands."@en ;
+    skos:scopeNote "Narrower than aerospace engineer. ESCO's engine occupations are automotive or general (2144.1.5 engine designer, 2144.1.17 powertrain engineer)."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/dbc88790-a8c1-4dc4-9507-8f9dcff9c990> ;
+    made:function "propulsion.engines" ;
+    skos:editorialNote "Evidence 2026-11-01: 397 in-domain postings at 100 employers (engineers; propulsion technicians excluded)."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:spacecraft-thermal-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.9.9.M1" ;
+    skos:prefLabel "spacecraft thermal engineer"@en ;
+    skos:prefLabel "Thermalingenieur Raumfahrt/Thermalingenieurin Raumfahrt"@de ;
+    skos:altLabel "spacecraft thermal control engineer"@en ;
+    skos:altLabel "thermal control engineer"@en ;
+    skos:altLabel "thermal analyst"@en ;
+    skos:altLabel "thermal architect"@en ;
+    skos:altLabel "payload thermal engineer"@en ;
+    skos:altLabel "Thermalingenieur"@de ;
+    skos:altLabel "Ingenieur Thermalkontrolle"@de ;
+    skos:altLabel "Ingenieur Thermalanalyse"@de ;
+    skos:definition "Spacecraft thermal engineers design, analyse and verify the thermal control of spacecraft, launch vehicles, instruments and other flight hardware: they build thermal models of radiative and conductive heat exchange in vacuum, size radiators, heaters, heat pipes, multi-layer insulation and coatings, define thermal budgets and interfaces, and correlate the models with thermal balance and thermal vacuum tests."@en ;
+    skos:scopeNote "Narrower than thermal engineer (ESCO 2149.9.9), which carries the title itself but defines it over heating and cooling systems that transfer heat through liquids and gases (alt labels thermal power engineer, thermal plant operator, battery thermal system engineer), i.e. building energy, HVAC and plant. This role is thermal control of flight hardware, dominated by radiation and conduction in vacuum. Parent chosen by ESCO's own label (rule 3); aerospace engineer, which names no thermal work, is related. Running thermal vacuum tests goes to environmental test engineer; propulsion and CFD work to propulsion engineer."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/afbe50b0-6634-4677-a3e7-0aada10cb9a7> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/afbe50b0-6634-4677-a3e7-0aada10cb9a7> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/d7e663b2-f042-47d8-9fda-b5b8ba30ca04> ;
+    made:function "propulsion.thermal" ;
+    skos:editorialNote "Evidence 2026-11-01: 108 in-domain postings at 53 employers (107 direct-board, 1 BA, 0 EURES); none carries an ESCO code; the 1 BA posting sits under ISCO 2144."@en ;
+    dcterms:created "2026-11-02" .
+
+mo:payload-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2152.1.14.M3" ;
+    skos:prefLabel "payload engineer"@en ;
+    skos:prefLabel "Nutzlastingenieur/Nutzlastingenieurin"@de ;
+    skos:altLabel "payload systems engineer"@en ;
+    skos:altLabel "payload integration engineer"@en ;
+    skos:altLabel "digital payload engineer"@en ;
+    skos:altLabel "communications payload engineer"@en ;
+    skos:altLabel "radar payload engineer"@en ;
+    skos:altLabel "Ingenieur Nutzlast"@de ;
+    skos:altLabel "Nutzlastsystemingenieur"@de ;
+    skos:definition "Payload engineers specify, design, integrate and test the mission payload of a spacecraft, such as communication transponders and digital processors, radar or optical instruments, and its interfaces to the platform, or integrate customer payloads with a spacecraft or launch vehicle."@en ;
+    skos:scopeNote "Narrower than satellite engineer: the payload, not the satellite as a whole. RF hardware design inside a payload team stays RF engineer."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    made:function "electronics.rf" ;
+    skos:editorialNote "Evidence 2026-11-01: 156 in-domain postings at 58 employers; none carries an ESCO code."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:rf-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2152.1.M2" ;
+    skos:prefLabel "RF engineer"@en ;
+    skos:prefLabel "HF-Ingenieur/HF-Ingenieurin"@de ;
+    skos:altLabel "radio frequency engineer"@en ;
+    skos:altLabel "RF systems engineer"@en ;
+    skos:altLabel "RF hardware engineer"@en ;
+    skos:altLabel "microwave engineer"@en ;
+    skos:altLabel "antenna engineer"@en ;
+    skos:altLabel "RF test engineer"@en ;
+    skos:altLabel "Hochfrequenzingenieur"@de ;
+    skos:altLabel "HF-Entwicklungsingenieur"@de ;
+    skos:altLabel "Antenneningenieur"@de ;
+    skos:definition "RF engineers design, simulate and test radio-frequency and microwave hardware and links, such as amplifiers, filters, frequency converters, antennas and transceivers, and analyse link budgets, interference and spectrum use for communication, navigation and sensing systems."@en ;
+    skos:scopeNote "Narrower than electronics engineer, which ESCO defines over electronic circuits, devices and equipment for fields including telecommunications and instruments; this role is RF and microwave hardware and link design. Telecommunications engineer (alt label radio engineer) is the related occupation for network and service delivery. Radar and EW systems go to radar and electronic warfare systems engineer."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/4d34a9ee-2653-4da0-bef7-f59294577224> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/4d34a9ee-2653-4da0-bef7-f59294577224> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/02eb0ae6-ecdd-4602-9c8e-60ffe6dbe1e2> ;
+    made:function "electronics.rf" ;
+    skos:editorialNote "Evidence 2026-11-01: 227 in-domain postings at 106 employers; the 11 EURES-coded ones sit 36% under electrical engineer (2151.1) and never under telecommunications engineer."@en ;
+    skos:changeNote "2026-11-02 (owner): parent changed from telecommunications engineer (ESCO 2153.1; notation was 2153.1.M1) to electronics engineer (ESCO 2152.1), where the employment services' codes and the hardware work point; notation now 2152.1.M2, id unchanged."@en ;
+    dcterms:created "2026-11-01" ;
+    dcterms:modified "2026-11-02" .
+
+mo:radar-ew-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2152.1.M1" ;
+    skos:prefLabel "radar and electronic warfare systems engineer"@en ;
+    skos:prefLabel "Ingenieur Radar und elektronische Kampfführung/Ingenieurin Radar und elektronische Kampfführung"@de ;
+    skos:altLabel "radar systems engineer"@en ;
+    skos:altLabel "radar engineer"@en ;
+    skos:altLabel "electronic warfare systems engineer"@en ;
+    skos:altLabel "SIGINT systems engineer"@en ;
+    skos:altLabel "SAR systems engineer"@en ;
+    skos:altLabel "Radaringenieur"@de ;
+    skos:altLabel "Systemingenieur Radar"@de ;
+    skos:definition "Radar and electronic warfare systems engineers specify, design and test radar, signals-intelligence and electronic-warfare systems, from waveform and signal-processing design to antenna and receiver chains, system performance analysis and field trials."@en ;
+    skos:scopeNote "Narrower than electronics engineer. ESCO has no radar occupation; warfare specialist (0210.4) is a military rank occupation, not an engineering one."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/4d34a9ee-2653-4da0-bef7-f59294577224> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/4d34a9ee-2653-4da0-bef7-f59294577224> ;
+    made:function "electronics.rf" ;
+    skos:editorialNote "Evidence 2026-11-01: 57 in-domain postings at 39 employers; the 9 EURES-coded ones scatter over production, electrical, mechanical and rail engineer."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:optical-communication-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.12.1.M1" ;
+    skos:prefLabel "optical communication engineer"@en ;
+    skos:prefLabel "Ingenieur optische Kommunikation/Ingenieurin optische Kommunikation"@de ;
+    skos:altLabel "laser communication engineer"@en ;
+    skos:altLabel "lasercom engineer"@en ;
+    skos:altLabel "free-space optical communication engineer"@en ;
+    skos:altLabel "optical communication terminal engineer"@en ;
+    skos:altLabel "Ingenieur Laserkommunikation"@de ;
+    skos:altLabel "Systemingenieur Laserkommunikationsterminals"@de ;
+    skos:definition "Optical communication engineers design, integrate and test free-space laser communication terminals and links for space, airborne and ground use, including pointing, acquisition and tracking, optical transceivers and amplifiers, link budgets and atmospheric effects."@en ;
+    skos:scopeNote "Narrower than photonics engineer, which ESCO defines over photonic components and systems in all fields including optical communications; this role is the free-space optical link system. Fibre network engineering is excluded."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/778c1d37-69f2-4184-ac98-03b7dbfba332> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/778c1d37-69f2-4184-ac98-03b7dbfba332> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/02eb0ae6-ecdd-4602-9c8e-60ffe6dbe1e2> ;
+    made:function "optics.laser" ;
+    skos:editorialNote "Evidence 2026-11-01: 30 in-domain postings at 27 employers; the 3 EURES-coded ones sit under electronics, aerospace and electrical engineer."@en ;
+    skos:changeNote "2026-11-02 (owner): kept at the ~20-posting threshold; recheck the evidence by 2026-12-01 and retire the concept (owl:deprecated, rule 9) if it does not grow."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:quantum-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.M1" ;
+    skos:prefLabel "quantum engineer"@en ;
+    skos:prefLabel "Quanteningenieur/Quanteningenieurin"@de ;
+    skos:altLabel "quantum hardware engineer"@en ;
+    skos:altLabel "quantum integration engineer"@en ;
+    skos:altLabel "quantum systems engineer"@en ;
+    skos:altLabel "qubit engineer"@en ;
+    skos:altLabel "quantum photonics engineer"@en ;
+    skos:altLabel "Ingenieur Quantentechnologie"@de ;
+    skos:altLabel "Spezialist optische Quantentechnologie"@de ;
+    skos:definition "Quantum engineers design, build, integrate and characterise the hardware of quantum technologies, such as superconducting, trapped-ion, neutral-atom or photonic qubits, quantum sensors and quantum communication devices, together with their control electronics, cryogenic or vacuum systems and calibration."@en ;
+    skos:scopeNote "ESCO v1.2.1 has no quantum occupation at all, so the parent is the ISCO-08 unit group 2149 (engineering professionals not elsewhere classified), where ESCO itself places other cross-cutting engineering specialities (test, robotics, photonics engineer). Quantum algorithm and software roles are excluded (too few postings, see README)."@en ;
+    skos:broader <http://data.europa.eu/esco/isco/C2149> ;
+    skos:broadMatch <http://data.europa.eu/esco/isco/C2149> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/7f2761eb-4edc-48ad-9fbf-eed0a0db9a21> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/778c1d37-69f2-4184-ac98-03b7dbfba332> ;
+    made:function "optics.quantum" ;
+    skos:editorialNote "Evidence 2026-11-01: 35 in-domain postings at 16 employers; clear official gap (no ESCO occupation names quantum)."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:flight-software-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2514.2.1.M1" ;
+    skos:prefLabel "flight software engineer"@en ;
+    skos:prefLabel "Softwareentwickler Flugsoftware/Softwareentwicklerin Flugsoftware"@de ;
+    skos:altLabel "on-board software engineer"@en ;
+    skos:altLabel "FSW engineer"@en ;
+    skos:altLabel "flight software architect"@en ;
+    skos:altLabel "avionics software engineer"@en ;
+    skos:altLabel "Bordsoftwareentwickler"@de ;
+    skos:altLabel "Entwickler Bordsoftware"@de ;
+    skos:definition "Flight software engineers design, implement and verify the safety- and mission-critical software that runs on board spacecraft, launch vehicles and aircraft, such as on-board data handling, command and telemetry, fault detection, isolation and recovery, and control applications, under space or airborne software standards."@en ;
+    skos:scopeNote "Narrower than embedded systems software developer. ESCO lists satellite software engineer as an alt label of satellite engineer (2152.1.14); that covers only part of this role (no launchers or aircraft), hence a relatedMatch rather than the parent."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/57af9090-55b4-4911-b2d0-86db01c00b02> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/57af9090-55b4-4911-b2d0-86db01c00b02> ;
+    skos:relatedMatch <http://data.europa.eu/esco/occupation/24161923-e3e6-4096-b377-f1ee8a7ea31b> ;
+    made:function "software.embedded" ;
+    skos:editorialNote "Evidence 2026-11-01: 66 in-domain postings at 48 employers; no EURES ESCO code."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:product-assurance-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.2.7.M1" ;
+    skos:prefLabel "product assurance engineer"@en ;
+    skos:prefLabel "Ingenieur Produktsicherung/Ingenieurin Produktsicherung"@de ;
+    skos:altLabel "PA engineer"@en ;
+    skos:altLabel "space product assurance engineer"@en ;
+    skos:altLabel "mission assurance engineer"@en ;
+    skos:altLabel "EEE parts engineer"@en ;
+    skos:altLabel "software product assurance engineer"@en ;
+    skos:altLabel "Produktsicherungsingenieur"@de ;
+    skos:altLabel "PA-Ingenieur"@de ;
+    skos:definition "Product assurance engineers ensure that space and aeronautical products meet their safety, dependability and quality requirements over the project life cycle, covering quality assurance, EEE parts, materials and processes, dependability and safety, and software product assurance, and approve non-conformances, waivers and acceptance data packages."@en ;
+    skos:scopeNote "Narrower than quality engineer: project-level assurance in the sense of the ECSS Q-series and EN 9100, not production quality control."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/30c0943c-caa1-411d-b273-26f475971273> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/30c0943c-caa1-411d-b273-26f475971273> ;
+    made:function "quality.assurance" ;
+    skos:editorialNote "Evidence 2026-11-01: 61 in-domain postings at 40 employers; the 2 EURES-coded ones sit under aerospace engineer."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:systems-engineer
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "2149.M2" ;
+    skos:prefLabel "systems engineer"@en ;
+    skos:prefLabel "Systemingenieur/Systemingenieurin"@de ;
+    skos:altLabel "system engineer"@en ;
+    skos:altLabel "systems engineering lead"@en ;
+    skos:altLabel "MBSE engineer"@en ;
+    skos:altLabel "Ingenieur Systemtechnik"@de ;
+    skos:altLabel "Systems Engineer"@de ;
+    skos:definition "Systems engineers lead the technical definition of complex, multi-disciplinary products, such as spacecraft, aircraft, defence or sensor systems, across their life cycle: they elicit and manage requirements, define the architecture and interfaces, allocate technical budgets, and plan and track verification, often with model-based methods."@en ;
+    skos:scopeNote "ESCO v1.2.1 has no systems engineer in this sense, so the parent is ISCO-08 unit group 2149. Excludes ICT systems engineers (ESCO 2511.x, 2522.x). When the product is a satellite, ESCO already has satellite engineer (alt label satellite system engineer) and that occupation is used; for a flight vehicle, aerospace engineer (alt label vehicle system engineer)."@en ;
+    skos:broader <http://data.europa.eu/esco/isco/C2149> ;
+    skos:broadMatch <http://data.europa.eu/esco/isco/C2149> ;
+    made:function "systems.engineering" ;
+    skos:editorialNote "Evidence 2026-11-01: 1705 in-domain postings at 484 employers; the 81 EURES-coded ones sit 40% under production engineer (2141.4.2), 13% electrical, 9% aerospace engineer."@en ;
+    dcterms:created "2026-11-01" .
+
+mo:export-control-specialist
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/occ> ;
+    skos:notation "1324.3.2.20.M1" ;
+    skos:prefLabel "export control specialist"@en ;
+    skos:prefLabel "Exportkontrollspezialist/Exportkontrollspezialistin"@de ;
+    skos:altLabel "export control manager"@en ;
+    skos:altLabel "trade compliance manager"@en ;
+    skos:altLabel "export control officer"@en ;
+    skos:altLabel "export compliance specialist"@en ;
+    skos:altLabel "Exportkontrollbeauftragter"@de ;
+    skos:altLabel "Sachbearbeiter Exportkontrolle"@de ;
+    skos:altLabel "Spezialist Zoll und Exportkontrolle"@de ;
+    skos:definition "Export control specialists classify products, technology and software under military and dual-use export control lists, apply for and manage export licences and authorisations, screen transactions and parties against sanctions and embargoes, and run the internal compliance programme."@en ;
+    skos:scopeNote "Narrower than import export manager in machinery, industrial equipment, ships and aircraft, whose ESCO alt labels include international trade compliance manager in that sector; this role is the licensing and compliance part, not trade management. Some postings ask for lawyers (ESCO 2611.1); the owner kept this parent on 2026-11-02."@en ;
+    skos:broader <http://data.europa.eu/esco/occupation/12142c2c-9b6f-4e4f-8153-f1a51554e4e0> ;
+    skos:broadMatch <http://data.europa.eu/esco/occupation/12142c2c-9b6f-4e4f-8153-f1a51554e4e0> ;
+    made:function "corporate.legal" ;
+    skos:editorialNote "Evidence 2026-11-01: 54 in-domain postings at 49 employers; EURES-coded ones sit 29% under import export manager (1324.3.2), 16% lawyer, 14% purchaser."@en ;
+    dcterms:created "2026-11-01" .

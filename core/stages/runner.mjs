@@ -16,6 +16,11 @@
 //               outputs and moves the cursor (compare-and-swap) under the runner's lease (fenced). A crash before the commit redoes the
 //               batch from the old cursor; outputs already committed are cache hits. Ids purged meanwhile (tombstoned or gone from the
 //               resolver) are not written, so a takedown during a batch is never undone.
+//   packs       (row 2B.4; docs/PACKS.md) a stage from a pack, or one that declares packs, runs only when each pack is pinned in the
+//               consumer's lock and its installed copy verifies (core/packs/pack.mjs). The worker's loader checks before it imports any pack
+//               code, the runner checks the declared packs of every loaded stage again. A stage that fails is REFUSED: it and its dependents
+//               are left out of the run (logged as stage-refused, listed under `refused` in the result), the other stages run, and the
+//               stream cursor does not move, so the refused stages see the same postings once their pack is installed.
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -26,6 +31,7 @@ import { validate } from '../schema/validate.mjs';
 import { plan, contentHash, cacheKey, provenance, pickInputs, StageError } from './contract.mjs';
 import { ensureStageTables, metaGet, metaSet } from './outputs.mjs';
 import { writeVectorRows, dropOtherKeys } from './vectors.mjs';
+import { verifyInstalled } from '../packs/pack.mjs';
 
 const WORKER = new URL('./worker.mjs', import.meta.url);
 const GRACE_MS = 2000;
@@ -34,8 +40,8 @@ export class LeaseLost extends StateError {}
 // ---- the worker process -------------------------------------------------------------------------------------------------------------
 /** One stage worker child process: start() -> metas, run(meta, items, ctx) -> results (never throws for a stage failure), close(). */
 export class StageWorker {
-  constructor(refs, baseDir, { log = () => {}, execArgv = ['--no-warnings'] } = {}) {
-    this.refs = refs; this.baseDir = baseDir; this.log = log; this.execArgv = execArgv;
+  constructor(refs, baseDir, { log = () => {}, execArgv = ['--no-warnings'], packs = null } = {}) {
+    this.refs = refs; this.baseDir = baseDir; this.log = log; this.execArgv = execArgv; this.packs = packs;
     this.child = null; this.pending = null; this.metas = null; this.restarts = 0;
   }
   async start() {
@@ -58,7 +64,7 @@ export class StageWorker {
       };
       child.on('message', onMsg);
       child.once('exit', (c) => { clearTimeout(t); reject(new StageError(`stage worker exited (${c}) before it was ready`)); });
-      child.send({ type: 'init', refs: this.refs, baseDir: this.baseDir });
+      child.send({ type: 'init', refs: this.refs, baseDir: this.baseDir, packs: this.packs });
     });
     return this.metas;
   }
@@ -146,7 +152,7 @@ export function holderDead(owner, { host = hostname(), probe = (pid) => process.
   try { probe(pid); return false; } catch (e) { return e?.code === 'ESRCH'; }
 }
 
-function acquireLease(store, consumer, ttlMs, now, log = () => {}) {
+export function acquireLease(store, consumer, ttlMs, now, log = () => {}) {
   const token = randomUUID(), board = leaseBoard(consumer);
   const ok = store.withTransaction((db) => {
     const cur = db.prepare('SELECT owner, expires FROM leases WHERE board = ?').get(board);
@@ -169,8 +175,33 @@ function acquireLease(store, consumer, ttlMs, now, log = () => {}) {
 
 // ---- the run -----------------------------------------------------------------------------------------------------------------------
 /**
+ * The stages to leave out of a run: Map(id -> reason) for metas the loader refused (pack not verified), metas whose declared packs do not
+ * verify here, and every stage that depends on one of those (transitively).
+ */
+export function refusedStages(metas, packs) {
+  const out = new Map();
+  for (const m of metas) if (m.refused) out.set(m.id, m.refused);
+  for (const m of metas) {
+    if (out.has(m.id)) continue;
+    for (const p of m.packs ?? []) {
+      const v = verifyInstalled({ dataDir: packs?.dataDir ?? null, lockFile: packs?.lockFile ?? null, ref: p });
+      if (!v.ok) { out.set(m.id, v.reason); break; }
+    }
+  }
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const m of metas) {
+      const d = !out.has(m.id) && m.deps.find((x) => out.has(x));
+      if (d) { out.set(m.id, `depends on refused stage ${d}`); changed = true; }
+    }
+  }
+  return out;
+}
+
+/**
  * One stage run. opts:
  *   refs, baseDir            stage refs (load.mjs) and the folder they resolve against
+ *   packs (null)             { dataDir, lockFile }: where packs are installed (<data>/packs) and the lock that pins them (docs/PACKS.md)
  *   consumer ('stages')      the cursor name; all (false) reconcile over every current group instead of the stream
  *   only (null)              stage ids: run those (and their upstream) only; the cursor does not move
  *   statuses (['open'])      resolver statuses that are staged
@@ -180,7 +211,7 @@ function acquireLease(store, consumer, ttlMs, now, log = () => {}) {
  */
 export async function runStages(store, opts = {}) {
   const { refs, baseDir = process.cwd(), consumer = 'stages', all = false, only = null, statuses = ['open'], corpusVersion = null, batch = 200,
-    leaseMs = 10 * 60e3, maxPostings = null, now = () => new Date(), log = () => {}, hooks = {}, worker: injected = null } = opts;
+    leaseMs = 10 * 60e3, maxPostings = null, now = () => new Date(), log = () => {}, hooks = {}, worker: injected = null, packs = null } = opts;
   if (!store || store.kind !== 'sqlite' || typeof store.withTransaction !== 'function') throw new StateError('stages need the SQLite store (resolver tables, transactions): use --store sqlite');
   if (!/^[A-Za-z0-9_.-]{1,64}$/.test(consumer)) throw new StageError(`consumer name "${consumer}" must be [A-Za-z0-9_.-], up to 64 characters`);
   ensureResolverTables(store);
@@ -192,15 +223,24 @@ export async function runStages(store, opts = {}) {
   if (corpusVersion != null) store.withTransaction((db) => metaSet(db, 'corpus_version', String(corpusVersion)));
   const corpus = String(store.readTransaction((db) => metaGet(db, 'corpus_version', '0')));
 
-  const worker = injected ?? new StageWorker(refs, baseDir, { log });
+  const worker = injected ?? new StageWorker(refs, baseDir, { log, packs });
   let lease = null;
   try {
     const metas = worker.metas ?? await worker.start();
-    const order = plan(metas, only);
+    const refused = refusedStages(metas, packs);
+    for (const [id, why] of refused) log(`[stages] stage-refused: ${id}: ${why}; it is not run and the stream cursor is held`);
+    const usable = metas.filter((m) => !refused.has(m.id));
+    const onlyOk = only?.length ? only.filter((s) => !refused.has(s)) : null;
+    const order = onlyOk && !onlyOk.length ? [] : plan(usable, onlyOk);
+    const refusedOut = refused.size ? { refused: Object.fromEntries(refused) } : {};
+    if (!order.length) {
+      log('[stages] result: no stage to run (every configured stage was refused)');
+      return { consumer, mode: all ? 'reconcile' : 'stream', from: null, cursor: null, postings: 0, batches: 0, corpus_version: corpus, stages: {}, failures: 0, ...refusedOut };
+    }
     const ttl = Math.max(leaseMs, Math.max(...order.map((m) => m.timeoutMs), 0) + GRACE_MS + 60e3);
     lease = acquireLease(store, consumer, ttl, clock, log);
     if (!lease) { log(`[stages] skipped: lease "${leaseBoard(consumer)}" held by another run`); return { skipped: `stage runner lease held by another run (${consumer})` }; }
-    const moveCursor = !all && !only?.length;
+    const moveCursor = !all && !only?.length && !refused.size;
     const cursorKey = `cursor:${consumer}`;
     const from = store.readTransaction((db) => metaGet(db, cursorKey, 0));
     let cursor = from;                               // the persisted cursor (moves only when every stage runs)
@@ -343,7 +383,7 @@ export async function runStages(store, opts = {}) {
       const el = (Date.now() - t0) / 1000;
       log(`[stages] batch ${batches}: ${work.length} posting(s) staged of ${ids.length} id(s)${all ? ` (to id ${lastId})` : ` (to seq ${nextCursor} of ${head})`}; ${line.join(', ')}; ${((Date.now() - bt) / 1000).toFixed(1)} s, ${postings} total, ${(postings / Math.max(el, 0.001)).toFixed(0)}/s`);
     }
-    const res = { consumer, mode: all ? 'reconcile' : 'stream', from, cursor, postings, batches, corpus_version: corpus, stages: stats, failures, worker_restarts: worker.restarts };
+    const res = { consumer, mode: all ? 'reconcile' : 'stream', from, cursor, postings, batches, corpus_version: corpus, stages: stats, failures, worker_restarts: worker.restarts, ...refusedOut };
     log(`[stages] result: ${postings} posting(s) in ${batches} batch(es), ${Object.entries(stats).map(([k, s]) => `${k}@${s.version} run ${s.run} hit ${s.hit} ok ${s.ok}${s.skipped ? ` skipped ${s.skipped}` : ''}${s.error ? ` error ${s.error}` : ''}${s.timeout ? ` timeout ${s.timeout}` : ''}${s.blocked ? ` blocked ${s.blocked}` : ''}`).join('; ')}${moveCursor ? `; cursor ${from} -> ${cursor}` : ''}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     return res;
   } finally {

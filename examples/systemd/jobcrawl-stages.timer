@@ -1,0 +1,13 @@
+# Runs jobcrawl-stages.service every 15 minutes (a run with nothing new is a few cache lookups).
+#   systemctl --user enable --now jobcrawl-stages.timer
+[Unit]
+Description=jobcrawl stages timer
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=60
+Unit=jobcrawl-stages.service
+
+[Install]
+WantedBy=timers.target

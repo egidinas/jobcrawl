@@ -90,8 +90,10 @@ jobcrawl stages run --data <dir> [--stages <file.json> | --profile <dir>] [--con
   - An id purged while its batch was running (tombstoned, or gone from the resolver) is not written.
 - **Feedback** on stderr: a `[stages] start:` line, one `[stages] batch n:` line per batch (postings, run/hit per stage, seconds, rate),
   `stage-timeout` / `stage-failed` lines, and a `[stages] result:` line. `--json` prints the result object on stdout.
-- **Exit codes**: 0 ok; 1 some postings failed (recorded, retried by `--all`); 2 bad stage config; 3 lease held by another run; 4 store
-  error.
+- **Exit codes**: 0 ok; 1 some postings failed (recorded, retried by `--all`); 2 bad stage config, or a stage refused because its pack is
+  not pinned/installed/verified (docs/PACKS.md; the other stages ran); 3 lease held by another run; 4 store error.
+- **Memory**: under systemd, give the runner `node --max-old-space-size=32 --max-semi-space-size=1` as arguments (`examples/systemd/jobcrawl-stages.service`;
+  row 2B.2 measured +25 MB RSS with them against +54 MB without). Not `NODE_OPTIONS`: the worker and exec programs would inherit it.
 
 `jobcrawl stages status` shows the cursor, the lag behind the resolver, the corpus version and the output counts per stage, provenance and
 status, with rows of older versions marked. `jobcrawl stages list` loads the configured stages and prints their metadata.
@@ -111,6 +113,10 @@ status, with rows of older versions marked. `jobcrawl stages list` loads the con
 
 Relative module paths and the exec `cwd` resolve against the folder of that file. A module may export the stage object or a function
 `(options) => stage`.
+
+A ref `{ "pack": "atlas@0.1.0", "stage": "board_function", "options": {...} }` takes a stage from an installed [pack](PACKS.md). It runs only when
+the pack is pinned in the consumer's `packs.lock.json` and its installed copy verifies; otherwise it and its dependents are **refused** (left out,
+logged, CLI exit 2, cursor held) while the other stages run. The same check applies to any stage that declares `packs`.
 
 ## Exec stages (external programs)
 
@@ -173,5 +179,6 @@ The tables are created by the first `stages run`, beside the resolver's. The sto
 ## Not yet
 
 - The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`. (`embed` is built in since row 2B.2: docs/EMBED.md.)
-- Data pack installation (§3.12): `packs` is part of the key, but nothing checks yet that a pack is installed.
+- Downloading packs from release assets (`jobcrawl data add esco@1.2.1`, §3.12): packs install from a local folder or tarball (row 2B.4,
+  docs/PACKS.md), and the generic data packs (ESCO, GeoNames, ...) are not built yet.
 - Per-board corpus versions: decided with `shape_text` (2B.x). Today there is one corpus version per store.

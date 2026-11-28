@@ -12,6 +12,7 @@
 // imported by sqlite-store.mjs for that side effect, so every purge (CLI or library) removes stage outputs, whether or not stages ran.
 import { purgeHooks, closedTextHooks } from '../state/retention.mjs';
 import { VECTOR_DDL } from './vectors.mjs';   // also registers the vectors purge hook (vectors are not text: no closedTextHooks entry)
+import './outbox.mjs';                          // registers the outbox purge hook (row 2B.4: a takedown reaches the sink's files and sends a delete)
 
 export const STAGE_DDL = `
 CREATE TABLE IF NOT EXISTS stage_outputs (id TEXT NOT NULL, stage TEXT NOT NULL, cache_key TEXT NOT NULL, status TEXT NOT NULL, value TEXT,

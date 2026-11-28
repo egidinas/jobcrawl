@@ -19,6 +19,7 @@ One `BEGIN IMMEDIATE` transaction removes the posting (or every posting of a boa
 | search index (MCP `search_postings`) | built from the tables above and rebuilt when the last event_id moves; the purge appends an event, so the next search no longer finds it |
 | `stage_outputs` (enrichment stages, docs/STAGES.md) | rows of the id deleted by the stage purge hook (registered by `core/stages/outputs.mjs`, which the store always loads); a stage batch that was computing while the purge ran does not write them back |
 | snapshots / NDJSON / JSON Feed / RSS | regenerated from the tables, so the posting is gone from `--from delta` and `--from resolved` |
+| lineage outbox (`jobcrawl outbox`, docs/PACKS.md) | the outbox purge hook drops the posting's sent state and queues a delete by hash (`outbox_deletes`, no id or text); the next `outbox run` rewrites that sink's files still in its folder without the posting's rows and appends `{op: "delete", posting_id_sha256}` |
 
 It then records a **tombstone** and a **delta event**:
 

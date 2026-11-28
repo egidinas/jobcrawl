@@ -1,0 +1,209 @@
+# made-act: activity extension below NACE Rev. 2.1 classes (version 0.1; owner decisions of 2026-11-02 applied).
+# One more position below the class, in the way WZ 2025 adds a fifth digit and NAF 2025 a letter. The notation marks the
+# extension with "M" (30.31.M1) so that it can never be read as a WZ 2025 subclass (30.31.0 ...) or a NAF 2025 subclass (30.31Z).
+# A unit whose activity is in a class but in none of its extension concepts keeps the class code; there are no "other" subclasses,
+# except where the brief asks for a full split (30.31, 30.32).
+# Notes follow the NACE wording and the XKOS note properties that Eurostat uses for NACE Rev. 2.1 (core content, additional
+# content, exclusion); here they are plain literals, with "\n" between items.
+# Constrained Turtle style; see made-occ.ttl.
+
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xkos: <http://rdf-vocabulary.ddialliance.org/xkos#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix nace: <http://data.europa.eu/ux2/nace2.1/> .
+@prefix ma: <https://w3id.org/made-atlas/act/> .
+
+<https://w3id.org/made-atlas/act>
+    a skos:ConceptScheme ;
+    skos:prefLabel "MADE activity extension of NACE Rev. 2.1"@en ;
+    skos:prefLabel "MADE-Erweiterung der NACE Rev. 2.1"@de ;
+    skos:definition "Activities of space, aerospace, defence and photonics units that NACE Rev. 2.1 holds inside a broader class. Every concept is narrower than exactly one NACE Rev. 2.1 class."@en ;
+    owl:versionInfo "0.1.0" ;
+    dcterms:created "2026-11-01" ;
+    dcterms:modified "2026-11-02" ;
+    skos:editorialNote "Owner decisions of 2026-11-02: Research/taxonomy/README.md, section 7. Evidence per concept: Research/taxonomy/README.md."@en .
+
+ma:civil-spacecraft
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "30.31.M1" ;
+    skos:prefLabel "Manufacture of civilian spacecraft and satellites"@en ;
+    skos:prefLabel "Herstellung von zivilen Raumfahrzeugen und Satelliten"@de ;
+    skos:definition "Manufacture of civilian spacecraft, satellites and their platforms and structural subsystems."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of satellites and satellite platforms (buses)\n- manufacture of planetary probes, orbital stations, crewed and cargo spacecraft and re-entry capsules\n- manufacture of parts and subsystems of the spacecraft of this subclass, e.g. structures, mechanisms, thermal control, power and propulsion subsystems\n- assembly, integration and test of spacecraft"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of launch vehicles, see 30.31.M2\n- manufacture of telecommunication equipment for satellites, see 26.30 (26.30.M1)\n- manufacture of navigation, guidance and detection instruments, see 26.51 (26.51.M1)\n- manufacture of optical instruments, see 26.70\n- manufacture of military spacecraft, see 30.32.M1\n- operation of satellites, see 61.10.M1, 61.90.M1\n- repair and maintenance of civilian spacecraft, see 33.16"@en ;
+    skos:broader nace:3031 ;
+    skos:broadMatch nace:3031 ;
+    skos:editorialNote "Evidence: 30.31 holds civil aircraft and spacecraft together (Rev. 2 30.30 was split only into civil 30.31 and military 30.32). Of the 29 employers in our EURES data declaring 30.31, the space makers (Airbus Defence and Space GmbH 182 postings, OHB-System AG 135, ATC Space, Zarm Technik; Kuva Space and Exotrail from registers) sit next to aircraft, engine, seat and MRO firms."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:civil-launch-vehicles
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "30.31.M2" ;
+    skos:prefLabel "Manufacture of civilian launch vehicles"@en ;
+    skos:prefLabel "Herstellung von zivilen Trägerraketen"@de ;
+    skos:definition "Manufacture of civilian launch vehicles, their stages and rocket engines, and of missiles for space and civilian purposes."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of launch vehicles and their stages, upper stages, fairings and structures\n- manufacture of rocket engines and motors for launch vehicles\n- manufacture of sounding rockets and other missiles for space and civilian purposes"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of missiles for military purposes, see 25.30 (25.30.M1)\n- manufacture of military launch vehicles, see 30.32.M1\n- launching of satellites and space vehicles, see 51.22\n- manufacture of test stands, see 28.99"@en ;
+    skos:broader nace:3031 ;
+    skos:broadMatch nace:3031 ;
+    skos:editorialNote "Evidence: launcher makers are coded inconsistently today: MT Aerospace declares 30.31 (EURES), HyImpulse 72.10 (EURES), MaiaSpace and ArianeGroup 30.32 (NAF 2025). Tracked boards: Isar Aerospace (75 postings), Rocket Factory Augsburg (30), HyImpulse (17). Raumfahrtakteure.de lists 14 German actors with the segment Launcher."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:civil-aircraft
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "30.31.M3" ;
+    skos:prefLabel "Manufacture of civilian aircraft, drones and their parts"@en ;
+    skos:prefLabel "Herstellung von zivilen Luftfahrzeugen, Drohnen und deren Teilen"@de ;
+    skos:definition "The aircraft part of class 30.31: civilian aeroplanes, helicopters, gliders, airships, balloons and drones, aircraft engines, parts and seats."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of aeroplanes, helicopters, gliders, hang-gliders, dirigibles and hot-air balloons\n- manufacture of civilian unmanned aircraft (drones), including high-altitude platforms\n- manufacture of major assemblies and parts of these aircraft, civilian aircraft engines, turbojets and turboprops\n- manufacture of ground flying trainers and civilian aircraft seats"@en ;
+    xkos:additionalContentNote "This subclass also includes:\n- overhaul and conversion of civilian aircraft or aircraft engines"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of spacecraft and satellites, see 30.31.M1\n- manufacture of launch vehicles, see 30.31.M2\n- repair and maintenance of civilian aircraft, see 33.16"@en ;
+    skos:broader nace:3031 ;
+    skos:broadMatch nace:3031 ;
+    skos:editorialNote "Evidence: the remainder of 30.31 in our EURES data: Liebherr-Aerospace Lindenberg (60 postings), Rolls-Royce Deutschland (20), GROB Aircraft, Deutsche Aircraft, aircraft seating and cabin firms."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:military-spacecraft-launchers
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "30.32.M1" ;
+    skos:prefLabel "Manufacture of military spacecraft and launch vehicles"@en ;
+    skos:prefLabel "Herstellung von militärischen Raumfahrzeugen und Trägerraketen"@de ;
+    skos:definition "The space part of class 30.32: military satellites, spacecraft and launch vehicles."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of military satellites and spacecraft\n- manufacture of launch vehicles for military purposes"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of missiles for military purposes, see 25.30 (25.30.M1)\n- manufacture of military aircraft and drones, see 30.32.M2\n- manufacture of civilian spacecraft and launch vehicles, see 30.31.M1, 30.31.M2"@en ;
+    skos:broader nace:3032 ;
+    skos:broadMatch nace:3032 ;
+    skos:editorialNote "Evidence: the French register codes ArianeGroup, MaiaSpace and Alpha Impulsion in 30.32 (NAF 2025), next to fighter and military drone makers."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:military-aircraft
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "30.32.M2" ;
+    skos:prefLabel "Manufacture of military aircraft and drones"@en ;
+    skos:prefLabel "Herstellung von militärischen Luftfahrzeugen und Drohnen"@de ;
+    skos:definition "The aircraft part of class 30.32: military fixed-wing, tiltrotor and rotary-wing aircraft and military drones."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of military fixed-wing, tiltrotor and rotary-wing aircraft\n- manufacture of drones for military purposes (UAVs), including loitering systems that are aircraft rather than munitions\n- manufacture of military aircraft seats"@en ;
+    xkos:additionalContentNote "This subclass also includes:\n- factory overhaul and rebuilding of military aircraft"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of military spacecraft and launch vehicles, see 30.32.M1\n- manufacture of missiles and munitions, see 25.30\n- repair and maintenance of military aircraft, see 33.18"@en ;
+    skos:broader nace:3032 ;
+    skos:broadMatch nace:3032 ;
+    skos:editorialNote "Evidence: the remainder of 30.32; tracked military drone makers (Quantum Systems 67 postings, STARK 99, Helsing 95) have no declared code yet."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:satcom-equipment
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "26.30.M1" ;
+    skos:prefLabel "Manufacture of satellite and optical communication equipment"@en ;
+    skos:prefLabel "Herstellung von Satelliten- und optischen Kommunikationsgeräten"@de ;
+    skos:definition "Manufacture of telecommunication equipment for satellites and space links, on board and on the ground."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of communication payloads, transponders, on-board radios and TT&C transceivers for satellites\n- manufacture of free-space optical (laser) communication terminals for space, airborne and ground use\n- manufacture of satellite user terminals and ground-station RF equipment and antennas for satellite links"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of satellites, see 30.31.M1\n- manufacture of radar equipment and GNSS devices, see 26.51\n- operation of satellite networks, see 61.10\n- operation of ground stations, see 61.90"@en ;
+    skos:broader nace:2630 ;
+    skos:broadMatch nace:2630 ;
+    skos:editorialNote "Evidence: NACE 30.31 itself sends telecommunication equipment for satellites to 26.30, where it sits with telephones, routers and smartwatches. Tracked makers: CesiumAstro (217 postings), Mynaric (13); Raumfahrtakteure.de lists 33 actors under Satellite communication and 10 under Optical communication technologies."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:detection-navigation-systems
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "26.51.M1" ;
+    skos:prefLabel "Manufacture of search, detection, navigation and guidance systems"@en ;
+    skos:prefLabel "Herstellung von Ortungs-, Erfassungs-, Navigations- und Lenksystemen"@de ;
+    skos:definition "The search, detection, navigation, guidance and aeronautical part of class 26.51, without the general measuring, testing and control instruments."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of radar equipment\n- manufacture of search, detection, navigation, guidance, aeronautical and nautical systems and instruments, including sonobuoys\n- manufacture of electronic warfare and signals-intelligence receivers\n- manufacture of inertial navigation systems, GNSS receivers and attitude sensors (e.g. star trackers, sun sensors)\n- manufacture of aircraft engine instruments and flight recorders"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of consumption meters, laboratory, environmental and process instruments and appliance controls (remain in 26.51)\n- manufacture of optical positioning and gun-sighting equipment, see 26.70\n- manufacture of satellite communication equipment, see 26.30.M1"@en ;
+    skos:broader nace:2651 ;
+    skos:broadMatch nace:2651 ;
+    skos:editorialNote "Evidence: of 39 employers in our EURES data declaring 26.51, HENSOLDT Sensors, PLATH, iMAR Navigation, Diehl Aerospace and Swacrit sit next to meter, laboratory-scale and humidity-sensor makers (Engelmann Sensor, Mettler-Toledo Garvens, E+E Elektronik)."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:precision-optics-lasers
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "26.70.M1" ;
+    skos:prefLabel "Manufacture of precision optics and laser assemblies"@en ;
+    skos:prefLabel "Herstellung von Präzisionsoptik und Laserbaugruppen"@de ;
+    skos:definition "The photonics part of class 26.70: optical components, instruments and laser assemblies, without photographic equipment and recording media."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of optical mirrors, lenses, prisms and their coating, polishing and mounting (except ophthalmic)\n- manufacture of telescopes, microscopes (except electron, proton) and optical measuring and checking instruments\n- manufacture of laser assemblies\n- manufacture of optical positioning and optical gun-sighting equipment"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of film and digital cameras, projectors and unrecorded magnetic and optical media (remain in 26.70)\n- manufacture of complete equipment using laser components, see the class of the machinery (e.g. 26.60, 28.4)\n- manufacture of laser communication terminals, see 26.30.M1"@en ;
+    skos:broader nace:2670 ;
+    skos:broadMatch nace:2670 ;
+    skos:editorialNote "Evidence: 26.70 holds cameras and blank media next to precision optics (Fable review 5). Of 11 employers in our EURES data declaring 26.70, IPG Photonics (13 postings), Sill Optics, Abberior Instruments and art photonics are photonics makers."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:missiles-guided-munitions
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "25.30.M1" ;
+    skos:prefLabel "Manufacture of missiles and guided munitions"@en ;
+    skos:prefLabel "Herstellung von Flugkörpern und gelenkter Munition"@de ;
+    skos:definition "The missile part of class 25.30: missiles for military purposes and guided munitions."@en ;
+    xkos:coreContentNote "This subclass includes:\n- manufacture of missiles for military purposes, including air-defence, anti-ship and cruise missiles\n- manufacture of guided bombs, guided artillery munitions and loitering munitions\n- manufacture of torpedoes"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- manufacture of firearms, artillery and unguided ammunition (remain in 25.30)\n- manufacture of missiles for space and civilian purposes, see 30.31.M2\n- manufacture of military drones that are aircraft, see 30.32.M2\n- manufacture of seekers and radar, see 26.51.M1"@en ;
+    skos:broader nace:2530 ;
+    skos:broadMatch nace:2530 ;
+    skos:editorialNote "Evidence: NACE sends military missiles from 30.31 and 30.32 to 25.30, next to hunting and sporting firearms. MBDA Deutschland (142 postings on tracked boards) declares 28.29 to EURES (ATLAS_CLASSIFICATION_SOURCES.md, periphery table)."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:satellite-telecom
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "61.10.M1" ;
+    skos:prefLabel "Satellite telecommunication activities"@en ;
+    skos:prefLabel "Satellitengestützte Telekommunikation"@de ;
+    skos:definition "The satellite part of class 61.10: operating satellite telecommunication infrastructure."@en ;
+    xkos:coreContentNote "This subclass includes:\n- operating, maintaining or providing access to satellite telecommunication infrastructure for voice, data, broadband, IoT and direct-to-device services\n- delivery of programming to consumers via direct-to-home satellite systems"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- wired and terrestrial wireless telecommunication (remain in 61.10)\n- reselling of satellite capacity without operating facilities, see 61.20\n- operation of satellite terminal stations and satellite tracking, see 61.90.M1"@en ;
+    skos:broader nace:6110 ;
+    skos:broadMatch nace:6110 ;
+    skos:editorialNote "Evidence: NACE Rev. 2 had a class of its own, 61.30 Satellite telecommunications activities; Rev. 2.1 merged it into 61.10 with wired and wireless telecommunication (Research/data/nace/nace_rev2_to_2.1_correspondence.tsv). The extension restores that distinction. Tracked operators: Inmarsat (154 postings), Eutelsat (42), SES (26); ReOrbit declares 61.10 (FI register)."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:satellite-ground-stations
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "61.90.M1" ;
+    skos:prefLabel "Satellite ground station and tracking services"@en ;
+    skos:prefLabel "Dienstleistungen von Satellitenbodenstationen und Bahnverfolgung"@de ;
+    skos:definition "The space part of class 61.90: satellite tracking, telemetry and command, the operation of satellite terminal stations, and the operation of Earth observation satellites (the satellite operations of an EO operator)."@en ;
+    xkos:coreContentNote "This subclass includes:\n- satellite tracking, communication telemetry and command services, including ground station as a service\n- operation of satellite terminal stations and associated facilities connected with terrestrial communication systems\n- operation of Earth observation satellites and constellations: spacecraft operations, tasking, tracking, telemetry and command, and downlink of the raw data"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- VoIP, SMS, notification and dial-up internet access services (remain in 61.90)\n- operation of satellite telecommunication networks, see 61.10.M1\n- manufacture of ground-station equipment, see 26.30.M1\n- processing of Earth observation data and analytics from it, see 63.10.M1 (an EO operator that also sells processed data or analytics carries both codes)"@en ;
+    skos:broader nace:6190 ;
+    skos:broadMatch nace:6190 ;
+    skos:editorialNote "Evidence: the NACE 61.90 note names satellite tracking, communication telemetry and satellite terminal stations next to VoIP and SMS services. Telespazio France declares 61.90 (FR register); tracked ground-station operators: Telespazio (19 postings), Leaf Space (5), KSAT. Owner decision 2026-11-02: Earth observation satellite operators (ICEYE, Planet) are coded here for their satellite operations, and also 63.10.M1 where they process and sell data. 61.90.M1 fits better than 61.10.M1, which is telecommunication."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:eo-data-processing
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "63.10.M1" ;
+    skos:prefLabel "Earth observation data processing"@en ;
+    skos:prefLabel "Verarbeitung von Erdbeobachtungsdaten"@de ;
+    skos:definition "The Earth observation part of class 63.10: processing of satellite and airborne remote-sensing data and the generation of reports and analytics from it, whoever operates the satellites."@en ;
+    xkos:coreContentNote "This subclass includes:\n- complete processing of satellite and airborne remote-sensing data (optical, SAR, hyperspectral, radio occultation)\n- generation of specialised reports, maps and analytics from Earth observation data\n- provision of Earth observation data platforms (IaaS, PaaS)"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- publishing of Earth observation software, see 58.29\n- photogrammetric surveying and preparation of maps, see 71.12\n- aerial photography, see 74.20\n- manufacture of Earth observation satellites, see 30.31.M1\n- operation of Earth observation satellites, see 61.90.M1 (a unit doing both carries both codes)"@en ;
+    skos:broader nace:6310 ;
+    skos:broadMatch nace:6310 ;
+    skos:editorialNote "Evidence: weaker than the others. The NACE notes do not name Earth observation; EO firms are coded 63.10 (Kayrros, NAF 2025), 71.12 (ICEYE, FI register) or elsewhere. Tracked EO firms: ICEYE (118 postings), Planet Labs (68), LiveEO. Raumfahrtakteure.de lists 51 actors under Earth Observation. Owner decision 2026-11-02: EO is split by activity; satellite operation goes to 61.90.M1, data processing and analytics stay here; a firm doing both carries both codes."@en ;
+    dcterms:created "2026-11-01" .
+
+ma:space-environmental-testing
+    a skos:Concept ;
+    skos:inScheme <https://w3id.org/made-atlas/act> ;
+    skos:notation "71.20.M1" ;
+    skos:prefLabel "Environmental and qualification testing of aerospace hardware"@en ;
+    skos:prefLabel "Umwelt- und Qualifikationsprüfung von Luft- und Raumfahrtgerät"@de ;
+    skos:definition "The aerospace and defence part of class 71.20: environmental, qualification and radiation testing of flight and defence hardware as a service."@en ;
+    xkos:coreContentNote "This subclass includes:\n- thermal vacuum, thermal cycling, vibration, shock and acoustic testing of aerospace and defence hardware\n- electromagnetic compatibility testing of aerospace and defence hardware\n- radiation testing of electronic components (total dose, single event effects)\n- qualification and reliability testing of flight hardware"@en ;
+    xkos:exclusionNote "This subclass excludes:\n- testing of other materials and products, food, fuels and environmental indicators (remain in 71.20)\n- testing carried out by the manufacturer on its own products (classified with the manufacturer)\n- manufacture of test facilities and test stands, see 28.99"@en ;
+    skos:broader nace:7120 ;
+    skos:broadMatch nace:7120 ;
+    skos:editorialNote "Evidence: the 71.20 note lists acoustics and vibration testing and qualification and reliability testing next to food hygiene and pollution testing. Raumfahrtakteure.de lists 15 actors under Vacuum and thermal tests, 10 under Mechanical tests and 9 under Vibration tests; IABG posts via EURES."@en ;
+    dcterms:created "2026-11-01" .

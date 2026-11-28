@@ -1,0 +1,8 @@
+{
+  "stages": [
+    { "pack": "atlas@0.1.0", "stage": "board_function" },
+    { "pack": "atlas@0.1.0", "stage": "embed_atlas",
+      "options": { "model": "atlas_v3", "revision": "v3c", "dim": 768,
+                   "http": { "url": "http://127.0.0.1:8791/embed" } } }
+  ]
+}

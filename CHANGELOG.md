@@ -5,6 +5,21 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Packs and the atlas pack (row 2B.4; nothing runs by default; docs/PACKS.md, docs/ATLAS_PACK.md)**: a pack is a folder or tarball with
+  `pack.json` (name, version, licence, attribution, stages, sinks, sha256 and size of every file); its digest is the sha256 of the `pack.json` bytes.
+  `jobcrawl packs build|digest|install|verify|list`: install only when the consumer's `packs.lock.json` pins `name@version` to that digest
+  (`--pin` writes a missing pin, never changes one); a strict zero-dependency tar reader (no links, `..`, absolute paths) and a deterministic
+  writer. Stage refs `{ "pack": "atlas@0.1.0", "stage": ... }`: the loader verifies the pack (every file re-hashed, every run) before importing any
+  of its code; the runner refuses a stage whose pack (or declared `packs`) does not verify, with its dependents, runs the others, holds the
+  cursor and exits 2 (closes 2B.1 open question 7). The **atlas pack** holds MADE's 57 board functions and made-ext (the core stages carry none of it):
+  `board_function` (the board's title-only function model, golden-tested: exact function / second function / confidence agreement with
+  `jobcrawl/classify/functions.py` on 53,344 of 53,344 public catalogue titles, 120 committed), `embed_atlas` (encoder preset) and the
+  `atlasdb` outbox sink (a post-commit exporter, not a stage: it reads committed outputs only). The embed `http` backend gains `"format": "atlas"` (exactly `{texts, dim, kind}`, at most 32 texts and 256 KiB per request,
+  `model_id` and `dim` checked; the default format is unchanged). New `jobcrawl outbox run|status` (`core/stages/outbox.mjs`): committed stage
+  values and vectors of added or changed postings as NDJSON with posting id, stage@version, cache key, basis and generation; at least once
+  (`row_id`), one file per ~5,000 rows committed as it goes (bounded memory; `bench/outbox-rss.mjs`); a purge scrubs the sink's files and sends a delete by hash. `examples/systemd/jobcrawl-stages.service` runs the stage runner with
+  `--max-old-space-size=32 --max-semi-space-size=1` as node arguments. New tables (`outbox_emitted`, `outbox_deletes`) are created on first use:
+  store `user_version` stays 2.
 - **Embed stage, persistent exec, vector storage (row 2B.2; SQLite store, nothing runs by default; docs/EMBED.md)**: `embed` is a built-in stage with two
   pluggable backends, both outside the core process (no in-process ONNX): `http` (POST batches to a configured encoder endpoint; token from a named
   environment variable, never logged or stored; retries, no redirects) and `exec` (a persistent program speaking JSON lines; a reference script and

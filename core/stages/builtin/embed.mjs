@@ -17,6 +17,7 @@
 //                           "<stage>.<key>" values of an upstream stage (e.g. "shape_text.text", which adds that stage to deps). Non-empty ones are
 //                           joined with a blank line and cut at maxChars (4000). A posting with no text at all is skipped, not embedded.
 //   backend: 'http' | 'exec', with http: {...} or exec: {...} (embed-backends.mjs); batchSize (32); timeoutMs (derived from the backend)
+//                           http.format "atlas" speaks the Atlas encoder service (embed-backends.mjs); it chunks to 32 texts per request itself
 //
 // The stage is a plain JS stage that runs in the stage worker; the backend is the only thing that touches a network or a model.
 import { createHash } from 'node:crypto';
@@ -65,12 +66,16 @@ export default function embedStage(o = {}, { backendFactory = null } = {}) {
   const get = () => {
     if (backend) return backend;
     if (backendFactory) return (backend = backendFactory());
-    if (o.backend === 'http') return (backend = httpBackend(o.http, { model: o.model, revision: o.revision }));
+    if (o.backend === 'http') return (backend = httpBackend(o.http, { model: o.model, revision: o.revision, dim: o.dim }));
     if (o.backend === 'exec') return (backend = execBackend(o.exec, { model: o.model, revision: o.revision, dim: o.dim, id }));
     return bad('"backend" must be "http" or "exec" (there is no in-process model)');
   };
   get();                                                      // validates the backend options when the stage is loaded (no network, no process)
-  const hTimeout = o.backend === 'http' ? (o.http?.timeoutMs ?? 30000) * ((Number.isInteger(o.http?.retries) ? o.http.retries : 2) + 1) + 8000 : null;
+  // http: one request per batch, except format atlas, which splits a batch into requests of at most maxBatch (32) texts and maxBodyBytes (worst case
+  // 3 UTF-8 bytes per character): the stage timeout covers every request of a batch with its retries
+  const per = Math.min(batchSize, o.http?.maxBatch ?? 32);
+  const reqs = o.backend === 'http' && o.http?.format === 'atlas' ? Math.ceil(batchSize / per) * Math.max(1, Math.ceil(((maxChars * 3 + 8) * per + 64) / (o.http?.maxBodyBytes ?? 262144))) : 1;
+  const hTimeout = o.backend === 'http' ? (o.http?.timeoutMs ?? 30000) * ((Number.isInteger(o.http?.retries) ? o.http.retries : 2) + 1) * reqs + 8000 : null;
   const timeoutMs = o.timeoutMs ?? (o.backend === 'exec' ? (o.exec?.timeoutMs ?? 60000) + (o.exec?.startupMs ?? 120000) + 5000 : hTimeout ?? 120000);
 
   return {
