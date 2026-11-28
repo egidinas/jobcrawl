@@ -17,6 +17,7 @@ One `BEGIN IMMEDIATE` transaction removes the posting (or every posting of a boa
 | `events` | the rows stay (event ids and per-board seq stay gapless), their content is replaced by a bare `{op: "purged", id}` marker |
 | resolver tables (`resolver_members`, `resolver_groups`, `resolved`) | rows of the id deleted; groups that were a duplicate of it are reset and recomputed by the next resolver run |
 | search index (MCP `search_postings`) | built from the tables above and rebuilt when the last event_id moves; the purge appends an event, so the next search no longer finds it |
+| `stage_outputs` (enrichment stages, docs/STAGES.md) | rows of the id deleted by the stage purge hook (registered by `core/stages/outputs.mjs`, which the store always loads); a stage batch that was computing while the purge ran does not write them back |
 | snapshots / NDJSON / JSON Feed / RSS | regenerated from the tables, so the posting is gone from `--from delta` and `--from resolved` |
 
 It then records a **tombstone** and a **delta event**:

@@ -1,0 +1,40 @@
+// The stage worker (row 2B.1): a child process of the runner (runner.mjs) that loads the stage definitions and runs them, so a stage that
+// throws, hangs, leaks or exits takes down only this process. The runner kills it on a timeout and starts a fresh one.
+//
+// IPC: parent -> { type: 'init', refs, baseDir } -> { type: 'ready', stages: [meta] } | { type: 'init-error', error }
+//      parent -> { type: 'run', rid, stage, items, ctx } -> { type: 'done', rid, results }
+//      (results null + error: the batch threw; the runner re-sends its items one by one, each with its own timeout)
+import { loadStages } from './load.mjs';
+
+let stages = new Map();
+const send = (m) => { try { process.send(m); } catch { /* parent gone */ } };
+const msgOf = (e) => String(e?.message ?? e).slice(0, 2048);
+
+async function runOne(def, items, ctx) {
+  const res = await def.run(items, ctx);
+  if (!Array.isArray(res) || res.length !== items.length) throw new Error(`run() returned ${Array.isArray(res) ? res.length : typeof res} results for ${items.length} items`);
+  return res.map((r) => (r && typeof r === 'object' ? r : { error: `result is ${r === null ? 'null' : typeof r}, not an object` }));
+}
+
+process.on('message', async (m) => {
+  if (m?.type === 'init') {
+    try {
+      const loaded = await loadStages(m.refs, m.baseDir);
+      stages = new Map(loaded.map((s) => [s.meta.id, s.def]));
+      send({ type: 'ready', stages: loaded.map((s) => s.meta) });
+    } catch (e) { send({ type: 'init-error', error: msgOf(e) }); }
+    return;
+  }
+  if (m?.type === 'run') {
+    const def = stages.get(m.stage);
+    if (!def) { send({ type: 'done', rid: m.rid, results: m.items.map(() => ({ error: `stage ${m.stage} not loaded` })) }); return; }
+    const ctx = { ...m.ctx };
+    try { send({ type: 'done', rid: m.rid, results: await runOne(def, m.items, ctx) }); }
+    catch (e) {
+      // one item, or a timeout inside the stage (exec): per-item errors; a batch that throws: the runner retries it item by item
+      if (m.items.length === 1 || e?.timeout) send({ type: 'done', rid: m.rid, results: m.items.map(() => ({ error: msgOf(e), ...(e?.timeout ? { timeout: true } : {}) })) });
+      else send({ type: 'done', rid: m.rid, results: null, error: msgOf(e) });
+    }
+  }
+});
+process.on('disconnect', () => process.exit(0));

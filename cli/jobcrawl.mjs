@@ -65,6 +65,12 @@ commands (phase 0):
                                              one checkpoint per batch, writes the resolved/v1 stream (sqlite store only)
   resolved --data <dir> [--after <seq>] [--limit <n>] | [--groups [--status open|dup|hidden|departed|unknown]] | [--derived]
                                              the resolved/v1 stream as NDJSON, the resolver's groups, or its derived protected set
+  stages list|run|status --data <dir> [--stages <file.json> | --profile <dir>] [--consumer stages] [--json]
+         run [--stage <id>[,<id>]] [--since-bookmark | --all] [--corpus-version <v>] [--status open[,dup]] [--batch <n>] [--max-postings <n>]
+                                             the enrichment stages (row 2B.1, docs/STAGES.md) after the resolver, in a worker process:
+                                             run reads the resolved stream from the consumer's cursor (--since-bookmark, the default) or
+                                             reconciles every current posting (--all: after a version or corpus bump); only stages whose
+                                             cache key changed re-run; outputs go to stage_outputs with provenance stage@version (sqlite)
   mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v2]
                                              MCP server over stdio (JSON-RPC, newline-delimited), read-only: detect_board, get_delta,
                                              search_postings, explain_board_health; --allow-crawl adds the network tools behind the egress
@@ -679,6 +685,56 @@ switch (cmd) {
     store.close();
     for (const r of rows) process.stdout.write(JSON.stringify(r) + '\n');
     break;
+  }
+  case 'stages': {
+    const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'status';
+    if (!['list', 'run', 'status'].includes(sub)) fail(`unknown stages command "${sub}" (list, run or status)`);
+    const { stageConfig, loadStages } = await import('../core/stages/load.mjs');
+    let cfg;
+    try { cfg = stageConfig({ file: opt('stages') ?? null, profileDir: opt('profile') ?? null }); } catch (e) { fail(e.message); }
+    if (sub === 'list') {
+      let loaded;
+      try { loaded = await loadStages(cfg.refs, cfg.baseDir); } catch (e) { fail(e.message); }
+      const metas = loaded.map((x) => x.meta);
+      out({ source: cfg.source, stages: metas }, [`stages from ${cfg.source}:`, ...metas.map((m) => `${m.id}@${m.version}\t${m.kind}\tinputs ${m.inputs.join(',') || '-'}\tdeps ${m.deps.join(',') || '-'}${m.corpus ? '\tcorpus' : ''}${m.packs.length ? `\tpacks ${m.packs.join(',')}` : ''}${m.model ? `\tmodel ${m.model}` : ''}\ttimeout ${m.timeoutMs} ms${m.description ? `\t${m.description}` : ''}`)].join('\n'));
+      break;
+    }
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    const consumer = opt('consumer', 'stages');
+    const store = await openStoreOr(data, 'sqlite');
+    if (sub === 'status') {
+      const { stageCounts } = await import('../core/stages/outputs.mjs');
+      let st, head;
+      try {
+        st = stageCounts(store);
+        head = store.readTransaction((db) => (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'resolved'").get() ? Number(db.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM resolved').get().m) : 0));
+      } catch (e) { store.close(); fail(e.message, 4); }
+      store.close();
+      let metas = [];
+      try { metas = (await loadStages(cfg.refs, cfg.baseDir)).map((x) => x.meta); } catch (e) { metas = []; }
+      const cursor = st.meta[`cursor:${consumer}`] ?? 0;
+      const current = new Set(metas.map((m) => `${m.id}@${m.version}`));
+      const rows = st.rows.map((r) => ({ ...r, current: current.has(r.provenance) }));
+      out({ consumer, cursor, head, lag: head - cursor, corpus_version: st.meta.corpus_version ?? '0', last_run: st.meta[`last_run:${consumer}`] ?? null, configured: metas.map((m) => `${m.id}@${m.version}`), outputs: rows },
+        [`consumer ${consumer}: cursor ${cursor} of resolved seq ${head} (lag ${head - cursor}); corpus version ${st.meta.corpus_version ?? '0'}`,
+          `configured (${cfg.source}): ${metas.map((m) => `${m.id}@${m.version}`).join(', ') || '(none loadable)'}`,
+          ...rows.map((r) => `${r.stage}\t${r.provenance}\t${r.status}\t${r.n}${r.current ? '' : '\t(older version)'}`)].join('\n'));
+      break;
+    }
+    const num = (n) => { const v = opt(n); if (v == null) return null; const x = Number(v); if (!(Number.isInteger(x) && x > 0)) fail(`--${n} expects a whole number > 0 (got "${v}")`); return x; };
+    if (flag('all') && flag('since-bookmark')) fail('--all and --since-bookmark exclude each other');
+    const statuses = String(opt('status', 'open')).split(',').map((s) => s.trim()).filter(Boolean);
+    for (const s of statuses) if (!['open', 'dup', 'hidden', 'departed', 'unknown'].includes(s)) fail(`--status expects open, dup, hidden, departed or unknown (got "${s}")`);
+    const { runStages } = await import('../core/stages/runner.mjs');
+    let r;
+    try {
+      r = await runStages(store, { refs: cfg.refs, baseDir: cfg.baseDir, consumer, all: flag('all'), only: opt('stage') ? String(opt('stage')).split(',').map((s) => s.trim()).filter(Boolean) : null,
+        statuses, corpusVersion: opt('corpus-version') ?? null, batch: num('batch') ?? 200, maxPostings: num('max-postings'), log: (m) => console.error(m) });
+    } catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
+    store.close();
+    if (r.skipped) { out({ skipped: r.skipped }, `stages: ${r.skipped}`); process.exit(/lease/.test(r.skipped) ? 3 : 0); }
+    out(r, `stages ${r.mode}: ${r.postings} posting(s), ${Object.entries(r.stages).map(([k, s]) => `${k}@${s.version} run ${s.run} hit ${s.hit}${s.error + s.timeout ? ` failed ${s.error + s.timeout}` : ''}`).join('; ')}${r.mode === 'stream' ? `; cursor ${r.from} -> ${r.cursor}` : ''}`);
+    process.exit(r.failures ? 1 : 0);
   }
   case 'purge': {
     const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);

@@ -1,0 +1,322 @@
+// The stage runner (row 2B.1; docs/STAGES.md): runs the configured stages over resolved postings, after the resolver, out of process.
+//
+//   input       the resolved/v1 stream of a SQLite store (core/resolve/resolver.mjs), from the consumer's cursor (stage_meta
+//               "cursor:<consumer>", a resolver seq). Each record names a posting id; the stage input is that posting's CURRENT view
+//               (postingView: the resolver group and its representative member, the stored text), not the record body, so a replay and
+//               a reconcile see the same input. Only postings whose resolver status is in `statuses` (default open) are staged.
+//   reconcile   `all: true` walks every current resolver group instead of the stream (this is how a version or corpus bump is applied, and
+//               how a store bootstrapped from imported postings, which has no resolved records for them, gets staged). The cursor stays.
+//   isolation   stages run in a worker child process (worker.mjs). A batch that throws is re-sent item by item (each with its own
+//               timeout); a stage that throws fails its postings (recorded as error rows, retried
+//               by the next reconcile); one that hangs is killed after its timeoutMs (+2 s) and the worker restarted; one that exits the
+//               process is the same. The runner never dies of a stage.
+//   cache       per (posting, stage) the cache key (contract.mjs cacheKey); an ok row with the same key is a hit and is not re-run. The
+//               keys chain: a stage's key holds its upstream stages' keys, so a version or corpus bump re-runs that stage and its dependents.
+//   checkpoint  stages run first (no transaction held while they run), then ONE short BEGIN IMMEDIATE transaction per batch writes the
+//               outputs and moves the cursor (compare-and-swap) under the runner's lease (fenced). A crash before the commit redoes the
+//               batch from the old cursor; outputs already committed are cache hits. Ids purged meanwhile (tombstoned or gone from the
+//               resolver) are not written, so a takedown during a batch is never undone.
+import { fork } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+import { StateError } from '../state/board-store.mjs';
+import { hashId } from '../state/retention.mjs';
+import { ensureResolverTables, resolvedRecords } from '../resolve/resolver.mjs';
+import { validate } from '../schema/validate.mjs';
+import { plan, contentHash, cacheKey, provenance, pickInputs, StageError } from './contract.mjs';
+import { ensureStageTables, metaGet, metaSet } from './outputs.mjs';
+
+const WORKER = new URL('./worker.mjs', import.meta.url);
+const GRACE_MS = 2000;
+export class LeaseLost extends StateError {}
+
+// ---- the worker process -------------------------------------------------------------------------------------------------------------
+/** One stage worker child process: start() -> metas, run(meta, items, ctx) -> results (never throws for a stage failure), close(). */
+export class StageWorker {
+  constructor(refs, baseDir, { log = () => {}, execArgv = ['--no-warnings'] } = {}) {
+    this.refs = refs; this.baseDir = baseDir; this.log = log; this.execArgv = execArgv;
+    this.child = null; this.pending = null; this.metas = null; this.restarts = 0;
+  }
+  async start() {
+    const child = fork(WORKER, [], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: this.execArgv, serialization: 'json' });
+    this.child = child;
+    for (const s of [child.stdout, child.stderr]) {
+      s.setEncoding('utf8');
+      s.on('data', (d) => { for (const l of String(d).split('\n')) if (l.trim()) this.log(`[stage-worker] ${l.slice(0, 500)}`); });
+    }
+    child.on('message', (m) => { if (m?.type === 'done' && this.pending?.rid === m.rid) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(m.results ?? { batchError: m.error ?? 'batch failed' }); } });
+    child.on('exit', (code, signal) => {
+      if (this.child === child) this.child = null;
+      if (this.pending && this.pending.child === child) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.resolve(p.items.map(() => ({ error: `stage worker exited (${code ?? signal}) while running ${p.stage}` }))); }
+    });
+    this.metas = await new Promise((resolve, reject) => {
+      const t = setTimeout(() => { this._kill(child); reject(new StageError('stage worker did not start within 30 s')); }, 30000);
+      const onMsg = (m) => {
+        if (m?.type === 'ready') { clearTimeout(t); child.off('message', onMsg); resolve(m.stages); }
+        else if (m?.type === 'init-error') { clearTimeout(t); child.off('message', onMsg); this._kill(child); reject(new StageError(m.error)); }
+      };
+      child.on('message', onMsg);
+      child.once('exit', (c) => { clearTimeout(t); reject(new StageError(`stage worker exited (${c}) before it was ready`)); });
+      child.send({ type: 'init', refs: this.refs, baseDir: this.baseDir });
+    });
+    return this.metas;
+  }
+  _kill(child = this.child) { if (!child) return; try { child.kill('SIGKILL'); } catch { /* gone */ } if (this.child === child) this.child = null; }
+  /** Runs one batch of one stage -> one result per item, or { batchError } when run() threw on the batch. A timeout kills the worker
+   *  (the next call starts a fresh one) and fails the batch's items. */
+  async run(meta, items, ctx) {
+    if (!this.child) { this.restarts++; await this.start(); }
+    const child = this.child;
+    const rid = randomUUID();
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (this.pending?.rid !== rid) return;
+        this.pending = null;
+        this.log(`[stages] stage-timeout: ${provenance(meta)} did not answer within ${meta.timeoutMs} ms (+${GRACE_MS} ms grace) for ${items.length} posting(s); worker killed`);
+        this._kill(child);
+        resolve(items.map(() => ({ error: `timeout after ${meta.timeoutMs} ms`, timeout: true })));
+      }, meta.timeoutMs + GRACE_MS);
+      this.pending = { rid, resolve, timer, items, stage: meta.id, child };
+      try { child.send({ type: 'run', rid, stage: meta.id, items, ctx }); }
+      catch (e) { clearTimeout(timer); this.pending = null; this._kill(child); resolve(items.map(() => ({ error: `stage worker unreachable: ${e.message}` }))); }
+    });
+  }
+  close() {
+    const c = this.child;
+    this.child = null;
+    if (!c) return;
+    try { c.disconnect(); } catch { /* already */ }
+    const t = setTimeout(() => { try { c.kill('SIGKILL'); } catch { /* gone */ } }, 2000);
+    t.unref?.();
+    c.once('exit', () => clearTimeout(t));
+  }
+}
+
+// ---- the posting view --------------------------------------------------------------------------------------------------------------
+const ph = (n) => Array.from({ length: n }, () => '?').join(',');
+const byFirst = (a, b) => (a.first_seen < b.first_seen ? -1 : a.first_seen > b.first_seen ? 1 : a.board < b.board ? -1 : 1);
+
+/**
+ * The current views of the given posting ids: Map(id -> { id, url, title, company, location, first_seen, status, boards, excerpt,
+ * description, content_hash }). The representative member is the resolver's (open and kept first, then open, then any; earliest first);
+ * the text is the stored posting_text row whose content_hash is the representative board's current description hash.
+ */
+export function postingViews(db, ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 500) {
+    const g = ids.slice(i, i + 500);
+    const groups = new Map(db.prepare(`SELECT id, rec FROM resolver_groups WHERE id IN (${ph(g.length)})`).all(...g).map((r) => [r.id, JSON.parse(r.rec)]));
+    const members = new Map();
+    for (const r of db.prepare(`SELECT id, rec FROM resolver_members WHERE id IN (${ph(g.length)})`).all(...g)) { if (!members.has(r.id)) members.set(r.id, []); members.get(r.id).push(JSON.parse(r.rec)); }
+    const dh = new Map();
+    for (const r of db.prepare(`SELECT board, id, rec FROM postings WHERE id IN (${ph(g.length)})`).all(...g)) { try { dh.set(`${r.board}\u0000${r.id}`, JSON.parse(r.rec).dh ?? null); } catch { /* unreadable */ } }
+    const texts = new Map();
+    for (const r of db.prepare(`SELECT id, content_hash, excerpt, description FROM posting_text WHERE id IN (${ph(g.length)})`).all(...g)) { if (!texts.has(r.id)) texts.set(r.id, []); texts.get(r.id).push(r); }
+    for (const id of g) {
+      const grp = groups.get(id);
+      if (!grp) continue;
+      const ms = (members.get(id) ?? []).filter((m) => (grp.members ?? []).includes(m.board));
+      const m = ms.filter((x) => x.status === 'open' && x.kept).sort(byFirst)[0] ?? ms.filter((x) => x.status === 'open').sort(byFirst)[0] ?? [...ms].sort(byFirst)[0] ?? null;
+      const h = m ? dh.get(`${m.board}\u0000${id}`) ?? null : null;
+      const tx = (texts.get(id) ?? []).find((t) => t.content_hash === (h ?? '')) ?? null;
+      out.set(id, {
+        id, url: m?.url ?? null, title: m?.title ?? null, company: m?.company ?? null, location: m?.location || null,
+        first_seen: grp.first_open ?? m?.first_seen ?? null, status: grp.status ?? null,
+        boards: ms.filter((x) => x.status === 'open').map((x) => x.board).sort(),
+        excerpt: tx?.excerpt ?? m?.ex ?? null, description: tx?.description ?? null, content_hash: h,
+      });
+    }
+  }
+  return out;
+}
+
+// ---- lease -------------------------------------------------------------------------------------------------------------------------
+const leaseBoard = (consumer) => `stages:${consumer}`;
+function acquireLease(store, consumer, ttlMs, now) {
+  const token = randomUUID(), board = leaseBoard(consumer);
+  const ok = store.withTransaction((db) => {
+    const cur = db.prepare('SELECT expires FROM leases WHERE board = ?').get(board);
+    if (cur && cur.expires > now()) return false;
+    db.prepare('INSERT INTO leases (board, token, owner, expires) VALUES (?, ?, ?, ?) ON CONFLICT (board) DO UPDATE SET token = excluded.token, owner = excluded.owner, expires = excluded.expires')
+      .run(board, token, `${hostname()}:${process.pid}:stages`, now() + ttlMs);
+    return true;
+  });
+  if (!ok) return null;
+  const fence = (db) => { const l = db.prepare('SELECT token FROM leases WHERE board = ?').get(board); if (!l || l.token !== token) throw new LeaseLost(`stage runner lease "${board}" lost (another runner took it): nothing committed`); };
+  return {
+    token, fence,
+    renew: () => store.withTransaction((db) => { fence(db); db.prepare('UPDATE leases SET expires = ? WHERE board = ? AND token = ?').run(now() + ttlMs, board, token); }),
+    release: () => { try { store.withTransaction((db) => db.prepare('DELETE FROM leases WHERE board = ? AND token = ?').run(board, token)); } catch { /* best effort */ } },
+  };
+}
+
+// ---- the run -----------------------------------------------------------------------------------------------------------------------
+/**
+ * One stage run. opts:
+ *   refs, baseDir            stage refs (load.mjs) and the folder they resolve against
+ *   consumer ('stages')      the cursor name; all (false) reconcile over every current group instead of the stream
+ *   only (null)              stage ids: run those (and their upstream) only; the cursor does not move
+ *   statuses (['open'])      resolver statuses that are staged
+ *   corpusVersion (null)     a new corpus version (stored in stage_meta); null keeps the stored one ('0' at first)
+ *   batch (200), leaseMs (10 min), maxPostings (null), now () => Date, log, hooks { beforeCommit(n) } (test seam, inside the n-th commit)
+ * Returns { consumer, mode, from, cursor, postings, batches, corpus_version, stages: { id: { version, run, hit, ok, skipped, error, timeout, blocked } }, failures, skipped? }.
+ */
+export async function runStages(store, opts = {}) {
+  const { refs, baseDir = process.cwd(), consumer = 'stages', all = false, only = null, statuses = ['open'], corpusVersion = null, batch = 200,
+    leaseMs = 10 * 60e3, maxPostings = null, now = () => new Date(), log = () => {}, hooks = {}, worker: injected = null } = opts;
+  if (!store || store.kind !== 'sqlite' || typeof store.withTransaction !== 'function') throw new StateError('stages need the SQLite store (resolver tables, transactions): use --store sqlite');
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(consumer)) throw new StageError(`consumer name "${consumer}" must be [A-Za-z0-9_.-], up to 64 characters`);
+  ensureResolverTables(store);
+  ensureStageTables(store);
+  const clock = () => now().getTime();
+  const t0 = Date.now();
+  const resolverRan = store.readTransaction((db) => !!db.prepare("SELECT 1 FROM resolver_meta WHERE k = 'bookmark'").get());
+  if (!resolverRan) { log('[stages] skipped: the resolver has not run on this store (jobcrawl resolve)'); return { skipped: 'the resolver has not run on this store' }; }
+  if (corpusVersion != null) store.withTransaction((db) => metaSet(db, 'corpus_version', String(corpusVersion)));
+  const corpus = String(store.readTransaction((db) => metaGet(db, 'corpus_version', '0')));
+
+  const worker = injected ?? new StageWorker(refs, baseDir, { log });
+  let lease = null;
+  try {
+    const metas = worker.metas ?? await worker.start();
+    const order = plan(metas, only);
+    const ttl = Math.max(leaseMs, Math.max(...order.map((m) => m.timeoutMs), 0) + GRACE_MS + 60e3);
+    lease = acquireLease(store, consumer, ttl, clock);
+    if (!lease) { log(`[stages] skipped: lease "${leaseBoard(consumer)}" held by another run`); return { skipped: `stage runner lease held by another run (${consumer})` }; }
+    const moveCursor = !all && !only?.length;
+    const cursorKey = `cursor:${consumer}`;
+    const from = store.readTransaction((db) => metaGet(db, cursorKey, 0));
+    let cursor = from;                               // the persisted cursor (moves only when every stage runs)
+    let readPos = from;                              // the stream read position (always moves)
+    const stats = Object.fromEntries(order.map((m) => [m.id, { version: m.version, run: 0, hit: 0, ok: 0, skipped: 0, error: 0, timeout: 0, blocked: 0 }]));
+    const head = store.readTransaction((db) => Number(db.prepare('SELECT COALESCE(MAX(seq), 0) AS m FROM resolved').get().m));
+    log(`[stages] start: consumer ${consumer}, ${all ? 'reconcile over every current posting' : `stream from resolved seq ${from} (head ${head})`}, stages ${order.map(provenance).join(' -> ')}, corpus ${corpus}, statuses ${statuses.join(',')}`);
+    let postings = 0, batches = 0, failures = 0, lastId = '';
+    const want = new Set(statuses);
+
+    for (;;) {
+      if (maxPostings != null && postings >= maxPostings) break;
+      const lim = maxPostings != null ? Math.min(batch, maxPostings - postings) : batch;
+      let ids, nextCursor = cursor;
+      if (all) {
+        ids = store.readTransaction((db) => db.prepare(`SELECT id FROM resolver_groups WHERE id > ? AND status IN (${ph(statuses.length)}) ORDER BY id LIMIT ?`).all(lastId, ...statuses, lim).map((r) => r.id));
+        if (!ids.length) break;
+        lastId = ids.at(-1);
+      } else {
+        const recs = resolvedRecords(store, { after: readPos, limit: lim });
+        if (!recs.length) break;
+        nextCursor = recs.at(-1).seq;
+        readPos = nextCursor;
+        ids = [...new Set(recs.map((r) => r.id))];
+      }
+      const bt = Date.now();
+      const views = store.readTransaction((db) => postingViews(db, ids));
+      const work = [...views.values()].filter((v) => want.has(v.status));
+      const rows = [];                                   // [id, stage, key, status, value, prov, basis, error]
+      const keyOf = new Map();                           // `${stage}\u0000${id}` -> key (only for ok results: dependents need it)
+      const valOf = new Map();                           // same -> v
+      const line = [];
+      for (const m of order) {
+        const s = stats[m.id];
+        const cand = [];
+        for (const v of work) {
+          if (m.deps.some((d) => !keyOf.has(`${d}\u0000${v.id}`))) { s.blocked++; continue; }
+          const upstreamKeys = Object.fromEntries(m.deps.map((d) => [d, keyOf.get(`${d}\u0000${v.id}`)]));
+          cand.push({ v, key: cacheKey(m, { content: contentHash(m, v), upstreamKeys, corpusVersion: corpus }) });
+        }
+        if (!cand.length) { line.push(`${m.id} 0`); continue; }
+        // cache hits: ok rows with the same key
+        const hits = new Map();
+        store.readTransaction((db) => {
+          for (let i = 0; i < cand.length; i += 500) {
+            const g = cand.slice(i, i + 500);
+            for (const r of db.prepare(`SELECT id, cache_key, value FROM stage_outputs WHERE stage = ? AND status = 'ok' AND id IN (${ph(g.length)})`).all(m.id, ...g.map((c) => c.v.id))) hits.set(`${r.id}\u0000${r.cache_key}`, r.value);
+          }
+        });
+        const miss = [];
+        for (const c of cand) {
+          const h = hits.get(`${c.v.id}\u0000${c.key}`);
+          if (h !== undefined) { s.hit++; keyOf.set(`${m.id}\u0000${c.v.id}`, c.key); valOf.set(`${m.id}\u0000${c.v.id}`, h ? JSON.parse(h).v : null); }
+          else miss.push(c);
+        }
+        for (let i = 0; i < miss.length; i += m.batch) {
+          const chunk = miss.slice(i, i + m.batch);
+          lease.renew();
+          const items = chunk.map((c) => ({ id: c.v.id, input: pickInputs(m, c.v), upstream: Object.fromEntries(m.deps.map((d) => [d, valOf.get(`${d}\u0000${c.v.id}`) ?? null])) }));
+          const ctx = { stage: provenance(m), corpusVersion: m.corpus ? corpus : null };
+          let res = await worker.run(m, items, ctx);
+          if (!Array.isArray(res)) {
+            // the batch threw: each item alone, each with its own timeout, so one bad posting fails alone
+            log(`[stages] ${provenance(m)} batch of ${items.length} failed (${String(res.batchError).slice(0, 200)}); retrying item by item`);
+            res = [];
+            for (const it of items) {
+              if (items.length > 1) lease.renew();
+              const r1 = await worker.run(m, [it], ctx);
+              res.push(Array.isArray(r1) ? r1[0] : { error: r1.batchError });
+            }
+          }
+          s.run += chunk.length;
+          const errs = [];
+          chunk.forEach((c, j) => {
+            let r = res[j] ?? { error: 'no result' };
+            if (r.error == null && r.skip == null) {
+              const bad = m.output ? validate(r.v, m.output, '$.v') : [];
+              if (bad.length) r = { error: `output invalid: ${bad.slice(0, 3).join('; ')}` };
+            }
+            const t = now().toISOString();
+            if (r.error != null) {
+              const st = r.timeout ? 'timeout' : 'error';
+              s[st]++; failures++;
+              rows.push([c.v.id, m.id, c.key, st, null, provenance(m), m.basis, String(r.error).slice(0, 2048), t]);
+              if (errs.length < 3) errs.push(`${c.v.id}: ${String(r.error).slice(0, 200)}`);
+            } else if (r.skip != null) {
+              s.skipped++;
+              rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip) }), provenance(m), m.basis, null, t]);
+            } else {
+              s.ok++;
+              const val = { v: r.v ?? null, ...(r.conf != null ? { conf: r.conf } : {}), ...(r.evidence != null ? { evidence: r.evidence } : {}) };
+              rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t]);
+              keyOf.set(`${m.id}\u0000${c.v.id}`, c.key); valOf.set(`${m.id}\u0000${c.v.id}`, val.v);
+            }
+          });
+          if (errs.length) log(`[stages] stage-failed: ${provenance(m)} ${s.error + s.timeout} failure(s) so far; e.g. ${errs.join(' | ')}`);
+        }
+        line.push(`${m.id} run ${miss.length} hit ${cand.length - miss.length}`);
+      }
+      // the checkpoint: outputs + cursor, one short transaction, fenced by the lease
+      const expect = cursor;
+      const n = batches;
+      store.withTransaction((db) => {
+        lease.fence(db);
+        if (moveCursor && metaGet(db, cursorKey, 0) !== expect) throw new StateError(`stage cursor "${consumer}" moved (store ${metaGet(db, cursorKey, 0)}, this batch was built on ${expect}): nothing committed`);
+        const gone = new Set();
+        const live = db.prepare('SELECT 1 FROM resolver_groups WHERE id = ?'), dead = db.prepare('SELECT 1 FROM purged WHERE h = ?');
+        for (const id of new Set(rows.map((r) => r[0]))) if (!live.get(id) || dead.get(hashId(id))) gone.add(id);
+        const ins = db.prepare(`INSERT INTO stage_outputs (id, stage, cache_key, status, value, provenance, basis, error, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (id, stage, cache_key) DO UPDATE SET status = excluded.status, value = excluded.value, provenance = excluded.provenance, basis = excluded.basis,
+          error = excluded.error, t = excluded.t, attempts = stage_outputs.attempts + 1`);
+        const drop = db.prepare('DELETE FROM stage_outputs WHERE id = ? AND stage = ? AND cache_key <> ?');
+        for (const r of rows) {
+          if (gone.has(r[0])) continue;
+          ins.run(...r);
+          if (r[3] === 'ok') drop.run(r[0], r[1], r[2]);
+        }
+        if (moveCursor) metaSet(db, cursorKey, nextCursor);
+        metaSet(db, `last_run:${consumer}`, { t: now().toISOString(), cursor: moveCursor ? nextCursor : expect, mode: all ? 'reconcile' : 'stream' });
+        db.prepare('UPDATE leases SET expires = ? WHERE board = ? AND token = ?').run(clock() + ttl, leaseBoard(consumer), lease.token);
+        hooks.beforeCommit?.(n);
+        if (gone.size) log(`[stages] ${gone.size} posting(s) purged or gone during the batch: their outputs were not written`);
+      });
+      if (moveCursor) cursor = nextCursor;
+      batches++; postings += work.length;
+      const el = (Date.now() - t0) / 1000;
+      log(`[stages] batch ${batches}: ${work.length} posting(s) staged of ${ids.length} id(s)${all ? ` (to id ${lastId})` : ` (to seq ${nextCursor} of ${head})`}; ${line.join(', ')}; ${((Date.now() - bt) / 1000).toFixed(1)} s, ${postings} total, ${(postings / Math.max(el, 0.001)).toFixed(0)}/s`);
+    }
+    const res = { consumer, mode: all ? 'reconcile' : 'stream', from, cursor, postings, batches, corpus_version: corpus, stages: stats, failures, worker_restarts: worker.restarts };
+    log(`[stages] result: ${postings} posting(s) in ${batches} batch(es), ${Object.entries(stats).map(([k, s]) => `${k}@${s.version} run ${s.run} hit ${s.hit} ok ${s.ok}${s.skipped ? ` skipped ${s.skipped}` : ''}${s.error ? ` error ${s.error}` : ''}${s.timeout ? ` timeout ${s.timeout}` : ''}${s.blocked ? ` blocked ${s.blocked}` : ''}`).join('; ')}${moveCursor ? `; cursor ${from} -> ${cursor}` : ''}; ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    return res;
+  } finally {
+    lease?.release();
+    if (!injected) worker.close();
+  }
+}

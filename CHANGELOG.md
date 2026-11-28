@@ -5,6 +5,15 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Enrichment stage contract and runner (row 2B.1; SQLite store, nothing runs by default; docs/STAGES.md)**: one `Stage` interface (the
+  design's Enricher and Stage merged): id, version, declared inputs, deps, corpus dependence, packs/model, basis, optional output schema. The
+  runner computes the cache key (stage id+version, upstream stage keys, packs, model, corpus version where declared, hash of the declared
+  inputs), so a version bump re-runs only that stage and its dependents and a corpus bump only corpus-dependent ones. `jobcrawl stages
+  list|run|status`: reads the resolved stream from a consumer cursor (or `--all` over every current posting), runs stages in a worker process
+  (a throwing, hanging or exiting stage fails its postings, never the runner; per-stage timeout), one short checkpoint transaction per batch
+  (crash/resume), outputs in `stage_outputs` with provenance `stage@version`; purge removes them. `exec` stages run external programs with
+  argv only (no shell), JSON lines over stdin/stdout, an environment allowlist and scrubbed stderr. Reference stages: built-in `title_norm`.
+  New tables are created on first use; the store schema version stays 2.
 - **Takedown, retention, compaction (row 2B.5; SQLite store, nothing runs by default; docs/PURGE.md)**: `jobcrawl purge --url|--id|--board
   [--reason] [--dry-run]` removes a posting from the posting rows, stored text, ids/aliases, event bodies and resolver rows (so from every output and
   the search index), leaves a content-free tombstone (hashes, time, reason) that suppresses re-admission unless `run --allow-readmit`, and appends a

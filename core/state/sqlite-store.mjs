@@ -34,6 +34,8 @@ import { PRODUCER } from '../compat/envelope.mjs';
 import { StateError, listBoards as listJsonBoards, readBoardState } from './board-store.mjs';
 import { loadSqlite } from './sqlite-load.mjs';
 import { purge as purgeRows, compact as compactStore, tombstoneSet, filterPurged, adjustRun, liftTombstones } from './retention.mjs';
+// side effect: registers the purge hook that removes stage outputs (row 2B.1), so every purge covers them
+import '../stages/outputs.mjs';
 
 export const SQLITE_FILE = 'store.sqlite';
 export const SQLITE_SCHEMA_VERSION = 2;   // 2: purged + store_meta tables, events_id index (retention row 2B.5); a v1 store is upgraded on open
