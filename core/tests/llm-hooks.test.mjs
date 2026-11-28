@@ -226,6 +226,14 @@ test('extract: values without verbatim evidence, with evidence elsewhere, or not
   const g2 = groundExtraction({ salary: { value: { min: 1000000 }, evidence: 'Salary: EUR 85.000 - 100.000 per year.' }, experience_years: { value: 7, evidence: 'at least 5 years of experience' } }, POSTING);
   assert.deepEqual(g2.fields, {}); assert.equal(g2.dropped.length, 2);
   assert.equal(groundExtraction({ salary: { value: { min: 60000, currency: 'USD' }, evidence: 'pay 60k EUR yearly' } }, 'We pay 60k EUR yearly.').fields.salary.value.currency, undefined, 'an unevidenced currency is dropped');
+  for (const cur of ['123', '$$$', 'EURO-ish', '']) {
+    const g3 = groundExtraction({ salary: { value: { min: 60000, currency: cur }, evidence: 'pay 60k EUR yearly' } }, 'We pay 60k EUR yearly.');
+    assert.equal(g3.fields.salary.value.currency, undefined, `currency ${JSON.stringify(cur)} is not an ISO code`);
+  }
+  const g4 = groundExtraction({ salary: { value: { min: 60000, period: 'hour' }, evidence: 'pay 60k EUR yearly' } }, 'We pay 60k EUR yearly.');
+  assert.equal(g4.fields.salary.value.period, undefined, 'a period the span does not state is dropped');
+  assert.ok(g4.dropped.some((d) => d.field === 'salary.period'));
+  assert.equal(groundExtraction({ salary: { value: { min: 60000, period: 'year' }, evidence: 'pay 60k EUR yearly' } }, 'We pay 60k EUR yearly.').fields.salary.value.period, 'year');
 });
 
 test('extract (injection fixture): hidden instructions do not reach the model and cannot serve as evidence; obeyed injections are dropped', () => {
@@ -337,6 +345,29 @@ test('extract stage: endpoint down degrades every posting (circuit: one connect 
     purge(store, { id, reason: 'test takedown' });
     assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM llm_verdicts WHERE posting_id = ?').get(id).n, 0);
   } finally { store.close(); }
+});
+
+test('purge and retention hooks are registered on the store path alone (a CLI process that never imports core/ai); jobcrawl purge removes verdicts', async () => {
+  // a fresh process that imports only the store: the LLM hooks must be registered by it (core/stages/outputs.mjs imports the ledger)
+  const probe = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e',
+    `const S = await import(${JSON.stringify(new URL('../state/sqlite-store.mjs', import.meta.url).href)}); const R = await import(${JSON.stringify(new URL('../state/retention.mjs', import.meta.url).href)});
+     console.log(JSON.stringify({ purge: R.purgeHooks.map((f) => f.name), closed: R.closedTextHooks.filter((h) => String(h.candidates).includes('llm_verdicts')).length }));`], { encoding: 'utf8', env: ENV });
+  assert.equal(probe.status, 0, probe.stderr);
+  const reg = JSON.parse(probe.stdout);
+  assert.ok(reg.purge.includes('purgeLlmVerdicts'), probe.stdout); assert.equal(reg.closed, 1);
+  // the CLI takedown
+  const { dir, store } = await storeFixture();
+  const id = store.db.prepare('SELECT id FROM resolver_groups ORDER BY id LIMIT 1').get().id;
+  store.close();
+  const led = await openLedger(join(dir, 'store.sqlite'));
+  led.putVerdict({ req_hash: `lr1_${'a'.repeat(64)}`, hook: 'extract', hook_version: '1', model: 'm@1', posting_id: id, response: { skills: [{ value: 'Python', evidence: 'Python skills' }] } });
+  led.putVerdict({ req_hash: `lr1_${'b'.repeat(64)}`, hook: 'extract', hook_version: '1', model: 'm@1', posting_id: 'jc1_other', response: {} });
+  led.close();
+  const r = spawnSync(process.execPath, ['--no-warnings', CLI, 'purge', '--data', dir, '--id', id, '--json'], { encoding: 'utf8', env: ENV, input: '' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const after = await openLedger(join(dir, 'store.sqlite'));
+  assert.deepEqual(after.exportVerdicts().map((v) => v.posting_id), ['jc1_other']);
+  after.close();
 });
 
 test('extract stage: replays from a checked-in JSONL fixture without any network (fixtures/llm/extract-replay.jsonl)', async () => {
@@ -500,7 +531,13 @@ test('CLI: llm usage errors exit 2; status and verdicts export/import on a data 
   const bad = join(tmp(), 'llm.json'); writeFileSync(bad, JSON.stringify({ llm: { url: 'http://u:p@127.0.0.1/', model: 'm' } }));
   assert.equal(run(['llm', 'propose-config', 'https://example.com/', '--llm', bad]).status, 2);
   assert.match(run(['--help']).stdout, /llm propose-config <url>/);
+  // a folder without a SQLite store is never turned into one
+  const empty = tmp();
+  assert.equal(run(['llm', 'status', '--data', empty]).status, 4);
+  assert.equal(run(['llm', 'verdicts', 'import', join(FIX, 'extract-replay.jsonl'), '--data', empty]).status, 4);
+  assert.deepEqual(readdirSync(empty), []);
   const data = tmp();
+  (await openSqliteStore(data, {})).close();
   const imp = run(['llm', 'verdicts', 'import', join(FIX, 'extract-replay.jsonl'), '--data', data, '--json']);
   assert.equal(imp.status, 0, imp.stderr); assert.equal(JSON.parse(imp.stdout).imported, 1);
   const st = run(['llm', 'status', '--data', data, '--json']);

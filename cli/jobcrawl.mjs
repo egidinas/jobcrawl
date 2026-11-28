@@ -279,12 +279,14 @@ switch (cmd) {
     const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : null;
     if (!['propose-config', 'status', 'verdicts'].includes(sub)) fail('llm propose-config <url> | status | verdicts export|import (docs/LLM_HOOKS.md)');
     const L = await import('../core/ai/ledger.mjs');
+    // the ledger lives in an EXISTING SQLite store (its tables are created on first use); a folder without store.sqlite is never turned into one
     const ledgerAt = async (required) => {
       const d = opt('data') ?? process.env.JOBCRAWL_DATA;
       if (!d) { if (required) fail('--data <dir> is required'); return null; }
       const data = guardDataDir(d);
-      const { mkdirSync } = await import('node:fs');
-      try { mkdirSync(data, { recursive: true }); return { data, ledger: await L.openLedger(join(data, 'store.sqlite')) }; } catch (e) { fail(`ledger in ${data}: ${e.message}`, 4); }
+      const file = join(data, 'store.sqlite');
+      if (!existsSync(file)) { if (required) fail(`${data} has no SQLite store (store.sqlite); the LLM ledger lives in one`, 4); console.error(`jobcrawl llm: ${data} has no store.sqlite: budgets and recorded verdicts are kept for this process only`); return { data, ledger: null }; }
+      try { return { data, ledger: await L.openLedger(file) }; } catch (e) { fail(`ledger in ${data}: ${e.message}`, 4); }
     };
     if (sub === 'status') {
       const { ledger } = await ledgerAt(true);

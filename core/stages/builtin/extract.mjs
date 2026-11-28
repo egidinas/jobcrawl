@@ -13,7 +13,7 @@
 //     model saw. Hidden text was removed before, so it cannot serve as evidence.
 //   * the value must be tied to its span: strings (skills, requirements, benefits, languages) occur in the span (case-insensitive); numbers
 //     (experience years, salary min/max) occur in it as digits ("60k" counts for 60000); enums (remote, employment type) need a keyword of
-//     their value in the span; a salary currency must be in the span or it is dropped.
+//     their value in the span; a salary currency or period must be in the span or it is dropped.
 //   * anything else is dropped. Only the field name and the reason are kept for dropped values (never the model's text).
 // Degrade: no endpoint, budget spent, endpoint down, replay miss, bad answer -> { skip: 'llm-degraded: <why>' }. A skipped row is not a cache
 // hit (runner.mjs reads only ok rows), so the next stream pass or `--all` tries again; the reason is in the row and in llm_audit. The stage
@@ -52,6 +52,13 @@ const ENUM_WORDS = {
   temporary: /\b(?:temporary|temp|befristet|fixed[- ]term|aushilfe|seasonal|saison\w*)\b/i,
   internship: /\b(?:intern(?:ship)?|praktik\w*|werkstudent\w*|working student)\b/i,
   apprenticeship: /\b(?:apprentice(?:ship)?|ausbildung|azubi|dual(?:es)? studium)\b/i,
+};
+const PERIOD_WORDS = {
+  year: /\b(?:per (?:year|annum)|a year|yearly|annual(?:ly)?|p\.?\s?a\.?|pro jahr|jährlich|jahresgehalt|brutto(?:jahres)?gehalt|\/\s?(?:year|yr|jahr))\b/i,
+  month: /\b(?:per month|a month|monthly|monatlich|pro monat|monatsgehalt|\/\s?(?:month|mo|monat))\b/i,
+  week: /\b(?:per week|a week|weekly|wöchentlich|pro woche|\/\s?(?:week|wk|woche))\b/i,
+  day: /\b(?:per day|a day|daily|day rate|täglich|pro tag|tagessatz|\/\s?(?:day|tag))\b/i,
+  hour: /\b(?:per hour|an hour|hourly|stündlich|pro stunde|stundenlohn|\/\s?(?:hour|hr|h|std))\b/i,
 };
 const CURRENCY = { EUR: /€|\beur(?:o|os)?\b/i, USD: /\$|\busd\b|\bdollars?\b/i, GBP: /£|\bgbp\b|\bpounds?\b/i, CHF: /\bchf\b|\bfr\.\s/i, SEK: /\bsek\b|\bkr\b/i, DKK: /\bdkk\b|\bkr\b/i, NOK: /\bnok\b|\bkr\b/i, SGD: /\bsgd\b|\bs\$/i, AED: /\baed\b|\bdirhams?\b/i, JPY: /¥|\bjpy\b|\byen\b/i, PLN: /\bpln\b|\bzł/i };
 
@@ -109,8 +116,15 @@ export function groundExtraction(answer, source, { fields = Object.keys(FIELDS),
       for (const k of ['min', 'max']) if (value[k] != null) { if (!(Number.isFinite(value[k]) && value[k] > 0) || !numberInSpan(value[k], span)) return { why: `salary ${k} not stated in its evidence` }; v[k] = value[k]; }
       if (v.min == null && v.max == null) return { why: 'salary without a number' };
       if (v.min != null && v.max != null && v.min > v.max) return { why: 'salary min above max' };
-      if (typeof value.currency === 'string') { const cur = value.currency.toUpperCase(); if (CURRENCY[cur]?.test(span) || new RegExp(`\\b${cur.replace(/[^A-Z]/g, '')}\\b`, 'i').test(span)) v.currency = cur; else dropped.push({ field: `${name}.currency`, reason: 'currency not stated in the evidence' }); }
-      if (['year', 'month', 'week', 'day', 'hour'].includes(value.period)) v.period = value.period;
+      if (value.currency != null) {
+        const cur = String(value.currency).trim().toUpperCase();
+        if (/^[A-Z]{3}$/.test(cur) && (CURRENCY[cur]?.test(span) || new RegExp(`\\b${cur}\\b`, 'i').test(span))) v.currency = cur;
+        else dropped.push({ field: `${name}.currency`, reason: 'currency not an ISO code stated in the evidence' });
+      }
+      if (value.period != null) {
+        if (PERIOD_WORDS[value.period]?.test(span)) v.period = value.period;
+        else dropped.push({ field: `${name}.period`, reason: 'period not stated in the evidence' });
+      }
       value = v;
     } else {
       if (typeof value !== 'string') return { why: 'value not a string' };

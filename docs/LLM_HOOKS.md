@@ -75,8 +75,9 @@ The ledger sits in the SQLite store file:
 
 The tables are created on first use. **The store's `user_version` stays 2.**
 
-The stage worker and the CLI open their own connection (WAL, busy timeout). The MCP server holds the store read-only, so it keeps budgets
-and verdicts in memory for its session.
+The stage worker and the CLI open their own connection (WAL, busy timeout). The CLI uses the ledger only in an existing `store.sqlite`:
+`llm status` and `llm verdicts` exit 4 on a folder without one, and `llm propose-config` falls back to a memory ledger. A JSON-store folder
+is never turned into a SQLite one. The MCP server holds the store read-only, so it keeps budgets and verdicts in memory for its session.
 
 Recorded responses can quote posting text, such as evidence spans, so two hooks remove them:
 
@@ -135,7 +136,8 @@ are not evaluated. The evidence check below is the backstop: values stay bound t
   - numbers (years, salary) must occur in the span as digits. `85.000`, `85,000`, `85 000` and `85k` all count for 85000;
   - an enum value needs a keyword of that value in its span: a `remote` claim needs "remote", "home office", "mobiles Arbeiten" or a
     similar keyword;
-  - a salary currency must appear in the span, or only the currency is dropped.
+  - a salary currency must be an ISO code stated in the span, and a period (year, month, ...) needs its keyword in the span ("per year",
+    "jährlich", "/h", ...); otherwise only that part is dropped.
   - Anything else is dropped. For a dropped value, only the field name and the reason are kept, never the model's text.
 - **Stored value:** `{ fields: { name: { value, evidence, span: [start, end] } | [...] }, dropped: [{ field, reason }], model, source:
   "live"|"recorded" }`.
@@ -228,6 +230,14 @@ If a prompt or a schema changes, the request hashes change and the replay fixtur
 against the fake endpoint, then run `jobcrawl llm verdicts export`.
 
 ## Open points
+
+- **Same site, not strict same-origin.** Job URLs and config URLs must be on the page's host or the same registrable domain (last two
+  labels, three for `co.uk`-like suffixes), or on a known ATS host. `jobs.acme.com` for a page on `www.acme.com` passes. There is no
+  public-suffix list, so a shared hosting suffix such as `github.io` counts as one site.
+- **Crawl policy in the dry-run.** The dry-run swaps in the guarded fetch but not the crawl policy (`crawler/policy.mjs`), so robots.txt and
+  opt-outs are not applied to its few requests (one page, at most 2 list pages and 3 posting pages).
+- **Outbox retraction.** When a posting's extract key changes (new text or a version bump) and the new call degrades, the skipped row makes
+  the outbox send a retraction of the value it had sent before (row 2B.4 rule). The value comes back with the next successful pass.
 
 - A LAN endpoint needs both `allowRemote` and `allowPrivate`. Whether `allowRemote` alone should cover a LAN host is an operator decision.
 - A propose-config replay re-uses the recorded answer, but the page and the dry-run are fetched live (through the guard). A fully offline

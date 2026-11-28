@@ -79,8 +79,21 @@ export async function fetchPage(url, { guarded, maxHops = 5, maxBytes = 1_500_00
       cur = new URL(loc, cur); continue;
     }
     if (!res.ok) { try { await res.body?.cancel(); } catch { /* dropped */ } throw new Error(`HTTP ${res.status} ${cur.href}`); }
-    const buf = Buffer.from(await res.arrayBuffer());
-    return { url, finalUrl: cur.href, status: res.status, html: buf.subarray(0, maxBytes).toString('utf8') };
+    // read at most maxBytes, then stop the body (a huge or endless page is not buffered)
+    const parts = [];
+    let n = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value); n += value.byteLength;
+          if (n >= maxBytes) { try { await reader.cancel(); } catch { /* dropped */ } break; }
+        }
+      } finally { try { reader.releaseLock(); } catch { /* released */ } }
+    }
+    return { url, finalUrl: cur.href, status: res.status, html: Buffer.concat(parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength))).subarray(0, maxBytes).toString('utf8') };
   }
 }
 
