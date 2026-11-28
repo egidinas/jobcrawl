@@ -23,6 +23,7 @@ import { verifyInstalled, parseRef } from '../packs/pack.mjs';
 export const BUILTIN = Object.freeze({
   title_norm: new URL('./builtin/title-norm.mjs', import.meta.url).href,
   embed: new URL('./builtin/embed.mjs', import.meta.url).href,
+  extract: new URL('./builtin/extract.mjs', import.meta.url).href,
 });
 export const DEFAULT_REFS = Object.freeze(['title_norm']);
 

@@ -6,7 +6,7 @@ It is **read-only**: no tool writes the store, a file or a consumer bookmark. Th
 `ping`, and an SDK would add a dependency tree to an engine whose goal is near-zero dependencies.
 
 ```sh
-jobcrawl mcp --data <dir> [--store sqlite|json] [--allow-crawl]
+jobcrawl mcp --data <dir> [--store sqlite|json] [--allow-crawl] [--llm <llm.json> [--llm-allow-remote]]
 ```
 
 `--store` defaults to what the folder holds (`store.sqlite` means sqlite). The store is opened read-only (`readOnly` plus
@@ -52,8 +52,11 @@ with `isError: true`.
 Excerpts exist only for stores written with text on (`--no-excerpt` off, `store.excerpt`, or `JOBCRAWL_STORE_TEXT=1`).
 
 With `--allow-crawl` (network tools; every request goes through the engine egress guard `core/fetch/guard.mjs`, installed at the entry
-point): `detect_page {url}` (detect on the live careers page: one GET, every redirect hop vetted) is implemented; `discover`,
-`crawl_board` and `propose_config` are registered but answer `status: "unsupported"` in this release. The guard refuses non-http(s),
+point): `detect_page {url}` (detect on the live careers page: one GET, every redirect hop vetted) and `propose_config {url}` (row 2B.3,
+[LLM_HOOKS.md](LLM_HOOKS.md): deterministic detection first, a model only when the server runs with `--llm`; every candidate config passes
+shape, dry-run and structural checks; the answer is a proposal, nothing is applied; fields a model contributed are listed in
+`llm_derived` with `untrusted: true`; budgets and recorded verdicts live in memory for the session, so the store stays read-only) are
+implemented; `discover` and `crawl_board` are registered but answer `status: "unsupported"` in this release. The guard refuses non-http(s),
 credentials in URLs, `localhost`, loopback, private, link-local, CGNAT, metadata and mapped addresses, and names that resolve to them
 (checked again after the response headers). **MCP does not honour `JOBCRAWL_ALLOW_PRIVATE_TARGETS`**: an agent can never aim the
 server at the intranet. Without the flag these tools do not exist (`tools/list` omits them; calling one is `-32602`).

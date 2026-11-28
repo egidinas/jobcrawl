@@ -88,10 +88,20 @@ commands (phase 0):
   similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--json]
                                              the k nearest postings by cosine over the stored vectors (row 2B.2, docs/EMBED.md): brute force in
                                              JS, streamed; --dims compares on the first n values (Matryoshka). Read-only; needs an embed stage run
-  mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v2]
+  mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v2] [--llm <llm.json> [--llm-allow-remote]]
                                              MCP server over stdio (JSON-RPC, newline-delimited), read-only: detect_board, get_delta,
                                              search_postings, explain_board_health; --allow-crawl adds the network tools behind the egress
-                                             guard (detect_page; discover, crawl_board, propose_config answer unsupported); docs/MCP.md
+                                             guard (detect_page, propose_config; discover and crawl_board answer unsupported); --llm lets
+                                             propose_config ask that model (session budget in memory, the store stays read-only); docs/MCP.md
+  llm propose-config <url> [--llm <llm.json>] [--llm-allow-remote] [--data <dir>] [--out <file>] [--mode auto|replay|live|off]
+                     [--min-items <n>] [--json]
+                                             a provider config for an unknown careers page (row 2B.3, docs/LLM_HOOKS.md): deterministic detection
+                                             first, then the model (localhost only unless --llm-allow-remote); accepted only after shape, dry-run
+                                             (guarded fetch) and structural checks; writes a proposal file (--out, or <data>/proposals/), never
+                                             companies.json. Exit 0 proposed, 1 no proposal, 2 usage, 4 store
+  llm status --data <dir> [--json] | verdicts export --data <dir> [--hook <h>] [--out <file>] | verdicts import <file.jsonl> --data <dir>
+                                             today's budgets per scope, recorded verdicts per hook, audit outcomes (24 h); verdicts as JSONL for
+                                             replays (--mode replay never calls a model)
   purge --data <dir> (--url <url> | --id <id> | --board <name>) [--reason <text>] [--dry-run] [--json]
                                              takedown (sqlite store): removes the posting (or every posting of a board) from the posting rows,
                                              stored text, ids and aliases, event bodies, resolver rows and so from every output and the search
@@ -255,8 +265,91 @@ switch (cmd) {
     if (opt('store') && !['json', 'sqlite'].includes(opt('store'))) fail(`--store expects json or sqlite (got "${opt('store')}")`);
     const { runMcp } = await import('../core/mcp/serve.mjs');
     if (opt('detector') && !['v1', 'v2'].includes(opt('detector'))) fail(`--detector expects v1 or v2 (got "${opt('detector')}")`);
-    try { await runMcp({ data: pathResolve(opt('data')), store: opt('store'), allowCrawl: flag('allow-crawl'), detector: opt('detector') ?? 'v1' }); } catch (e) { fail(e.message, 4); }
+    let llm = null;
+    if (opt('llm')) {
+      const { loadLlmFile } = await import('../core/ai/llm.mjs');
+      try { llm = await loadLlmFile(pathResolve(opt('llm'))); } catch (e) { fail(e.message); }
+      if (flag('llm-allow-remote')) llm = { ...llm, allowRemote: true };
+      if (!flag('allow-crawl')) console.error('jobcrawl mcp: --llm is used only by propose_config, which needs --allow-crawl');
+    }
+    try { await runMcp({ data: pathResolve(opt('data')), store: opt('store'), allowCrawl: flag('allow-crawl'), detector: opt('detector') ?? 'v1', llm }); } catch (e) { fail(e.message, 4); }
     break;
+  }
+  case 'llm': {
+    const sub = rest[0] && !rest[0].startsWith('-') ? rest[0] : null;
+    if (!['propose-config', 'status', 'verdicts'].includes(sub)) fail('llm propose-config <url> | status | verdicts export|import (docs/LLM_HOOKS.md)');
+    const L = await import('../core/ai/ledger.mjs');
+    const ledgerAt = async (required) => {
+      const d = opt('data') ?? process.env.JOBCRAWL_DATA;
+      if (!d) { if (required) fail('--data <dir> is required'); return null; }
+      const data = guardDataDir(d);
+      const { mkdirSync } = await import('node:fs');
+      try { mkdirSync(data, { recursive: true }); return { data, ledger: await L.openLedger(join(data, 'store.sqlite')) }; } catch (e) { fail(`ledger in ${data}: ${e.message}`, 4); }
+    };
+    if (sub === 'status') {
+      const { ledger } = await ledgerAt(true);
+      const st = ledger.status();
+      ledger.close();
+      out(st, [`llm budget ${st.day} (UTC):`, ...(st.budget.length ? st.budget.map((b) => `  ${b.scope}\tcalls ${b.calls}\ttokens ${b.tokens}`) : ['  (no calls today)']),
+        'recorded verdicts:', ...(st.verdicts.length ? st.verdicts.map((v) => `  ${v.hook}\t${v.model}\t${v.n}`) : ['  (none)']),
+        'audit (24 h):', ...(st.audit.length ? st.audit.map((a) => `  ${a.hook}\t${a.outcome}\t${a.n}`) : ['  (none)'])].join('\n'));
+      break;
+    }
+    if (sub === 'verdicts') {
+      const op = rest[1];
+      if (!['export', 'import'].includes(op)) fail('llm verdicts export|import');
+      const { ledger } = await ledgerAt(true);
+      if (op === 'export') {
+        const rows = ledger.exportVerdicts({ hook: opt('hook') ?? null });
+        ledger.close();
+        writeOutput(opt('out'), L.verdictsToJsonl(rows));
+        if (opt('out')) console.error(`jobcrawl llm: ${rows.length} verdict(s) written to ${pathResolve(opt('out'))}`);
+        break;
+      }
+      const file = rest[2] && !rest[2].startsWith('--') ? rest[2] : fail('llm verdicts import <file.jsonl> --data <dir>');
+      let rows;
+      try { rows = L.readVerdictsJsonl(pathResolve(file)); } catch (e) { ledger.close(); fail(e.message); }
+      for (const r of rows) ledger.putVerdict(r);
+      ledger.close();
+      out({ imported: rows.length }, `${rows.length} verdict(s) imported`);
+      break;
+    }
+    // propose-config
+    const VALUED = new Set(['--llm', '--data', '--out', '--mode', '--min-items']);
+    const url = rest.slice(1).find((a, i, arr) => !a.startsWith('--') && !(i > 0 && VALUED.has(arr[i - 1])));
+    if (!url) fail('llm propose-config <url>');
+    const { MODES } = await import('../core/ai/hook.mjs');
+    if (opt('mode') && !MODES.includes(opt('mode'))) fail(`--mode expects ${MODES.join(', ')} (got "${opt('mode')}")`);
+    const minItems = opt('min-items') ? Number(opt('min-items')) : 3;
+    if (!(Number.isInteger(minItems) && minItems >= 2 && minItems <= 50)) fail('--min-items expects a whole number 2..50');
+    let client = null, cfg = null;
+    if (opt('llm')) {
+      const { loadLlmFile, createLlmClient } = await import('../core/ai/llm.mjs');
+      try { cfg = await loadLlmFile(pathResolve(opt('llm'))); if (flag('llm-allow-remote')) cfg = { ...cfg, allowRemote: true }; client = createLlmClient(cfg); } catch (e) { fail(e.message); }
+    }
+    const mode = opt('mode') ?? cfg?.mode ?? 'auto';
+    if (!MODES.includes(mode)) fail(`llm config: mode must be one of ${MODES.join(', ')}`);
+    const at = await ledgerAt(false);
+    const ledger = at?.ledger ?? new L.MemoryLedger();
+    if (!at) console.error('jobcrawl llm: no --data: budgets and recorded verdicts are kept for this process only');
+    const { proposeConfig } = await import('../core/ai/propose-config.mjs');
+    let r;
+    try { r = await proposeConfig(url, { client, ledger, mode, budget: cfg?.budget ?? null, minItems, log: (m) => console.error(m) }); }
+    finally { ledger.close(); }
+    let file = opt('out') ? pathResolve(opt('out')) : null;
+    if (!file && at && r.status === 'proposed') {
+      const { mkdirSync } = await import('node:fs');
+      const { createHash } = await import('node:crypto');
+      const dir = join(at.data, 'proposals');
+      mkdirSync(dir, { recursive: true });
+      const host = (() => { try { return new URL(r.final_url ?? url).hostname.replace(/[^a-z0-9.-]+/gi, '_'); } catch { return 'page'; } })();
+      file = join(dir, `${host}-${createHash('sha256').update(JSON.stringify(r.entry)).digest('hex').slice(0, 10)}.json`);
+    }
+    if (file) { try { writeFileSync(file, JSON.stringify(r, null, 1) + '\n'); r.file = file; } catch (e) { fail(`--out ${file}: ${e.message}`, 4); } }
+    out(r, r.status === 'proposed'
+      ? `proposed (${r.method}, ${r.from}): ${r.entry.provider}${r.entry.slug ? `:${r.entry.slug}` : ''}; ${r.checks.n} item(s), ${r.checks.job_like} job-like; e.g. ${r.samples.slice(0, 3).map((s) => s.title).join(' | ')}${file ? `\nproposal: ${file} (not applied)` : ''}`
+      : `no proposal (${r.status}${r.error ? `: ${r.error}` : ''})${r.llm?.degraded ? `; model: ${r.llm.degraded}` : ''}${(r.tried ?? []).length ? `\ntried: ${r.tried.map((x) => `${x.from} ${x.provider} ${x.stage}${x.reasons?.length ? ` (${x.reasons[0]})` : ''}`).join('; ')}` : ''}`);
+    process.exit(r.status === 'proposed' ? 0 : r.status === 'refused' ? 2 : 1);
   }
   case 'route': {
     const { loadRouting, routeFor } = await import('../core/route/router.mjs');

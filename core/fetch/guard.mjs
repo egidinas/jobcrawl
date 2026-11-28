@@ -79,6 +79,12 @@ export function makeGuardedFetch(base = globalThis.fetch, { allowPrivate = false
 }
 
 let installed = null;
+let installedBase = null;
+/**
+ * The fetch underneath the engine guard (the global fetch when no guard is installed). Only for operator-configured endpoints that are
+ * meant to be local (the LLM client, core/ai/llm.mjs, which applies its own loopback-only policy); never for URLs from pages or agents.
+ */
+export const baseFetch = () => installedBase ?? globalThis.fetch;
 /**
  * Wraps globalThis.fetch once (idempotent). Returns the function that removes it. Used by the new engine paths (CLI, MCP, runBoard).
  * The legacy live crawl does not call this; it has its own switch (crawler/policy.mjs: JOBCRAWL_EGRESS_GUARD / crawl.egress_guard).
@@ -86,8 +92,9 @@ let installed = null;
 export function installEngineFetch(opts = {}) {
   if (installed) return installed;
   const base = globalThis.fetch;
+  installedBase = base;
   const allowPrivate = opts.allowPrivate ?? /^(1|true|yes)$/i.test(process.env.JOBCRAWL_ALLOW_PRIVATE_TARGETS ?? '');
   globalThis.fetch = makeGuardedFetch(base, { ...opts, allowPrivate });
-  installed = () => { globalThis.fetch = base; installed = null; };
+  installed = () => { globalThis.fetch = base; installed = null; installedBase = null; };
   return installed;
 }

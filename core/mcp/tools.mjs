@@ -6,11 +6,12 @@
 //   explain_board_health   board state, last reads, error classes, breaker/cooldown, a suggested next step
 // With --allow-crawl (network tools, every request through the engine egress guard, core/fetch/guard.mjs; private targets are refused):
 //   detect_page            detect_board on the careers page fetched through the guard
-//   discover, crawl_board, propose_config   stubs: they answer `unsupported` in this row
+//   propose_config         the LLM config hook (row 2B.3, core/ai/propose-config.mjs): deterministic first, model only with --llm, proposal only
+//   discover, crawl_board  stubs: they answer `unsupported` in this row
 // Every row is built from the field allowlist (core/outputs/fields.mjs: project(...)); private fields are never returned, event bodies and
 // board states are never spread into a result. Scraped text is marked `untrusted: true`, cleaned (protocol.mjs sanitizeDeep) and capped.
 import { ALLOWED_FIELDS, DEFAULT_FIELDS, EXCERPT_CHARS, FieldError, fromPosting, fromResolved, parseFields, project } from '../outputs/fields.mjs';
-import { cleanString, markUntrusted, sanitizeDeep } from './sanitize.mjs';
+import { cleanString, markUntrusted, markLlmDerived, sanitizeDeep } from './sanitize.mjs';
 import { PostingIndex } from './fts.mjs';
 import { assertPublicUrl, SsrfError } from '../fetch/ssrf.mjs';
 
@@ -312,7 +313,7 @@ async function vet(url, lookupImpl) {
     await assertPublicUrl(url, lookupImpl ? { lookupImpl } : {}); return null;
   } catch (e) { return e instanceof SsrfError ? `refused: ${e.message}` : `refused: ${String(e?.message ?? e)}`; }
 }
-function crawlTools({ fetchImpl, lookupImpl, detector = 'v1' }) {
+function crawlTools({ fetchImpl, lookupImpl, detector = 'v1', llm = null }) {
   const stub = (name, title, description, properties) => ({
     name, title, description: `${description} (network; stub, answers unsupported in this release)`,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -349,15 +350,40 @@ function crawlTools({ fetchImpl, lookupImpl, detector = 'v1' }) {
     },
     stub('discover', 'Discover candidate boards', 'Candidate job boards for a company or domain.', { company: { type: 'string', maxLength: 200 }, domain: { type: 'string', maxLength: 200 } }),
     stub('crawl_board', 'Read one board now', 'Runs one listed board and returns a snapshot or delta.', { board: { type: 'string', maxLength: 200 }, mode: { type: 'string', enum: ['full', 'delta'] } }),
-    stub('propose_config', 'Propose a list config for a page', 'Runs the config hook on a page and returns a validated list config.', { url: { type: 'string', maxLength: 2048 } }),
+    proposeConfigTool({ fetchImpl, lookupImpl, llm }),
   ];
 }
 
-/** The tool list for a server. ctx: { store, allowCrawl, fetchImpl, lookupImpl, indexOptions, detector ('v1' default | 'v2') }. */
-export async function buildTools({ store, allowCrawl = false, fetchImpl = globalThis.fetch, lookupImpl, indexOptions = {}, detector = 'v1' }) {
+// propose_config (row 2B.3, docs/LLM_HOOKS.md): deterministic detection first, then (only with --llm) the model; every candidate passes the
+// shape, dry-run and structural checks; the answer is a proposal and nothing is written (the store stays read-only: the session's budgets
+// and recorded verdicts live in memory). Fields a model contributed are listed in llm_derived and marked untrusted.
+function proposeConfigTool({ fetchImpl, lookupImpl, llm }) {
+  return {
+    name: 'propose_config', title: 'Propose a list config for a careers page',
+    description: 'Fetches the page (public addresses only, every redirect hop checked) and proposes a companies.json entry that was verified by a dry-run read: '
+      + 'deterministic detection first; a local model only when the server was started with --llm, and its answer is accepted only if the deterministic checks pass '
+      + '(links copied from the page, same site or a known ATS host, at least 3 job-like items with a common URL pattern, no navigation links). Nothing is applied.' + UNTRUSTED_NOTE,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['url'], properties: { url: { type: 'string', maxLength: 2048 } } },
+    async handler({ url }) {
+      let u;
+      try { u = new URL(url); } catch { return fail(`not a URL: ${cleanString(url, 100)}`, { status: 'refused' }); }
+      if (!/^https?:$/.test(u.protocol)) return fail('only http(s) URLs are accepted', { status: 'refused' });
+      const why = await vet(url, lookupImpl);
+      if (why) return fail(why, { status: 'refused' });
+      const { proposeConfig } = await import('../ai/propose-config.mjs');
+      const r = await proposeConfig(url, { fetchImpl, lookupImpl, client: llm?.client ?? null, ledger: llm?.ledger ?? null, mode: llm?.mode ?? (llm?.client ? 'auto' : 'off'), budget: llm?.budget ?? null });
+      const data = markLlmDerived(sanitizeDeep(r), r.method === 'llm' ? (r.llm_derived ?? ['entry', 'samples']) : [], llm?.client?.ref ?? null);
+      return { data: markUntrusted(data), isError: r.status === 'refused' || r.status === 'unreachable' };
+    },
+  };
+}
+
+/** The tool list for a server. ctx: { store, allowCrawl, fetchImpl, lookupImpl, indexOptions, detector ('v1' default | 'v2'), llm ({ client, ledger, mode, budget } | null) }. */
+export async function buildTools({ store, allowCrawl = false, fetchImpl = globalThis.fetch, lookupImpl, indexOptions = {}, detector = 'v1', llm = null }) {
   const index = new PostingIndex(store, indexOptions);
   const tools = [detectBoardTool(detector), getDeltaTool(store), searchPostingsTool(store, index), similarPostingsTool(store), explainHealthTool(store)];
-  if (allowCrawl) tools.push(...crawlTools({ fetchImpl, lookupImpl, detector }));
+  if (allowCrawl) tools.push(...crawlTools({ fetchImpl, lookupImpl, detector, llm }));
   return tools;
 }
 

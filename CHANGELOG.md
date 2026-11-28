@@ -5,6 +5,25 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **LLM hooks with guardrails (row 2B.3; nothing runs by default; docs/LLM_HOOKS.md)**: an OpenAI-compatible chat client (`core/ai/llm.mjs`,
+  zero dependencies, the model is always an external endpoint): loopback only by default, a non-loopback endpoint only with `allowRemote`
+  (`--llm-allow-remote`) and then the fetch guard's address rules (LAN needs `allowPrivate` too, link-local/metadata never), the name resolved
+  before every request, redirects refused, no token over cleartext to a remote host, the token from a named environment variable and never
+  logged; a circuit after endpoint-down. `callHook` (`core/ai/hook.mjs`): request hash, recorded verdicts first, budgets per board and global
+  (calls and tokens per UTC day, reserved in a committed transaction before the call, failed calls counted), modes auto/replay/live/off,
+  every outcome audited; a degrade never throws. Ledger tables `llm_budget`, `llm_verdicts`, `llm_audit` in the store file, created on first
+  use: store `user_version` stays 2; purge and `compact --closed-days` remove recorded responses (they can quote posting text). Untrusted text
+  (`core/ai/untrusted.mjs`): comments, scripts and hidden elements (markup, inline CSS, hiding classes) stripped, invisible characters removed,
+  one delimited data block per call whose marker the content cannot forge. New built-in stage **`extract`**: model fields kept only with a
+  verbatim evidence span found in the cleaned text the model saw and tied to the value (strings inside the span, numbers as digits, enum
+  keywords); a degrade is a skip (retried by the next pass, never a failure). **`propose-config`** (`jobcrawl llm propose-config`, MCP
+  `propose_config` behind `--allow-crawl`, model only with `--llm`): page through the egress guard, detector v2 first, then the model, whose
+  links must be visible same-site links (the config is built by the profiler's code) and whose ATS tenant must be referenced by the page;
+  every candidate passes shape (allowlist, no request options, same site), a guarded dry-run and structural checks (>= 3 items, same site or
+  known ATS host, common URL pattern, no navigation links, job-like titles); a replay re-runs the checks; the output is a proposal file, never
+  applied to companies.json. MCP marks model-derived fields (`llm_derived`, untrusted). `jobcrawl llm status|verdicts export|import`.
+  `core/fetch/guard.mjs` exports `baseFetch()` (the fetch under the installed guard, for the loopback-only LLM client); the stage runner passes
+  `storeFile` in the stage ctx. Tests with a local fake endpoint, injection fixtures and a JSONL replay fixture (`core/tests/llm-hooks.test.mjs`).
 - **Packs and the atlas pack (row 2B.4; nothing runs by default; docs/PACKS.md, docs/ATLAS_PACK.md)**: a pack is a folder or tarball with
   `pack.json` (name, version, licence, attribution, stages, sinks, sha256 and size of every file); its digest is the sha256 of the `pack.json` bytes.
   `jobcrawl packs build|digest|install|verify|list`: install only when the consumer's `packs.lock.json` pins `name@version` to that digest

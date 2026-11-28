@@ -43,6 +43,11 @@
     "./core/stages/outbox": "./core/stages/outbox.mjs",
     "./core/packs": "./core/packs/pack.mjs",
     "./core/packs/tar": "./core/packs/tar.mjs",
+    "./core/ai/llm": "./core/ai/llm.mjs",
+    "./core/ai/hook": "./core/ai/hook.mjs",
+    "./core/ai/ledger": "./core/ai/ledger.mjs",
+    "./core/ai/untrusted": "./core/ai/untrusted.mjs",
+    "./core/ai/propose-config": "./core/ai/propose-config.mjs",
     "./schemas/*": "./schemas/*",
     "./crawler/*": "./crawler/*",
     "./package.json": "./package.json"

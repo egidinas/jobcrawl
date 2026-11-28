@@ -273,10 +273,14 @@ test('crawl tools: absent without --allow-crawl (and not callable); with it they
   assert.deepEqual(calls, [], 'no request ever reached the network layer');
   const ok = await on.call('detect_page', { url: 'https://example.com/' });
   assert.equal(ok.isError, false); assert.equal(ok.structuredContent.fetched, true); assert.deepEqual(calls, ['https://example.com/']);
-  for (const [n, a] of [['discover', { company: 'Acme' }], ['crawl_board', { board: 'Acme' }], ['propose_config', { url: 'https://example.com/' }]]) {
+  for (const [n, a] of [['discover', { company: 'Acme' }], ['crawl_board', { board: 'Acme' }]]) {
     const s = await on.call(n, a);
     assert.equal(s.structuredContent.status, 'unsupported', n);
   }
+  // propose_config is implemented since row 2B.3 (core/ai/propose-config.mjs): an empty page, no --llm -> no proposal, nothing applied
+  const pc = await on.call('propose_config', { url: 'https://example.com/' });
+  assert.equal(pc.structuredContent.status, 'no-proposal'); assert.equal(pc.structuredContent.applied, false); assert.equal(pc.structuredContent.untrusted, true);
+  assert.equal(pc.structuredContent.llm.outcome, 'off');
   on.store.close();
 });
 

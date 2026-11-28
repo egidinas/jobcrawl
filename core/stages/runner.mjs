@@ -301,7 +301,7 @@ export async function runStages(store, opts = {}) {
           const chunk = miss.slice(i, i + m.batch);
           lease.renew();
           const items = chunk.map((c) => ({ id: c.v.id, input: pickInputs(m, c.v), upstream: Object.fromEntries(m.deps.map((d) => [d, valOf.get(`${d}\u0000${c.v.id}`) ?? null])) }));
-          const ctx = { stage: provenance(m), corpusVersion: m.corpus ? corpus : null };
+          const ctx = { stage: provenance(m), corpusVersion: m.corpus ? corpus : null, storeFile: store.file ?? null };   // storeFile: model stages keep their ledger there (core/ai/ledger.mjs)
           let res = await worker.run(m, items, ctx);
           if (!Array.isArray(res)) {
             // the batch threw: each item alone, each with its own timeout, so one bad posting fails alone

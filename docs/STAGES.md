@@ -178,7 +178,8 @@ The tables are created by the first `stages run`, beside the resolver's. The sto
 
 ## Not yet
 
-- The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`. (`embed` is built in since row 2B.2: docs/EMBED.md.)
+- The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`. (`embed` is built in since row 2B.2: docs/EMBED.md;
+  `extract`, model fields with verbatim evidence, since row 2B.3: docs/LLM_HOOKS.md.)
 - Downloading packs from release assets (`jobcrawl data add esco@1.2.1`, §3.12): packs install from a local folder or tarball (row 2B.4,
   docs/PACKS.md), and the generic data packs (ESCO, GeoNames, ...) are not built yet.
 - Per-board corpus versions: decided with `shape_text` (2B.x). Today there is one corpus version per store.
