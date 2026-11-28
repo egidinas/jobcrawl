@@ -190,7 +190,7 @@ export async function runResolver(store, { facts = defaultFacts, config = {}, ba
       engine.refresh(facts, recs[0].t);
       for (const rec of recs) {
         if (rec.op === 'board-ok') engine.boardOk(rec.board, rec.t, viewOf(rec.board));
-        else if (rec.op !== 'board-failed') engine.apply(rec, rec.op === 'departed' || rec.op === 'unknown' ? {} : (facts(rec) ?? {}));
+        else if (rec.op !== 'board-failed' && rec.op !== 'purged') engine.apply(rec, rec.op === 'departed' || rec.op === 'unknown' ? {} : (facts(rec) ?? {}));
         if (rec.t && (!lastT || rec.t > lastT)) lastT = rec.t;
       }
       if (lastT) { engine.refresh(facts, lastT); engine.tick(lastT); }

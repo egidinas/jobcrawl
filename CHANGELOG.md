@@ -3,6 +3,15 @@
 Numbered releases start with 0.1.0 (git tag + GitHub release; not on npm before 1.0). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
+## Unreleased
+
+- **Takedown, retention, compaction (row 2B.5; SQLite store, nothing runs by default; docs/PURGE.md)**: `jobcrawl purge --url|--id|--board
+  [--reason] [--dry-run]` removes a posting from the posting rows, stored text, ids/aliases, event bodies and resolver rows (so from every output and
+  the search index), leaves a content-free tombstone (hashes, time, reason) that suppresses re-admission unless `run --allow-readmit`, and appends a
+  `purged` delta event so bookmarked consumers see the removal. `jobcrawl compact` applies `retention.closed_days` (text of old closed postings) and
+  `retention.events_days` (old events into a baseline: an older bookmark gets `BOOKMARK_EXPIRED`, never a silent gap), then vacuums and reports bytes
+  before/after. Schema version 2 (tables `purged`, `store_meta`; new stores use incremental auto-vacuum). Vector-store hook: `purgeHooks` (2B.2).
+
 ## 0.1.0 (2026-11-28): first release of the multitool core
 
 Install: `npm install github:egidinas/jobcrawl#v0.1.0` (Node 22). The legacy crawl (`crawler/`) runs as before; everything new is

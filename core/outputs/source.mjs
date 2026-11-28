@@ -3,6 +3,8 @@
 import { fromPosting, fromResolved } from './fields.mjs';
 import { resolvedRecords } from '../resolve/resolver.mjs';
 
+/** The normalised record of a removal event: the id, the board and the op; every content field empty. */
+const purgedRecord = (e) => ({ id: e.id, title: '', company: '', location: '', url: '', date_posted: '', first_seen: '', last_seen: '', status: 'purged', boards: e.board ? [e.board] : [], description: '', excerpt: '', op: 'purged', cursor: e.event_id });
 export const SOURCES = ['delta', 'resolved'];
 const FEED_OPS = new Set(['added', 'changed', 'reappeared']);
 
@@ -37,7 +39,9 @@ export function readAfter(store, { from = 'delta', after = 0, limit = 1000, addi
   if (from === 'delta') {
     raw = store.events({ after, limit });
     last = raw.length ? raw.at(-1).event_id : after;
-    recs = raw.filter((e) => e.posting && (!additions || FEED_OPS.has(e.op))).map((e) => fromPosting(e.posting, { op: e.op, cursor: e.event_id }));
+    // a 'purged' record (takedown) always passes, additions or not: a consumer must learn of a removal; it carries the id and nothing else
+    recs = raw.filter((e) => e.op === 'purged' ? e.id : e.posting && (!additions || FEED_OPS.has(e.op)))
+      .map((e) => e.op === 'purged' ? purgedRecord(e) : fromPosting(e.posting, { op: e.op, cursor: e.event_id }));
   } else {
     raw = resolvedRecords(store, { after, limit });
     last = raw.length ? raw.at(-1).seq : after;

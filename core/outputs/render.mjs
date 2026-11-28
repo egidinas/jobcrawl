@@ -24,6 +24,7 @@ export function renderNdjson(records, { fields, from, kind = 'snapshot', waterma
 
 /** JSON Feed 1.1. Newest first. Location and the other non-standard fields go under `_jobcrawl`. */
 export function renderJsonFeed(records, { fields, title = 'jobcrawl postings', link = null, feedUrl = null, now }) {
+  records = records.filter((r) => r.op !== 'purged');   // a feed has no removal item: consumers needing removals read the NDJSON delta
   const items = newestFirst(records).map((r) => {
     const row = project(r, fields);
     const d = when(r);
@@ -40,6 +41,7 @@ export function renderJsonFeed(records, { fields, title = 'jobcrawl postings', l
 
 /** RSS 2.0. Newest first; the company is dc:creator, the location a category; the guid is the stable posting id. */
 export function renderRss(records, { fields, title = 'jobcrawl postings', link = 'https://example.invalid/', feedUrl = null, now, description = 'Job postings' }) {
+  records = records.filter((r) => r.op !== 'purged');   // see renderJsonFeed
   const rows = newestFirst(records);
   const dates = records.map(when).filter(Boolean).map((d) => d.getTime());
   const built = dates.length ? new Date(Math.max(...dates)) : now;

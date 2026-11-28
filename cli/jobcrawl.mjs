@@ -69,10 +69,21 @@ commands (phase 0):
                                              MCP server over stdio (JSON-RPC, newline-delimited), read-only: detect_board, get_delta,
                                              search_postings, explain_board_health; --allow-crawl adds the network tools behind the egress
                                              guard (detect_page; discover, crawl_board, propose_config answer unsupported); docs/MCP.md
+  purge --data <dir> (--url <url> | --id <id> | --board <name>) [--reason <text>] [--dry-run] [--json]
+                                             takedown (sqlite store): removes the posting (or every posting of a board) from the posting rows,
+                                             stored text, ids and aliases, event bodies, resolver rows and so from every output and the search
+                                             index; records a tombstone (hashes, time, reason; no content) and a 'purged' delta event. A later
+                                             run that lists it again is suppressed unless started with --allow-readmit. docs/PURGE.md
+  compact --data <dir> [--profile <dir>] [--closed-days <n>] [--events-days <n>] [--vacuum auto|incremental|full|none] [--dry-run] [--json]
+                                             applies retention (profile.json "retention": { "closed_days", "events_days" }; default OFF):
+                                             drops the text of postings closed > n days ago, compacts events older than n days into a
+                                             baseline (a bookmark older than that gets "bookmark expired, resync"), then returns freed
+                                             pages; prints bytes before/after. Safe beside readers (WAL, busy timeout, BEGIN IMMEDIATE)
   doctor [--profile <dir>] [--data <dir>] [--routing <file>] [--json] [--strict]
                                              read-only checks: Node, node:sqlite, profile, user agent, data folder, routing;
                                              --strict exits 5 when a check warns
 
+  --allow-readmit                            (run) admit postings (or boards) a takedown (purge) suppressed, lifting their tombstones
   --no-excerpt                               (crawl, run) do not store the description excerpt (stored by default for these two; opt-in elsewhere:
                                              JOBCRAWL_STORE_TEXT=1 or "store": { "excerpt": true } in profile.json)
   --keep-description                         (crawl, run, import and the store commands) also keep the full description beside the stored excerpt;
@@ -472,10 +483,11 @@ switch (cmd) {
       const consumer = opt('consumer');
       const after = consumer ? store.bookmarkGet(consumer) : Number(opt('after'));
       if (!(after >= 0)) fail(`--after expects an event_id >= 0 (got "${opt('after')}")`);
-      const recs = store.events({ after, limit: Number(opt('limit', 1000)) });
+      let recs;
+      try { recs = store.events({ after, limit: Number(opt('limit', 1000)) }); } catch (e) { store.close(); fail(e.message, 4); }
       for (const e of recs) process.stdout.write(JSON.stringify(e) + '\n');
       if (consumer && flag('commit') && recs.length) store.bookmarkSet(consumer, recs.at(-1).event_id);
-    } else for (const e of store.readEvents(since)) process.stdout.write(JSON.stringify(e) + '\n');
+    } else { try { for (const e of store.readEvents(since)) process.stdout.write(JSON.stringify(e) + '\n'); } catch (e) { store.close(); fail(e.message, 4); } }
     store.close();
     break;
   }
@@ -550,6 +562,7 @@ switch (cmd) {
       (await import('../crawler/providers.mjs')).setCacheDir(join(data, 'cache'));
     }
     const store = await openStoreOr(data, storeKind());
+    if (flag('allow-readmit')) store.allowReadmit = true;
     const metrics = createMetrics();
     const ac = new AbortController();
     let signalled = 0;
@@ -665,6 +678,36 @@ switch (cmd) {
     } catch (e) { store.close(); fail(e.message, 4); }
     store.close();
     for (const r of rows) process.stdout.write(JSON.stringify(r) + '\n');
+    break;
+  }
+  case 'purge': {
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    const by = ['url', 'id', 'board'].filter((k) => opt(k) != null);
+    if (by.length !== 1) fail('purge needs exactly one of --url <url>, --id <id> or --board <name>');
+    const store = await openStoreOr(data, 'sqlite');
+    let sum;
+    try { sum = store.purge({ [by[0]]: opt(by[0]), reason: opt('reason') ?? null, dryRun: flag('dry-run') }); }
+    catch (e) { store.close(); fail(e.message, e instanceof Error && /exactly one|limited to/.test(e.message) ? 2 : 4); }
+    store.close();
+    out(sum, `${sum.dry_run ? 'would purge' : 'purged'} ${sum.ids.length} id(s): ${sum.postings} posting row(s), ${sum.text_rows} text row(s), ${sum.events_scrubbed} event(s) scrubbed, ${sum.aliases} alias(es), ${sum.resolver_rows} resolver row(s); ${sum.tombstones} tombstone hash(es)${sum.dry_run ? ' (dry run: nothing written)' : `, ${sum.events_appended} removal event(s) appended`}`);
+    break;
+  }
+  case 'compact': {
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    let cfg = {};
+    if (opt('profile')) {
+      PROFILE_MOD = await import('../crawler/profile.mjs');
+      try { cfg = (await import('../core/state/retention.mjs')).retentionOf(JSON.parse(readFileSync(join(pathResolve(opt('profile')), 'profile.json'), 'utf8'))); } catch (e) { fail(`profile: ${e.message}`); }
+    }
+    const num = (n, d) => { const v = opt(n); if (v == null) return d; const x = Number(v); if (!(x > 0)) fail(`--${n} expects a number > 0 (got "${v}")`); return x; };
+    const vacuum = opt('vacuum', 'auto');
+    if (!['auto', 'incremental', 'full', 'none'].includes(vacuum)) fail(`--vacuum expects auto, incremental, full or none (got "${vacuum}")`);
+    const store = await openStoreOr(data, 'sqlite');
+    let rep;
+    try { rep = store.compact({ closedDays: num('closed-days', cfg.closedDays ?? null), eventsDays: num('events-days', cfg.eventsDays ?? null), vacuum, dryRun: flag('dry-run') }); }
+    catch (e) { store.close(); fail(e.message, 4); }
+    store.close();
+    out(rep, `${rep.dry_run ? 'would compact' : 'compacted'}: ${rep.closed_text_dropped} closed posting text(s) dropped, ${rep.events_compacted} event(s) compacted (floor event_id ${rep.events_floor}); vacuum ${rep.vacuum}; bytes ${rep.bytes_before} -> ${rep.bytes_after}${rep.expired_consumers.length ? `; bookmarks now expired: ${rep.expired_consumers.join(', ')}` : ''}`);
     break;
   }
   case 'doctor': {

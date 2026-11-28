@@ -20,6 +20,9 @@
 //   cooldowns     per-host "do not request before" (429 Retry-After, WAF), shared by every process
 //   breakers      time-window circuit breaker per key (open_until), with breaker_events (the window's outcomes)
 //   imports       one row per board imported from the JSON store (seq and event_id at import; imports emit no events)
+//   purged        takedown tombstones (core/state/retention.mjs, docs/PURGE.md): sha256 of a purged posting id / URL key / board name, time and
+//                 reason; no content. A later crawl that lists a tombstoned posting is suppressed unless --allow-readmit.
+//   store_meta    small key/value facts of the store: events_floor (the highest event_id compacted away), floor_seq:<board>
 import { mkdirSync, existsSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
@@ -30,9 +33,10 @@ import { emptyState, toPosting, DELTA_SCHEMA } from '../delta/board-delta.mjs';
 import { PRODUCER } from '../compat/envelope.mjs';
 import { StateError, listBoards as listJsonBoards, readBoardState } from './board-store.mjs';
 import { loadSqlite } from './sqlite-load.mjs';
+import { purge as purgeRows, compact as compactStore, tombstoneSet, filterPurged, adjustRun, liftTombstones } from './retention.mjs';
 
 export const SQLITE_FILE = 'store.sqlite';
-export const SQLITE_SCHEMA_VERSION = 1;
+export const SQLITE_SCHEMA_VERSION = 2;   // 2: purged + store_meta tables, events_id index (retention row 2B.5); a v1 store is upgraded on open
 const OWNER = () => `${hostname()}:${process.pid}`;
 
 const DDL = `
@@ -54,6 +58,10 @@ CREATE INDEX IF NOT EXISTS breaker_events_key ON breaker_events (key, t);
 CREATE TABLE IF NOT EXISTS board_cadence (board TEXT PRIMARY KEY, next_due INTEGER NOT NULL, last_run INTEGER, last_ok INTEGER, failures INTEGER NOT NULL DEFAULT 0, last_cls TEXT, last_error TEXT, interval_ms INTEGER, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS posting_text (id TEXT NOT NULL, content_hash TEXT NOT NULL, excerpt TEXT NOT NULL, description TEXT, PRIMARY KEY (id, content_hash)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS imports (board TEXT PRIMARY KEY, source TEXT, seq INTEGER NOT NULL, event_id INTEGER NOT NULL, postings INTEGER NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS purged (h TEXT PRIMARY KEY, kind TEXT NOT NULL, grp TEXT NOT NULL, at TEXT NOT NULL, reason TEXT) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS purged_grp ON purged (grp);
+CREATE TABLE IF NOT EXISTS store_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS events_id ON events (id) WHERE id IS NOT NULL;
 `;
 
 /** The candidate keys of a posting URL, strongest first: the canonical key, then the normalised-URL key. */
@@ -83,6 +91,9 @@ export class SqliteStore {
     if (file !== ':memory:') mkdirSync(root, { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA busy_timeout=${Math.max(0, Math.floor(busyMs))}`);
+    // A brand-new file is created with incremental auto-vacuum, so `jobcrawl compact` can give freed pages back without a full VACUUM
+    // (the setting only takes effect before the first table exists; an older store is rebuilt by VACUUM instead).
+    try { if (!this.db.prepare('SELECT 1 FROM sqlite_master LIMIT 1').get()) this.db.exec('PRAGMA auto_vacuum=INCREMENTAL'); } catch { /* best effort */ }
     // Switching a new file to WAL needs a short exclusive lock and SQLite does not apply busy_timeout to it: a second process
     // opening the same new store at that moment gets SQLITE_BUSY. Retry with a small backoff within the busy budget.
     for (let t0 = Date.now(), wait = 5; ; wait = Math.min(wait * 2, 200)) {
@@ -280,16 +291,36 @@ export class SqliteStore {
   idOfKey(key) { return this._wrap(() => (this.db.prepare('SELECT id FROM ids WHERE key = ?').get(key) ?? this.db.prepare('SELECT id FROM id_alias WHERE key = ?').get(key))?.id ?? null); }
 
   // ---- events and consumers ----
-  maxEventId() { return this._wrap(() => Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m)); }
+  /** The newest committed event_id (never below the compaction floor, so bookmarks stay valid after the log was compacted). */
+  maxEventId() { return this._wrap(() => Math.max(Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m), this.eventsFloor())); }
 
-  /** Committed records after a global event_id, in commit order: [{ event_id, ...delta/v1 }] (store records have seq null). */
+  /** The highest event_id compacted away (0 = the log is complete). A bookmark below it cannot be replayed: resync from a snapshot. */
+  eventsFloor() { return this._meta('events_floor', 0); }
+  _meta(k, d = null) {
+    try { const r = this.db.prepare('SELECT v FROM store_meta WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; } catch { return d; }   // an older store has no store_meta
+  }
+  _expired(after, floor) {
+    const e = new StateError(`bookmark expired: events up to event_id ${floor} were compacted away (retention.events_days); this bookmark is at ${after}. Resync: take a snapshot (jobcrawl snapshot), then set the bookmark to its event_id (jobcrawl bookmark set --event-id <n>) and continue from there`);
+    e.code = 'BOOKMARK_EXPIRED'; e.floor = floor;
+    return e;
+  }
+
+  /** Committed records after a global event_id, in commit order: [{ event_id, ...delta/v1 }] (store records have seq null). Throws BOOKMARK_EXPIRED below the compaction floor. */
   events({ after = 0, limit = 1000 } = {}) {
+    const floor = this.eventsFloor();
+    if (floor > (Number(after) || 0)) throw this._expired(Number(after) || 0, floor);
     return this._wrap(() => this.db.prepare('SELECT event_id, body FROM events WHERE event_id > ? ORDER BY event_id LIMIT ?')
       .all(Number(after) || 0, Math.max(1, Math.min(100000, Number(limit) || 1000))).map((r) => ({ event_id: Number(r.event_id), ...JSON.parse(r.body) })));
   }
 
   /** Compatibility: committed delta/v1 events after per-board watermarks ({ board: lastAppliedSeq }); store records are not included. */
   *readEvents(since = {}) {
+    if (this.eventsFloor() > 0) {
+      for (const r of this._wrap(() => this.db.prepare("SELECT k, v FROM store_meta WHERE k LIKE 'floor_seq:%'").all())) {
+        const b = r.k.slice('floor_seq:'.length), f = Number(JSON.parse(r.v));
+        if ((Object.hasOwn(since, b) ? since[b] : 0) < f) throw this._expired(Object.hasOwn(since, b) ? since[b] : 0, this.eventsFloor());
+      }
+    }
     const rows = this._wrap(() => this.db.prepare('SELECT event_id, board, seq, body FROM events WHERE seq IS NOT NULL ORDER BY board, seq').all());
     for (const r of rows) if (r.seq > (Object.hasOwn(since, r.board) ? since[r.board] : 0)) yield JSON.parse(r.body);
   }
@@ -299,7 +330,7 @@ export class SqliteStore {
     const v = Number(eventId);
     if (!consumer || !Number.isInteger(v) || v < 0) throw new StateError('bookmarkSet: a consumer name and an event_id >= 0 are required');
     return this._tx(() => {
-      const max = Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m);
+      const max = Math.max(Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m), this.eventsFloor());
       if (v > max) throw new StateError(`bookmarkSet: event_id ${v} is beyond the last committed event (${max})`);
       this.db.prepare('INSERT INTO bookmarks (consumer, event_id, updated_at) VALUES (?, ?, ?) ON CONFLICT (consumer) DO UPDATE SET event_id = excluded.event_id, updated_at = excluded.updated_at')
         .run(String(consumer), v, new Date(this.clock()).toISOString());
@@ -311,7 +342,7 @@ export class SqliteStore {
   /** A full snapshot, read in one transaction: a header (global event_id and per-board seq watermarks), then posting/v1 rows. */
   snapshot({ status = 'open' } = {}) {
     return this._read(() => {
-      const head = { schema: 'snapshot/v1', t: new Date(this.clock()).toISOString(), event_id: Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m),
+      const head = { schema: 'snapshot/v1', t: new Date(this.clock()).toISOString(), event_id: Math.max(Number(this.db.prepare('SELECT COALESCE(MAX(event_id), 0) AS m FROM events').get().m), this.eventsFloor()),
         watermarks: Object.fromEntries(this.db.prepare('SELECT board, seq FROM boards ORDER BY board').all().map((r) => [r.board, r.seq])) };
       const rows = status
         ? this.db.prepare('SELECT board, id, rec FROM postings WHERE status = ? ORDER BY board, id').all(status)
@@ -470,6 +501,20 @@ export class SqliteStore {
     log(`[store] imported ${sum.imported}, replaced ${sum.replaced}, kept ${sum.kept}, skipped ${sum.skipped.length}; ${sum.postings} postings, ${sum.events} events`);
     return sum;
   }
+
+  // ---- takedown, retention, compaction (core/state/retention.mjs, docs/PURGE.md) ----
+  /** Removes a posting (or a board) from every place the store keeps it and leaves a tombstone. By { url } | { id } | { board }; { reason, dryRun }. */
+  purge(opts) { return this._wrap(() => purgeRows(this, opts)); }
+  /** Applies retention ({ closedDays, eventsDays }, default off) and gives the pages back. { vacuum, dryRun }. */
+  compact(opts) { return this._wrap(() => compactStore(this, opts)); }
+  /** The tombstone hashes (Set) or null; used by runBoardOn to suppress a purged posting. */
+  purgedSet() { return this._wrap(() => tombstoneSet(this)); }
+  /** { items, suppressed, boardPurged } for a read's items; see retention.filterPurged. */
+  filterPurged(set, board, items) { return filterPurged(this, set, board, items); }
+  adjustRun(run, kept, maxJobs) { return adjustRun(run, kept, maxJobs); }
+  liftPurged(hashes) { return this._wrap(() => liftTombstones(this, hashes)); }
+  /** The tombstones: [{ kind, grp, at, reason }] (hashes only). */
+  tombstones() { return this._wrap(() => this.db.prepare('SELECT h, kind, grp, at, reason FROM purged ORDER BY at, h').all()); }
 
   integrity() { return this._wrap(() => this.db.prepare('PRAGMA integrity_check').get().integrity_check); }
   close() { try { this.db.close(); } catch {} }

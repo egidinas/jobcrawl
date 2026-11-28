@@ -67,14 +67,25 @@ export async function runBoardOn(store, entry, { read, rules = DEFAULT_RULES, no
   const release = await store.lease(board, leaseMs);
   if (!release) return { board, skipped: 'lease held by another run' };
   try {
-    const run = read ?? (await readBoard(entry, { ...readOpts, signal }));
+    let run = read ?? (await readBoard(entry, { ...readOpts, signal }));
     if (signal?.aborted) return { board, aborted: true };
+    // takedown tombstones (jobcrawl purge): a purged posting, or every posting of a purged board, is not admitted again unless the run
+    // is started with --allow-readmit (store.allowReadmit), which lifts the tombstones it meets
+    let suppressed = 0;
+    const tomb = run?.ok !== false && store.purgedSet ? store.purgedSet() : null;
+    if (tomb && run.items?.length) {
+      const f = store.filterPurged(tomb, board, run.items);
+      if (f.suppressed.length) {
+        if (store.allowReadmit) store.liftPurged([...new Set(f.suppressed.flatMap((s) => s.hashes))]);
+        else { run = store.adjustRun(run, f.items, Number(entry.max_jobs) || null); suppressed = f.suppressed.length; }
+      }
+    }
     const prev = store.openBoard(board);
     const t = now();
     const ids = store.idResolver?.({ board, now: () => t });
     ids?.prime(run.items);
     const { state, events } = applyRun(prev, run, { board, now: t, rules, maxJobs: Number(entry.max_jobs) || null, keepDescription, storeText, ...(ids ? { idOf: ids.idOf } : {}) });
     const c = store.commitRun(board, state, events, ids ? ids.pending() : undefined);
-    return { board, run, events, seqFrom: c.seqFrom, seqTo: c.seqTo, eventFrom: c.eventFrom ?? null, eventTo: c.eventTo ?? null, state };
+    return { board, run, events, seqFrom: c.seqFrom, seqTo: c.seqTo, eventFrom: c.eventFrom ?? null, eventTo: c.eventTo ?? null, state, ...(suppressed ? { suppressed } : {}) };
   } finally { release(); }
 }

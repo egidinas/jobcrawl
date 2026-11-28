@@ -150,7 +150,8 @@ function getDeltaTool(store) {
         if (data.truncated) data.has_more = true;
         return { data: markUntrusted(data) };
       }
-      const raw = store.events({ after: cursor, limit: lim + 1 });
+      let raw;
+      try { raw = store.events({ after: cursor, limit: lim + 1 }); } catch (e) { if (e?.code === 'BOOKMARK_EXPIRED') return fail(e.message, { expired: true, events_floor: e.floor }); throw e; }
       const more = raw.length > lim;
       const events = raw.slice(0, lim).map((e) => eventRow(e, f));
       const data = fit({ stream, cursor, events, has_more: more, next_cursor: events.at(-1)?.event_id ?? cursor }, 'events', { cursorOf: (e) => e.event_id });
