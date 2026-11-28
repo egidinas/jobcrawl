@@ -148,6 +148,7 @@ if (TIER === 'page' || TIER === 'both') {
     result.page = { skipped, all: report(list, 'page/all'), page_needed: report(list.filter((r) => !r.urlOnly), 'page/page-needed') };
     const twoList = list.filter((r) => r.two).map((r) => ({ ...r, ...r.two }));
     if (twoList.length) {
+      if (opt('rows-out')) writeFileSync(opt('rows-out'), JSON.stringify(twoList.map(({ id, name, url, label, v1, v2, followed }) => ({ id, name, url, label, v1, v2, followed }))));
       result.page.two_page = report(twoList, 'two-page/all');
       result.page.two_page_followed = twoList.filter((r) => r.followed).length;
       const si = twoList.filter((r) => r.stand_in);

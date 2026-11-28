@@ -1,0 +1,26 @@
+{
+  "split": "bench/detect/split-v4.jsonl",
+  "round": 4,
+  "salt": "jcx-detect-2a5-r4",
+  "built_by": "bench/detect/build-split-v4.mjs (+ bench/detect/guess-sites.mjs for employer-website discovery)",
+  "companies_source": "egidinas/madenetwork.de crawler/companies.json at origin/main 5df6463 (2026-11-28); working entry = tracked, enabled, catalog.json holds an open posting of the company last seen >= 2026-10-01",
+  "exclusions": [
+    "every group (normalised name, employer domain) with a round-1 hold-out row or round-1 cached page, and every round-2 row (split-v2.jsonl)",
+    "every registrable domain named in development material: core/detect/fingerprints.json, detector code and tests, docs/DETECT.md, JOBCRAWLX_DESIGN.md, diffs of 904b65f and 204da81 (552 hosts)",
+    "entries whose note cites a detector / fingerprint / stand-in finding (label may come from a detector run)",
+    "input on the vendor's own site, or an ATS host (input is the employer's website or careers page, never the ATS URL)",
+    "not used as input sources, because a v1-family scan already succeeded on them: 'Discovered via career page scan' note URLs, discovered_ats.json, ats_resolve_*"
+  ],
+  "input_sources": {
+    "config": "careers_url already on the employer's host (includes custom-domain tenants)",
+    "sites": "profiler company list ~/atlas/profiler/sites_v2.jsonl, normalised-name match only (no slug-to-domain join)",
+    "guess": "bench/detect/guess-sites.mjs: https://www.<normalised name>.<tld>/ kept only when its own title/og:site_name/h1 contains the company name; no ATS signal is looked at; a hash-ordered sample of the ATS entries without a known website, 1080 requests; results in guessed-sites-v4.jsonl"
+  },
+  "caps": "<= 40 rows per ATS class, <= 110 custom; custom = generic readers (jsonld_direct, sitemap, paginated_list)",
+  "all_rows_holdout": "nothing is tuned on this set; the evaluation runs once, on the detector at jobcrawl main 0ac3d08",
+  "pages": "per row the input URL and its first follow (core/detect followTarget), fetched by bench/detect/fetch-pages.mjs unchanged: one request at a time, >= 1.5 s apart, robots.txt strict, budget 3x rows; pinned by sha1 in bench/detect/split-v4.pages.jsonl before any detector runs",
+  "headline": "two-page tier exactly as round 2: v1 = detectV1 on page 1, else on the follow page; v2 = detect() over the same cached pages with its own follow rule; macro-F1 over multi-tenant ATS classes seen in labels or predictions, custom rows as negatives; paired bootstrap 2000, seed 12345",
+  "per_class": "bench/detect/perclass-r4.mjs: per-class P/R/F1 and a paired bootstrap of the F1 gap; a class drops beyond noise when the upper bound of its 95 % interval is < 0",
+  "decision": "v2 becomes the CLI/MCP default only if (a) the lower bound of the headline gap (v2 - v1) is > 0 AND (b) no major provider (greenhouse, workday, personio, teamtailor, ashby, lever, successfactors) drops beyond noise. A major with fewer than 10 rows is reported but cannot establish (b); if fewer than 5 of the 7 majors have >= 10 rows, (b) is 'not established' and the verdict is 'v1 stays'. The default is not flipped by this run in any case.",
+  "known_limits": "ATS rows are limited by employer-website availability (the profiler list covers few of the newer ATS tenants); guessed websites are verified by company name in the page only; labels come from companies.json (a board that crawls with jobs), not from page evidence."
+}
