@@ -45,7 +45,8 @@ waiting)
   [ "$elig" = ok ] || why+=("ledger $elig")
   A=$CODE/jobcrawl/core/route/authority.mjs
   if ! { [ -f "$A" ] && grep -q 'provider routes refused' "$A" && grep -q 'all routed boards unread' "$A" && grep -q 'try { byNew = authMod.decide' "$CODE/jobcrawl/crawler/crawl.mjs"; }; then why+=("review fixes not live in $CODE (commit $(git -C "$CODE" rev-parse --short HEAD 2>/dev/null))"); fi
-  [ "$(systemctl --user is-active made-cycle.service 2>/dev/null)" = active ] && why+=("a made-cycle is running")
+  # made-cycle is Type=oneshot: while it runs, is-active prints "activating", never "active" (2026-11-28 17:52: flipped mid-cycle, false red)
+  case "$(systemctl --user is-active made-cycle.service 2>/dev/null)" in active|activating|reloading|deactivating) why+=("a made-cycle is running");; esac
   if [ ${#why[@]} -gt 0 ]; then log "waiting: ${why[*]}"; exit 0; fi
   cp "$ROUTING" "$F/routing.pre-flip.json"
   node -e 'const fs = require("fs"); const [src, out, names] = process.argv.slice(1); const r = JSON.parse(fs.readFileSync(src, "utf8"));
@@ -64,6 +65,8 @@ flipped)
   for c in $(find "$CYCLES" -maxdepth 1 -name 'cycle_*.log' -newer "$F/.t0" | sort); do
     grep -qxF "$c" "$F/checked.txt" && continue
     grep -q '\[cycle\] result:' "$c" || continue           # still running
+    st=$(head -1 "$c" | cut -d' ' -f1); st=$(date -d "$st" +%s 2>/dev/null || echo 0)
+    if [ "$st" -lt "$T0" ]; then echo "$c" >> "$F/checked.txt"; log "cycle $(basename "$c"): started before the flip, not judged"; continue; fi
     chk=$(node "$OPS/authority-check.mjs" "$c" --routing "$ROUTING" --boards "$BOARDS"); rc=$?
     echo "$c" >> "$F/checked.txt"
     log "cycle $(basename "$c"): exit $rc $chk"
