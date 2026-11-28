@@ -3,7 +3,26 @@
 Numbered releases start with 0.1.0 (git tag + GitHub release; not on npm before 1.0). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
-## Unreleased
+## 0.2.0 (2026-11-29): enrichment, embeddings, packs, LLM hooks, takedown
+
+Install: `npm install github:egidinas/jobcrawl#v0.2.0` (Node 22). Everything new is opt-in; the legacy crawl is unchanged. The store
+moves to `user_version` 2 on first open (purge tables); older jobcrawl versions refuse a v2 store.
+
+- **Takedown and retention** (2B.5): `jobcrawl purge` (tombstones block re-admission), `jobcrawl compact` with `retention.closed_days`
+  / `retention.events_days` (default off), expired bookmarks fail loudly (docs/PURGE.md).
+- **Stages** (2B.1): one Stage contract, out-of-process runner with per-stage timeouts and crash resume, cache keys over upstream keys,
+  declared inputs and corpus version, argv-only exec adapter (docs/STAGES.md).
+- **Embeddings** (2B.2): `embed` stage (http or persistent exec backend), vectors f32/f16/int8 with Matryoshka truncation, `jobcrawl
+  similar` and MCP `similar_postings` (docs/EMBED.md).
+- **Packs** (2B.4): pack format with externally pinned digests (`packs.lock.json`); the `atlas` pack (board functions, encoder preset,
+  atlasdb outbox with lineage) (docs/PACKS.md, docs/ATLAS_PACK.md).
+- **LLM hooks** (2B.3): localhost-default client with budgets and recorded verdicts, `extract` with verbatim evidence, `propose-config`
+  behind deterministic checks and the crawl policy; proposals are never applied automatically (docs/LLM_HOOKS.md).
+- **Detection**: round 4/5 benchmarks and recall fixes; v1 stays the default until a fresh hold-out win (docs/DETECT.md).
+- **Shadow routing**: shadow + same-fetch ledger for ashby, lever, personio, teamtailor.
+- **Not yet**: npm publication (after 1.0), detector v2 as default, sqlite-vec acceleration.
+
+### Detail (was Unreleased)
 
 - **LLM hooks with guardrails (row 2B.3; nothing runs by default; docs/LLM_HOOKS.md)**: an OpenAI-compatible chat client (`core/ai/llm.mjs`,
   zero dependencies, the model is always an external endpoint): loopback only by default, a non-loopback endpoint only with `allowRemote`
