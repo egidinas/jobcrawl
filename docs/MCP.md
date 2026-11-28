@@ -46,6 +46,7 @@ with `isError: true`.
 | `detect_board {url?, html?, page_url?}` | Which ATS source reads this URL or this HTML. **Offline**: nothing is fetched, no name is resolved. |
 | `get_delta {stream?, after?, consumer?, since_seq?, limit?, fields?}` | Delta events (`added`, `changed`, `reappeared`, `departed`, `board-ok`, `board-failed`) or the resolved stream after a cursor. `consumer` reads a stored bookmark (never moves it). `next_cursor` is the cursor of the last row returned. |
 | `search_postings {query, board?, status?, location?, limit?, fields?}` | BM25-ranked full text (SQLite FTS5) over title, company, location and the stored excerpt (`posting_text`). Terms are ANDed, the last is a prefix; query text is never FTS syntax. The index is in memory and rebuilt when the store's last `event_id` moves. |
+| `similar_postings {id, k?, stage?, dims?, status?}` | The postings nearest (cosine) to one posting's stored vector (docs/EMBED.md). Reads stored vectors only: no encoder is called. An error when the posting has no vector. |
 | `explain_board_health {board?, reads?, limit?}` | State, last reads, error classes, consecutive failures, breaker and host cooldown, a suggested next step. Without a board: all boards, worst first. |
 
 Excerpts exist only for stores written with text on (`--no-excerpt` off, `store.excerpt`, or `JOBCRAWL_STORE_TEXT=1`).

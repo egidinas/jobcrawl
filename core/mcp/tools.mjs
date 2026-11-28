@@ -2,6 +2,7 @@
 //   detect_board           URL and/or HTML string in, detection out. No fetch, no DNS (crawler/profiler: URL rules, ATS link fingerprints, platform markup)
 //   get_delta              events (delta stream) or resolved records (resolved stream) after a cursor or a consumer's bookmark (read only)
 //   search_postings        SQLite FTS5 over title, company, location and the stored excerpt (an in-memory index; the store is never touched)
+//   similar_postings       the nearest postings to one posting by cosine over stored vectors (embed stage, row 2B.2); no encoder is called
 //   explain_board_health   board state, last reads, error classes, breaker/cooldown, a suggested next step
 // With --allow-crawl (network tools, every request through the engine egress guard, core/fetch/guard.mjs; private targets are refused):
 //   detect_page            detect_board on the careers page fetched through the guard
@@ -186,6 +187,28 @@ function searchPostingsTool(store, index) {
   };
 }
 
+// ---- similar_postings ---------------------------------------------------------------------------------------------------------
+function similarPostingsTool(store) {
+  return {
+    name: 'similar_postings', title: 'Postings nearest to one posting',
+    description: 'The postings whose stored embedding vectors are nearest (cosine) to the vector of the posting with this id. Needs an embed stage run on the store (jobcrawl stages run); answers an error when the posting has no vector. Reads stored vectors only: no encoder is called, nothing is fetched.' + UNTRUSTED_NOTE,
+    inputSchema: { type: 'object', additionalProperties: false, required: ['id'], properties: {
+      id: { type: 'string', maxLength: 80, description: 'posting id (jc1_...)' },
+      k: { type: 'integer', minimum: 1, maximum: MAX_LIMIT },
+      stage: { type: 'string', maxLength: 40, description: 'embed stage id when the store holds several' },
+      dims: { type: 'integer', minimum: 1, maximum: 8192, description: 'compare on the first n values (Matryoshka)' },
+      status: { type: 'string', enum: ['open', 'all'] } } },
+    async handler({ id, k, stage, dims, status = 'open' }) {
+      const { similarPostings } = await import('../stages/similar.mjs');
+      let res;
+      try { res = similarPostings(store, id, { k: clampLimit(k, 10), stage, dims, status }); }
+      catch (e) { if (e?.name === 'StageError') return fail(cleanString(e.message, 300)); throw e; }
+      const rows = res.results.map((r) => ({ ...capRow({ id: r.id, title: r.title, company: r.company, location: r.location, url: r.url }), score: r.score, untrusted: true }));
+      return { data: markUntrusted(fit({ id: res.id, stage: res.stage, model: res.model, dims: res.dims, compared: res.compared, results: rows }, 'results')) };
+    },
+  };
+}
+
 // ---- explain_board_health ------------------------------------------------------------------------------------------------------
 const HINTS = [
   [/429|RATE|THROTTL/i, 'The host is rate-limiting. Lengthen the cadence for this board and check the host cooldown; do not retry sooner.'],
@@ -333,7 +356,7 @@ function crawlTools({ fetchImpl, lookupImpl, detector = 'v1' }) {
 /** The tool list for a server. ctx: { store, allowCrawl, fetchImpl, lookupImpl, indexOptions, detector ('v1' default | 'v2') }. */
 export async function buildTools({ store, allowCrawl = false, fetchImpl = globalThis.fetch, lookupImpl, indexOptions = {}, detector = 'v1' }) {
   const index = new PostingIndex(store, indexOptions);
-  const tools = [detectBoardTool(detector), getDeltaTool(store), searchPostingsTool(store, index), explainHealthTool(store)];
+  const tools = [detectBoardTool(detector), getDeltaTool(store), searchPostingsTool(store, index), similarPostingsTool(store), explainHealthTool(store)];
   if (allowCrawl) tools.push(...crawlTools({ fetchImpl, lookupImpl, detector }));
   return tools;
 }

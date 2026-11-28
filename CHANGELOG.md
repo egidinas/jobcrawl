@@ -5,6 +5,16 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Embed stage, persistent exec, vector storage (row 2B.2; SQLite store, nothing runs by default; docs/EMBED.md)**: `embed` is a built-in stage with two
+  pluggable backends, both outside the core process (no in-process ONNX): `http` (POST batches to a configured encoder endpoint; token from a named
+  environment variable, never logged or stored; retries, no redirects) and `exec` (a persistent program speaking JSON lines; a reference script and
+  configs in `examples/embed/`). `model@revision` is in every cache key (a model change re-embeds everything, a changed title or description only that
+  posting). The exec adapter gained a **persistent mode** (`persistent: true`, class `ExecProcess`): one long-lived child per stage per run, request
+  ids, restart on crash, per-request timeout (+ a first-request start-up allowance), restart-storm limit, same argv-only / env-allowlist / scrubbing
+  rules. Vectors live in a new `vectors` table (f32, f16 or int8 with a per-vector scale, Matryoshka-truncatable on read), written in the stage's
+  checkpoint transaction, removed by `purge` (registered with `purgeHooks`) and **kept** by `compact --closed-days` (a vector is not text). New
+  `jobcrawl similar --id` and a read-only MCP tool `similar_postings`: streamed brute-force cosine. Store `user_version` stays 2 (tables created on first
+  use). `bench/embed-rss.mjs` measures the runner's memory.
 - **Enrichment stage contract and runner (row 2B.1; SQLite store, nothing runs by default; docs/STAGES.md)**: one `Stage` interface (the
   design's Enricher and Stage merged): id, version, declared inputs, deps, corpus dependence, packs/model, basis, optional output schema. The
   runner computes the cache key (stage id+version, upstream stage keys, packs, model, corpus version where declared, hash of the declared

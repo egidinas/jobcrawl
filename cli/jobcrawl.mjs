@@ -71,6 +71,9 @@ commands (phase 0):
                                              run reads the resolved stream from the consumer's cursor (--since-bookmark, the default) or
                                              reconciles every current posting (--all: after a version or corpus bump); only stages whose
                                              cache key changed re-run; outputs go to stage_outputs with provenance stage@version (sqlite)
+  similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--json]
+                                             the k nearest postings by cosine over the stored vectors (row 2B.2, docs/EMBED.md): brute force in
+                                             JS, streamed; --dims compares on the first n values (Matryoshka). Read-only; needs an embed stage run
   mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v2]
                                              MCP server over stdio (JSON-RPC, newline-delimited), read-only: detect_board, get_delta,
                                              search_postings, explain_board_health; --allow-crawl adds the network tools behind the egress
@@ -684,6 +687,20 @@ switch (cmd) {
     } catch (e) { store.close(); fail(e.message, 4); }
     store.close();
     for (const r of rows) process.stdout.write(JSON.stringify(r) + '\n');
+    break;
+  }
+  case 'similar': {
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    const id = opt('id') ?? fail('--id <posting id> is required');
+    const wholeN = (n, d) => { const v = opt(n); if (v == null) return d; const x = Number(v); if (!(Number.isInteger(x) && x > 0)) fail(`--${n} expects a whole number > 0 (got "${v}")`); return x; };
+    const { openReadOnlyStore } = await import('../core/mcp/store-ro.mjs');
+    let store;
+    try { store = await openReadOnlyStore(data, { kind: 'sqlite' }); } catch (e) { fail(e.message, 4); }
+    let res;
+    try { res = (await import('../core/stages/similar.mjs')).similarPostings(store, id, { k: wholeN('k', 10), stage: opt('stage') ?? null, dims: wholeN('dims', null), status: opt('status', 'open') }); }
+    catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
+    store.close();
+    out(res, [`${res.id}: ${res.compared} compared (${res.stage}, ${res.model}, ${res.dims}/${res.dim} dims${res.skipped_other_model ? `, ${res.skipped_other_model} of another model skipped` : ''})`, ...res.results.map((r) => `${r.score.toFixed(4)}	${r.id}	${r.title ?? ''}	${r.company ?? ''}	${r.location ?? ''}`)].join('\n'));
     break;
   }
   case 'stages': {

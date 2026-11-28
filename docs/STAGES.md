@@ -131,6 +131,26 @@ Relative module paths and the exec `cwd` resolve against the folder of that file
 
 The test program `core/tests/fixtures/stages/exec-echo.mjs` is a minimal example of the protocol.
 
+### Persistent mode (row 2B.2)
+
+`"persistent": true` in the exec config keeps ONE program for the whole run (it lives in the stage worker, so it ends with it), for programs that load a
+model slowly. Same rules as above (argv only, env allowlist, scrubbed stderr); the protocol is a request/response pair per batch, one JSON line each:
+
+```
+stdin   {"req": "r1", "items": [{"id": "jc1_...", "input": {...}, "upstream": {...}}, ...]}
+stdout  {"req": "r1", "results": [{"id": "jc1_...", "v": ...}, {"id": "...", "skip": "why"}, {"id": "...", "error": "why"}]}   or   {"req": "r1", "error": "why"}
+```
+
+- Answers are matched by `req`; stdout lines without a matching `req` (a `{"ready": true}` banner, say) are ignored. One request is in flight at a time.
+- **Crash or exit**: the pending request fails (stderr tail in the error), the next request starts a fresh program. The worker then retries a failed
+  batch item by item, so one poison posting fails alone. After `maxRestarts` (default 20) restarts the stage fails fast for the rest of the run.
+- **Timeout**: `timeoutMs` per request; the first request after a start gets `startupMs` (default 120000) more, for loading the model. A timeout kills
+  the program by handle and fails the batch as `timeout`.
+- **Bad output** (a line that is not JSON, or one over `maxOutputBytes`) kills the program.
+- The program must **exit when its stdin closes**: that is how it ends when the worker is killed. A clean shutdown closes stdin; the process exit hook
+  of the worker kills it outright as a backstop.
+- Library: `import { ExecProcess } from '@egidinas/jobcrawl/core/stages/exec'` (`request(obj, {timeoutMs}) -> response object`, `close()`, `starts`, `restarts`).
+
 ## Storage and purge
 
 The tables are created by the first `stages run`, beside the resolver's. The store schema version (`user_version` 2) does not change.
@@ -146,12 +166,12 @@ The tables are created by the first `stages run`, beside the resolver's. The sto
 - `jobcrawl compact --closed-days n` (retention) drops the **text-bearing** outputs (`textOutput`, column `text_output`) of postings that closed
   more than n days ago and are open on no board, in the same transaction as their posting text; other outputs (flags, codes, keys) stay. The
   report counts them as `closed_derived_dropped`. A posting that reopens is re-staged by the next `--all`.
-- Library: `import { runStages } from '@egidinas/jobcrawl/core/stages'`, plus `/core/stages/contract`, `/exec`, `/load`, `/outputs`.
+- Library: `import { runStages } from '@egidinas/jobcrawl/core/stages'`, plus `/core/stages/contract`, `/exec`, `/load`, `/outputs`, `/vectors`, `/similar`.
+- A stage may declare `sink: 'vectors'` (the `embed` stage does): a result then carries `blob` (base64) beside `v`; the runner stores the blob in the
+  `vectors` table in the same checkpoint transaction and keeps `v` ({ model, dim, dtype }) in `stage_outputs`. See docs/EMBED.md.
 
 ## Not yet
 
-- The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`, and `embed` (row 2B.2).
+- The real stages: `lang`, `shape_text`, `fields`, `skills_occ`, `geo`, `company`, `dedupe_group`. (`embed` is built in since row 2B.2: docs/EMBED.md.)
 - Data pack installation (§3.12): `packs` is part of the key, but nothing checks yet that a pack is installed.
-- A persistent exec process (one program kept across batches, for slow-starting Python models): with the embed stage, row 2B.2. Today an
-  exec program starts once per batch.
 - Per-board corpus versions: decided with `shape_text` (2B.x). Today there is one corpus version per store.

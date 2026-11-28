@@ -25,6 +25,7 @@ import { ensureResolverTables, resolvedRecords } from '../resolve/resolver.mjs';
 import { validate } from '../schema/validate.mjs';
 import { plan, contentHash, cacheKey, provenance, pickInputs, StageError } from './contract.mjs';
 import { ensureStageTables, metaGet, metaSet } from './outputs.mjs';
+import { writeVectorRows, dropOtherKeys } from './vectors.mjs';
 
 const WORKER = new URL('./worker.mjs', import.meta.url);
 const GRACE_MS = 2000;
@@ -229,6 +230,7 @@ export async function runStages(store, opts = {}) {
       const views = store.readTransaction((db) => postingViews(db, ids));
       const work = [...views.values()].filter((v) => want.has(v.status));
       const rows = [];                                   // [id, stage, key, status, value, prov, basis, error, t, text_output]
+      const vrows = [], vdrop = [];                      // vectors (sink 'vectors'): rows to write, [id, stage, key] whose older vectors go
       const keyOf = new Map();                           // `${stage}\u0000${id}` -> key (only for ok results: dependents need it)
       const valOf = new Map();                           // same -> v
       const line = [];
@@ -287,9 +289,19 @@ export async function runStages(store, opts = {}) {
               if (errs.length < 3) errs.push(`${c.v.id}: ${String(r.error).slice(0, 200)}`);
             } else if (r.skip != null) {
               s.skipped++;
+              if (m.sink === 'vectors') vdrop.push([c.v.id, m.id, '']);   // no text any more: no vector either
               rows.push([c.v.id, m.id, c.key, 'skipped', JSON.stringify({ skip: String(r.skip) }), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
             } else {
               s.ok++;
+              if (m.sink === 'vectors') {
+                const vm = r.v ?? {};
+                if (typeof r.blob !== 'string' || !vm.model || !Number.isInteger(vm.dim) || !vm.dtype) {
+                  s.ok--; s.error++; failures++;
+                  rows.push([c.v.id, m.id, c.key, 'error', null, provenance(m), m.basis, 'vector result needs a base64 blob and v.{model,dim,dtype}', t, 0]);
+                  return;
+                }
+                vrows.push([c.v.id, m.id, c.key, String(vm.model), vm.dim, String(vm.dtype), Buffer.from(r.blob, 'base64'), t]);
+              }
               const val = { v: r.v ?? null, ...(r.conf != null ? { conf: r.conf } : {}), ...(r.evidence != null ? { evidence: r.evidence } : {}) };
               rows.push([c.v.id, m.id, c.key, 'ok', JSON.stringify(val), provenance(m), m.basis, null, t, m.textOutput ? 1 : 0]);
               keyOf.set(`${m.id}\u0000${c.v.id}`, c.key); valOf.set(`${m.id}\u0000${c.v.id}`, val.v);
@@ -317,6 +329,9 @@ export async function runStages(store, opts = {}) {
           ins.run(...r);
           if (r[3] === 'ok') drop.run(r[0], r[1], r[2]);
         }
+        writeVectorRows(db, vrows.filter((r) => !gone.has(r[0])));
+        for (const r of vrows) if (!gone.has(r[0])) dropOtherKeys(db, r[0], r[1], r[2]);
+        for (const [id, stage, key] of vdrop) if (!gone.has(id)) dropOtherKeys(db, id, stage, key);
         if (moveCursor) metaSet(db, cursorKey, nextCursor);
         metaSet(db, `last_run:${consumer}`, { t: now().toISOString(), cursor: moveCursor ? nextCursor : expect, mode: all ? 'reconcile' : 'stream' });
         db.prepare('UPDATE leases SET expires = ? WHERE board = ? AND token = ?').run(clock() + ttl, leaseBoard(consumer), lease.token);

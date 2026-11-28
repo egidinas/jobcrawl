@@ -1,0 +1,22 @@
+{
+  "stages": [
+    {
+      "use": "embed",
+      "options": {
+        "model": "our-encoder",
+        "revision": "2026-11-v3",
+        "dim": 768,
+        "dtype": "f16",
+        "fields": ["title", "description"],
+        "backend": "http",
+        "batchSize": 16,
+        "http": {
+          "url": "https://encoder.internal.example/v1/embeddings",
+          "authEnv": "ENCODER_TOKEN",
+          "timeoutMs": 30000,
+          "retries": 2
+        }
+      }
+    }
+  ]
+}

@@ -38,11 +38,13 @@ refused (stale writer) and re-reads at the next run; nothing is written for the 
 **Not covered by the store**: files you rendered with `--out`, the `<data>/cache` HTTP cache, backups, and the legacy crawl's own files. Regenerate or
 delete those yourself after a takedown.
 
-### Vector stores (row 2B.2, not built yet)
+### Vector stores (row 2B.2; docs/EMBED.md)
 
-`core/state/retention.mjs` exports `purgeHooks`, an array of `({ db, ids, boards }) => void` called inside the purge transaction with the purged ids. The
-embedding store registers a function there that deletes the vectors of those ids (idempotent; a throw rolls the whole purge back). Until it exists,
-there are no vectors to remove.
+`core/state/retention.mjs` exports `purgeHooks`, an array of `({ db, ids, boards }) => void` called inside the purge transaction with the purged ids.
+The `vectors` table (`core/stages/vectors.mjs`, created by the first stage run) registers `purgeVectors` there: it deletes every vector of the purged ids
+(idempotent; a throw rolls the whole purge back), so a takedown removes the posting from `jobcrawl similar` and the `similar_postings` MCP tool at the
+same moment as from every other output. A posting purged while an embed batch is running is not written by that batch's commit (the runner checks the
+resolver and the tombstones inside the commit). Vectors are not text: `compact --closed-days` deliberately keeps them (see the retention section).
 
 ## Retention and `jobcrawl compact`
 

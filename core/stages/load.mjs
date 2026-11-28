@@ -10,7 +10,10 @@ import { pathToFileURL } from 'node:url';
 import { StageError, stageMeta } from './contract.mjs';
 import { execStage } from './exec.mjs';
 
-export const BUILTIN = Object.freeze({ title_norm: new URL('./builtin/title-norm.mjs', import.meta.url).href });
+export const BUILTIN = Object.freeze({
+  title_norm: new URL('./builtin/title-norm.mjs', import.meta.url).href,
+  embed: new URL('./builtin/embed.mjs', import.meta.url).href,
+});
 export const DEFAULT_REFS = Object.freeze(['title_norm']);
 
 /** Loads refs into [{ def, meta }] (meta = contract.mjs stageMeta). Throws StageError on a bad ref or definition. */

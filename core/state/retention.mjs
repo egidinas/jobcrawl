@@ -8,8 +8,9 @@
 //              appends a 'purged' delta event, which moves it). It leaves a tombstone: sha256 of the id, of every URL key and of the board
 //              name, the time and the operator's reason, no content. A later crawl that lists a tombstoned posting is suppressed
 //              (run-board.mjs) unless the run is started with --allow-readmit.
-//              VECTOR STORES (row 2B.2) DO NOT EXIST YET: the hook is `purgeHooks` below, called inside the same transaction with the purged
-//              ids; the embedding store registers a function there that deletes the vectors of those ids (and must be idempotent).
+//              VECTORS (row 2B.2, core/stages/vectors.mjs): the hook is `purgeHooks` below, called inside the same transaction with the purged
+//              ids; the vectors table registers a function there that deletes the vectors of those ids (idempotent). Vectors are not text:
+//              closed_days retention keeps them.
 // retention    closed_days: the text (posting_text, the excerpt/description inside event and resolver bodies, and text-bearing stage outputs
 //              through closedTextHooks) of postings that closed more
 //              than N days ago is dropped, metadata kept. events_days: events older than N days are compacted away; the highest compacted
@@ -24,7 +25,7 @@ import { StateError } from './board-store.mjs';
 const DAY = 86400e3;
 const CHUNK = 20000;
 
-/** Hooks called inside the purge transaction with ({ db, ids, boards }); the embedding/vector store (row 2B.2) plugs in here. */
+/** Hooks called inside the purge transaction with ({ db, ids, boards }); stage outputs and the vectors table (rows 2B.1, 2B.2) plug in here. */
 export const purgeHooks = [];
 /**
  * Extensions that keep text derived from postings (stage outputs, row 2B.1) and must lose it with closed_days retention:

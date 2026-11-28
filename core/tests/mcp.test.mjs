@@ -64,7 +64,7 @@ test('protocol: modern discover, tools/list, ping; legacy initialize handshake; 
   assert.equal(r.result.supportedVersions[0], '2026-07-28');
   assert.ok(r.result.capabilities.tools);
   r = await rpc('tools/list');
-  assert.deepEqual(r.result.tools.map((t) => t.name), ['detect_board', 'get_delta', 'search_postings', 'explain_board_health']);
+  assert.deepEqual(r.result.tools.map((t) => t.name), ['detect_board', 'get_delta', 'search_postings', 'similar_postings', 'explain_board_health']);
   for (const t of r.result.tools) { assert.equal(t.inputSchema.type, 'object'); assert.equal(t.annotations.readOnlyHint, true); assert.match(t.description, /untrusted/i); }
   assert.deepEqual((await rpc('ping')).result.resultType, 'complete');
   // legacy era: tools/* before initialize is refused, after it works; notifications get no answer
@@ -75,7 +75,7 @@ test('protocol: modern discover, tools/list, ping; legacy initialize handshake; 
   assert.equal(init.result.protocolVersion, '2025-06-18');
   assert.equal((await L('initialize', { protocolVersion: '2099-01-01' })).result.protocolVersion, '2025-11-25', 'unknown version: the server answers with its own');
   assert.equal(await legacy({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
-  assert.equal((await L('tools/list')).result.tools.length, 4);
+  assert.equal((await L('tools/list')).result.tools.length, 5);
   assert.equal(server.serverInfo.name, 'jobcrawl');
   store.close();
 });
@@ -119,7 +119,7 @@ test('stdio loop: parse errors, concurrent requests, long lines, EOF ends the lo
   const msgs = lines.map((l) => { assert.ok(l.endsWith('\n') && !l.slice(0, -1).includes('\n')); return JSON.parse(l); });
   assert.equal(msgs.find((m) => m.error?.code === -32700).id, null);
   assert.ok(msgs.some((m) => m.error?.code === -32600 && /longer/.test(m.error.message)));
-  assert.ok(msgs.find((m) => m.id === 'a').result.tools.length === 4);
+  assert.ok(msgs.find((m) => m.id === 'a').result.tools.length === 5);
   assert.equal(msgs.find((m) => m.id === 'b').result.resultType, 'complete');
   store.close();
 });

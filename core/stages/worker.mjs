@@ -37,4 +37,5 @@ process.on('message', async (m) => {
     }
   }
 });
-process.on('disconnect', () => process.exit(0));
+// a persistent stage (exec program, row 2B.2) is ended with the worker; the process 'exit' hook in exec.mjs is the backstop
+process.on('disconnect', () => { for (const def of stages.values()) { try { def.close?.(); } catch { /* exiting */ } } process.exit(0); });

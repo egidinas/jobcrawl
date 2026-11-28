@@ -11,6 +11,7 @@
 // Purge: this module registers a purgeHook (retention.mjs) that deletes the stage outputs of purged ids inside the purge transaction. It is
 // imported by sqlite-store.mjs for that side effect, so every purge (CLI or library) removes stage outputs, whether or not stages ran.
 import { purgeHooks, closedTextHooks } from '../state/retention.mjs';
+import { VECTOR_DDL } from './vectors.mjs';   // also registers the vectors purge hook (vectors are not text: no closedTextHooks entry)
 
 export const STAGE_DDL = `
 CREATE TABLE IF NOT EXISTS stage_outputs (id TEXT NOT NULL, stage TEXT NOT NULL, cache_key TEXT NOT NULL, status TEXT NOT NULL, value TEXT,
@@ -26,6 +27,7 @@ const hasTextCol = (db) => db.prepare('PRAGMA table_info(stage_outputs)').all().
 export function ensureStageTables(store) {
   store.withTransaction((db) => {
     db.exec(STAGE_DDL);
+    db.exec(VECTOR_DDL);
     // a table made by the first 2B.1 commit has no text_output column: add it (existing rows count as text, the cautious side)
     if (!hasTextCol(db)) db.exec('ALTER TABLE stage_outputs ADD COLUMN text_output INTEGER NOT NULL DEFAULT 1');
   });

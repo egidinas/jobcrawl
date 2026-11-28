@@ -1,0 +1,22 @@
+{
+  "stages": [
+    {
+      "use": "embed",
+      "options": {
+        "model": "granite-embedding-107m",
+        "revision": "int8-1",
+        "dim": 384,
+        "dtype": "f16",
+        "fields": ["title", "description"],
+        "backend": "exec",
+        "batchSize": 32,
+        "exec": {
+          "argv": ["python3", "examples/embed/encoder.py"],
+          "env": ["JOBCRAWL_EMBED_MODEL", "HF_HOME"],
+          "timeoutMs": 60000,
+          "startupMs": 180000
+        }
+      }
+    }
+  ]
+}
