@@ -8,7 +8,7 @@
 //   MOVED       HTTP 404/410, a 3xx or a redirect loop: the board URL is probably dead or relocated
 //   HTTP_5XX    5xx (code in `code`)
 //   PARSE       the answer arrived but is not what the provider reads (not JSON, no listing, schema)
-//   POLICY      refused by the crawl policy (opt-out, login page, robots strict, cooldown too long)
+//   POLICY      refused by the crawl policy (opt-out, login page, robots strict, cooldown too long) or by the egress guard (SsrfError)
 //   CONFIG      the entry itself is unusable (no supported ATS, bad slug)
 //   OTHER       anything else (message kept in detail)
 // EMPTY_OK is not an error: an answer with 0 jobs, counted by the caller.
@@ -37,7 +37,7 @@ export function classifyError(err) {
   const ccode = String(cause?.code ?? err?.code ?? '');
   const cmsg = msgOf(cause);
   const cname = err?.constructor?.name ?? '';
-  if (/^(?:Robots|NoFetch|Cooldown|Policy)Error$/.test(cname)) return { cls: 'POLICY', code: cname, detail: tail(msg) };
+  if (/^(?:Robots|NoFetch|Cooldown|Policy|Ssrf)Error$/.test(cname)) return { cls: 'POLICY', code: cname, detail: tail(msg) };
   if (/no supported ATS|bad slug|needs url and kind|slug must be/i.test(msg)) return { cls: 'CONFIG', code: '', detail: tail(msg) };
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(ccode + cmsg + msg)) return { cls: 'DNS', code: ccode || 'ENOTFOUND', detail: tail(cmsg || msg) };
   const http = msg.match(/HTTP (\d{3})\b/);

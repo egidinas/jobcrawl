@@ -20,6 +20,16 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
   (per-transition counts, lifecycle lines, `title-released.tsv`, EURES lane answers, budget-cut pages, redirects followed hop by hop,
   conditional-cache 304 lines, synthetic 404 for a request the capture lacks, a rotated triage log).
 
+### Hardening and release prep (R6, R7)
+- **Egress guard on in the reference deployment** (`crawl.egress_guard`): measured first with `bench/ops/egress-dns.mjs` (no added latency at the crawl's
+  concurrency, no refusals on 400 live hosts). A guard refusal (`SsrfError`) is classed `POLICY`: it never feeds the breaker or the provider stats.
+- **Source-abort test** for every provider (`core/tests/source-abort.test.mjs`). Fixes it found: a board whose abort fired was still retried with
+  backoff sleeps in `request()` (up to 17 s late); pauses (`sleep`) now end at once on the ambient signal; `hrmdirect` cancels the body on its error paths.
+- **Alert actions for headless runs** (`alerts` in the profile or `--alerts <file>`): webhook (POST JSON), exec (argv, no shell), flag file, on
+  `run-failed`, `breaker-open` and `guard-refusals`; a failing action never changes the exit code. Failed `board` log lines now carry `error`. docs/HEADLESS.md.
+- **npm-ready package** (still `private` until 1.0): `files` without tests and bench (1.4 MB to 0.68 MB packed), `publishConfig` provenance, `prepublishOnly`,
+  `release.yml` on `v1.*` tags, docs/RELEASING.md.
+
 ### Crawl and capture
 - **Raw capture** records answers it does not store (error status, redirect with `Location`, binary) and failed requests, without a body
   (`nobody: true`); readers of bodies skip lines without `sha256`.

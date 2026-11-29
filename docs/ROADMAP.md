@@ -21,7 +21,7 @@ path, see below), 1.0 when the criteria at the end hold. Nothing is on npm befor
 | 1.2 | `import` of the legacy history as a baseline epoch without events | done |
 | 1.3 | raw-capture tee: the live cycle's own answers feed the new path (shadow hook), no extra employer request | done (shadow hook, `core/route/shadow-hook.mjs`) |
 | 1.4 | resolver job (crosslist duplicates, admission, protected set, 3-day sweep, `unknown`), lease and checkpoints, `resolved/v1` stream | landed; live shadow compares it with the legacy verdicts, not yet the authority for them |
-| 1.5 | engine-wide egress guard in the fetch backend, `ctx.signal` honoured so a board budget really aborts | done (live crawl switch `crawl.egress_guard` still off) |
+| 1.5 | engine-wide egress guard in the fetch backend, `ctx.signal` honoured so a board budget really aborts | done (live crawl switch `crawl.egress_guard` on in the reference deployment since 2026-11-30) |
 | 1.7 | first batch routed `new` (5 Greenhouse boards, 28 Nov 2026), then shadow plus same-fetch ledger for Ashby, Lever, Personio, Teamtailor | batch 1 live; wide routes via `wide_new` (`eligible`, `baseline`) landed |
 | 1.8 | byte win in the cycle: conditional cache (ETag, If-Modified-Since), detail-on-change, `changeProbe` | live in steps (two batches of providers) |
 | 2A.1 | `run --due`: short processes, a cadence per board, hard budget, host slots, cooldown, breaker | done |
@@ -111,12 +111,29 @@ a v2 default switch is a 1.x item and needs a new round with enough lever/person
   after every routed source honours `ctx.signal`; alert actions for headless runs (webhook, exec, flag file); a container image is
   deliberately out of scope for now.
 * **Done when:** the guard is on in the reference deployment for 14 days with no false refusal; the full suite runs a source-abort test per provider family.
+* **Status (2026-11-30):**
+  * Guard cost measured on the NUC (`bench/ops/egress-dns.mjs`, 400 hosts of the live companies file, concurrency 8): resolution p50 12.7 ms / p95 51 ms
+    with a warm resolver cache (the crawl's steady state), p50 503 ms / p95 1.3 s cold; HEAD requests through the guard against plain fetch, arms interleaved:
+    p50 -12 ms, p95 -23 ms, 0 refusals, no extra failures. Accepted.
+  * `crawl.egress_guard: true` in madenetwork.de `jobcrawl-profile/profile.json` (commit 6c43213862, 2026-11-30 00:13 Berlin). **14-day clock: ends 2026-12-14
+    00:13** if no false refusal shows (a refusal of a public host in `~/atlas/logs/cycle/cycle_*.log`: triage `POLICY SsrfError` / "non-public address"); a false
+    refusal rolls the profile line back and restarts the clock. An egress-guard refusal is now classed `POLICY` (no breaker, no provider stat).
+  * Source-abort test (`core/tests/source-abort.test.mjs`): all 127 providers, two stall modes (no headers, headers then no body), abort at 150 ms: every source stops
+    within 2.5 s and closes its connection; a run through the store leaves no state. It found three faults, fixed: `request()` retried an aborted board with
+    backoff sleeps (3 to 17 s after the abort), `sleep` ignored the signal, and `hrmdirect` left an unread body open on its error paths.
+  * Alert actions: `core/headless/alerts.mjs`, docs/HEADLESS.md "Alerts" (webhook, exec by argv, flag file; run-failed, breaker-open, guard-refusals).
+  * Open: the 14 days; the daemon mode is now allowed by the abort evidence.
 
 ### R7. Release and distribution
 
 * **Work:** tag 0.3.0 after the own-path merge; keep GitHub releases per tag; at 1.0 publish `@egidinas/jobcrawl` to npm (drop `private`, add
   `files`, provenance) and announce.
 * **Done when:** `npm install @egidinas/jobcrawl` followed by `jobcrawl doctor` works on a clean machine with Node 22.5 or newer.
+* **Status (2026-11-30, prep done, nothing published):** `package.json` keeps `"private": true` until the 1.0 tag; `files` ships `cli/ core/ crawler/ schemas/ docs/` and the
+  top-level docs without any test, fixture or bench directory (161 files, 0.68 MB packed, 2.1 MB unpacked; was 368 files, 1.4 MB); `publishConfig`
+  `{access: public, provenance: true}`; `prepublishOnly` runs the suite; `.github/workflows/release.yml` publishes on a `v1.*` tag with `NPM_TOKEN` (it refuses while
+  `private` is set, the tag differs from the version, or the secret is missing); tag-time checklist in docs/RELEASING.md. A packed install in an empty
+  folder runs `jobcrawl doctor`. Waits for: the owner's `NPM_TOKEN` secret and the 1.0 tag.
 
 ## Criteria for the 1.0 tag
 

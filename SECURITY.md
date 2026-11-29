@@ -31,8 +31,8 @@ page costing too much (time, memory, requests). The defences below are code with
 
 The guard is always on in the new path. The operator's opt-out is `JOBCRAWL_ALLOW_PRIVATE_TARGETS=1` (for a lab with private hosts); a
 URL supplied by an agent through MCP never honours it. The classic crawl keeps the guard behind `crawl.egress_guard` in the profile
-(`JOBCRAWL_EGRESS_GUARD=1` overrides): it is off by default so the live crawl stays unchanged, and turning it on for the live cycle is a
-roadmap item. Crawl policy (`crawler/policy.mjs`: robots.txt, `Crawl-delay`, opt-outs, per-host pacing, the user agent) is described in the
+(`JOBCRAWL_EGRESS_GUARD=1` overrides): it is off by default so a profile that does not ask for it behaves as before; the reference deployment (madenetwork.de) has it on since 2026-11-30
+(DNS cost measured with `bench/ops/egress-dns.mjs`: no added latency at the crawl's concurrency; a refusal is classed `POLICY`). Crawl policy (`crawler/policy.mjs`: robots.txt, `Crawl-delay`, opt-outs, per-host pacing, the user agent) is described in the
 README under "Responsible crawling". Set `crawl.user_agent` to a string with a contact URL for your deployment (`jobcrawl doctor` warns
 when you have not).
 

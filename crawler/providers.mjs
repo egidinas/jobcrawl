@@ -14,10 +14,19 @@ import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
 import { PolicyError, retryAfterSeconds, MAX_COOLDOWN_WAIT_MS } from './policy.mjs';
 import { entryTimeoutMs } from './profile.mjs';
+import { currentSignal } from '../core/fetch/context.mjs';
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A pause that ends at once, with the abort reason, when the board's ambient signal fires (core/fetch/context.mjs): a retry backoff or a
+// Retry-After wait must not outlive the board's budget or a SIGTERM.
+const sleep = (ms) => new Promise((ok, no) => {
+  const sig = currentSignal();
+  if (sig?.aborted) return no(sig.reason);
+  const t = setTimeout(() => { sig?.removeEventListener('abort', onAbort); ok(); }, ms);
+  const onAbort = () => { clearTimeout(t); no(sig.reason); };
+  sig?.addEventListener('abort', onAbort, { once: true });
+});
 
 /**
  * fetch with a timeout and up to two retries on 429, 5xx and network errors (backoff 1 s, 2 s plus jitter). A Retry-After header (seconds
@@ -28,11 +37,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function request(url, init = {}, { timeoutMs = 20000, retries = 2 } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
+    currentSignal()?.throwIfAborted();
     try {
       res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) return res;
     } catch (err) {
-      if (err instanceof PolicyError || attempt >= retries) throw err;
+      if (err instanceof PolicyError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
     }
     const transient = !res || res.status === 429 || res.status >= 500;
     if (!transient || attempt >= retries) throw new Error(`HTTP ${res?.status} ${url}`);

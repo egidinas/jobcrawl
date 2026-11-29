@@ -55,7 +55,8 @@ JSON lines, one object per line, flushed per line: `{"t":"2026-11-28T08:00:00.00
   `<dir>/jobcrawl.jsonl`, and then nothing goes to stderr). Without a file the log goes to **stderr**; stdout stays free.
 - `--json` prints one result object on stdout (`{"code":0,"cycle":...,"done":12,"failed":0,...}`) and nothing else.
 - Events: `start`, `cycle-start`, `board`, `board-skipped`, `board-discarded`, `budget-hit`, `store-error`, `health-alert`, `signal`,
-  `cycle-end`, `daemon-cycle`, `metrics-listening`, `lock-held`, `not-due`, `fatal`, `exit`.
+  `cycle-end`, `daemon-cycle`, `metrics-listening`, `lock-held`, `not-due`, `fatal`, `exit`, and with alerts configured `alert`, `alert-delivery-failed`,
+  `alert-flag-cleared`. A failed `board` line carries `error` (the first 200 characters).
 
 ## `run --due`: short processes, one cadence per board (row 2A.1)
 
@@ -89,6 +90,37 @@ In a oneshot run the endpoint lives only while the run does; use the daemon (or 
 A complete cycle exits 5 when a board that had open postings now reads zero (`zero-jobs`), when a failing board has had no good read for
 `--stale-hours` (default 48; `board-stale`), or when no board is routed at all.
 
+## Alerts
+
+`run` can tell an operator when it needs a look: a webhook, a program, or a flag file. Configure them in `profile.json` under `"alerts"`, or in a
+JSON file named by `--alerts <file>` (or `JOBCRAWL_ALERTS`; the file wins). Without the key nothing changes.
+
+```json
+"alerts": {
+  "on": ["run-failed", "breaker-open", "guard-refusals"],
+  "failed_share": 0.5, "min_boards": 3, "refusals": 5, "timeout_ms": 10000,
+  "webhook": { "url": "https://hooks.example/jobcrawl", "headers": { "authorization": "Bearer ..." } },
+  "exec": { "argv": ["/usr/local/bin/notify", "--channel", "ops"] },
+  "flag_file": "/var/lib/jobcrawl/ALERT.flag"
+}
+```
+
+| condition | fires when | payload fields |
+|---|---|---|
+| `run-failed` | a `fatal` error, a store error (exit 4), or a finished cycle (or `--due` pass) in which at least `failed_share` of the boards that ran failed and at least `min_boards` ran. A few failing boards (dead careers pages) are normal and do not alert | `reason` (`fatal`, `store-error`, `exit-4`, `boards-failed`), `ran`, `failed`, `share`, `boards`, `error` |
+| `breaker-open` | a circuit breaker of `run --due` opened (a host or a provider stopped being asked) | `key`, `until`, `failures` |
+| `guard-refusals` | at least `refusals` board reads of this run were refused by the egress guard (non-public address, loopback name, more than 10 redirects, ...). A spike points to a resolver or configuration problem | `count`, `threshold`, `boards`, `sample` |
+
+Each condition fires at most once per run (a breaker once per key). Every alert is a JSON object `{"schema":"jobcrawl-alert/v1","event","at","host","data","profile",...}`:
+
+- **webhook**: `POST` with `content-type: application/json`, a timeout of `timeout_ms`, redirects are not followed. It is the operator's own endpoint, so a
+  local or private address is allowed (the egress guard does not apply to it). Any answer of 300 or more counts as failed.
+- **exec**: `argv` is a list, run without a shell (`argv[0]` is the program), so no quoting or injection question arises. The alert JSON is on stdin and in
+  `JOBCRAWL_ALERT_JSON`; `JOBCRAWL_ALERT_EVENT` holds the condition. A program that does not exit within `timeout_ms` is stopped.
+- **flag_file**: the alert JSON, replaced atomically. A later run that finishes a cycle without any alert removes it, so the file means "the last run needed a look".
+
+A failing action is logged (`alert-delivery-failed`) and never changes the run's exit code. `--alerts` or `alerts` with a bad shape exits 2 before any work.
+
 ## systemd
 
 Examples in `examples/systemd/`:
@@ -106,5 +138,5 @@ Edit the three paths (`JOBCRAWL_PROFILE`, `JOBCRAWL_DATA`, `JOBCRAWL_ROUTING`) f
 ## Limits of this release
 
 - Only the new per-board path is run; it does not replace the legacy crawl, and a live read needs the board routed `shadow` or `new`.
-- No Dockerfile, alert actions (webhook, exec, flag file) or per-board schedules yet; use the exit code, `--strict` and the log.
+- No Dockerfile or per-board schedules yet (a container image is out of scope for 1.0). Alerts are described above; the exit code, `--strict` and the log stay the primary interface.
 - `--replay <recording>` runs from a recording instead of the network (tests, dry runs).

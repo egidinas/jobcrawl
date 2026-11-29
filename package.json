@@ -17,6 +17,7 @@
     "./core/run-board": "./core/run-board.mjs",
     "./core/router": "./core/route/router.mjs",
     "./core/parity": "./core/route/parity.mjs",
+    "./core/alerts": "./core/headless/alerts.mjs",
     "./core/ledger": "./core/route/ledger.mjs",
     "./core/ssrf": "./core/fetch/ssrf.mjs",
     "./core/schema": "./core/schema/validate.mjs",

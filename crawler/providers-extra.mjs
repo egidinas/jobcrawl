@@ -850,8 +850,8 @@ const fhDefs = [
     async page(b) {
       const base = `https://${b}.hrmdirect.com/employment/`;
       const res = await req(`${base}job-openings.php?search=true`);
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.url}`);
-      if (!/\.hrmdirect\.com$/i.test(new URL(res.url).hostname)) throw new Error(`hrmdirect: board ${b} moved to ${new URL(res.url).hostname}`);
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status} ${res.url}`); }
+      if (!/\.hrmdirect\.com$/i.test(new URL(res.url).hostname)) { await res.body?.cancel().catch(() => {}); throw new Error(`hrmdirect: board ${b} moved to ${new URL(res.url).hostname}`); }
       const html = await res.text();
       const jobs = linkJobs(html, base, (h) => h.match(/job-opening\.php\?(?:[^#]*&)?req=(\d+)/i)?.[1], (id) => `${base}job-opening.php?req=${id}`);
       return { jobs, more: false };

@@ -51,7 +51,7 @@ commands (phase 0):
                                              JSON board states -> <data>/store.sqlite, without events (read-only on the JSON side)
   run [--profile <dir>] [--data <dir>] [--routing <file>] [--board <name>] [--replay <recording>] [--max-minutes <n>] [--every-min <n>]
       [--daemon [--interval-min <n>]] [--due [--max-boards <n>] [--board-minutes <n>] [--concurrency <n>] [--per-host <n>] [--now <iso>]
-      [--isolate none|worker] [--default-interval-hours <n>]] [--metrics [host]:port] [--log-format json|text] [--log-file <file>] [--strict] [--stale-hours <n>]
+      [--isolate none|worker] [--default-interval-hours <n>]] [--metrics [host]:port] [--log-format json|text] [--log-file <file>] [--strict] [--stale-hours <n>] [--alerts <file>]
       [--store json|sqlite] [--resolve [--legacy-data <dir>]] [--json]
                                              headless run of every routed board on the new path; resumable, SIGTERM-safe, never prompts
                                              (profile and data may come from JOBCRAWL_PROFILE and JOBCRAWL_DATA); see docs/HEADLESS.md;
@@ -678,6 +678,14 @@ switch (cmd) {
     PROFILE_MOD = await import('../crawler/profile.mjs');
     let profile, companies;
     try { ({ profile, companies } = companiesOf(profileDir)); } catch (e) { fail(`profile: ${e.message}`); }
+    // alert actions (docs/HEADLESS.md): profile.json "alerts", or a JSON file from --alerts / JOBCRAWL_ALERTS (the file wins)
+    let alerter = null;
+    try {
+      const alertsFile = opt('alerts') ?? env.JOBCRAWL_ALERTS;
+      const { parseAlerts, createAlerter } = await import('../core/headless/alerts.mjs');
+      const cfg = parseAlerts(alertsFile ? JSON.parse(readFileSync(pathResolve(alertsFile), 'utf8')) : profile?.raw?.alerts);
+      if (cfg) { alerter = createAlerter(cfg, log, { context: { data, profile: profile?.name ?? null } }); log = alerter.log; }
+    } catch (e) { fail(`alerts: ${String(e.message).replace(/^alerts: /, '')}`); }
     const { loadRouting, routeFor } = await import('../core/route/router.mjs');
     const { resolve: resolveEntry } = await import('../crawler/providers.mjs');
     let routing;
@@ -780,6 +788,7 @@ switch (cmd) {
     await server?.close();
     store.close();
     log.info('exit', { code });
+    await alerter?.flush();
     if (JSON_OUT) process.stdout.write(JSON.stringify({ code, ...(summary ?? {}) }) + '\n');
     process.exit(code);
   }

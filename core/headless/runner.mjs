@@ -92,7 +92,8 @@ export async function runCycle(data, boards, { readFor = () => undefined, signal
       st.done[entry.name] = { ok: r.run.ok, cls, t: new Date(now()).toISOString(), ...(open != null ? { open } : {}), ...(r.run.ok ? {} : { error: String(r.run.error?.detail ?? '').slice(0, 200) }) };
       if (open != null) { metrics?.set('postingsOpen', (metrics.state.postingsOpen ?? 0) + open - (st.prevOpen[entry.name] ?? 0)); }
       metrics?.boardRun(r.run.provider ?? providerOf(entry), cls);
-      L.info('board', { board: entry.name, ok: r.run.ok, cls, ms: now() - b0, open, seq_from: r.seqFrom ?? null, seq_to: r.seqTo ?? null, done: Object.keys(st.done).length, total: boards.length });
+      L.info('board', { board: entry.name, ok: r.run.ok, cls, ms: now() - b0, open, seq_from: r.seqFrom ?? null, seq_to: r.seqTo ?? null, done: Object.keys(st.done).length, total: boards.length,
+        ...(r.run.ok ? {} : { error: String(r.run.error?.detail ?? '').slice(0, 200) }) });
       publish();
     }
     const done = Object.keys(st.done).length, failed = failedNow();
