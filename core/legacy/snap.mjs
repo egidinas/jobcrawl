@@ -43,7 +43,7 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
   if (st.post_ms && postMs <= st.post_ms) { log(`snap: last-new.json unchanged since ${new Date(st.post_ms).toISOString()}, nothing to do`); return null; }
   // last-new.json is also rewritten by later cycle steps (the geo step adds places): a change with no new triage row is not a crawl
   const triFile = join(data, 'logs', 'crawl-triage.jsonl');
-  if (st.triage_off != null && existsSync(triFile) && statSync(triFile).size <= st.triage_off) { log(`snap: last-new.json changed but no new triage row (not a crawl write, e.g. the geo step); skipped`); return null; }
+  if (st.triage_off != null && existsSync(triFile) && statSync(triFile).size === st.triage_off) { log(`snap: last-new.json changed but no new triage row (not a crawl write, e.g. the geo step); skipped`); return null; }
   const t0 = now();
   const dir = join(out, stamp(postMs));
   mkdirSync(join(dir, 'lifecycle'), { recursive: true });
