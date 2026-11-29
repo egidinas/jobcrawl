@@ -172,12 +172,13 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   };
   let res;
   try {
-    res = await runOwnCycle({ dataDir: work, jd, cfg, configPath: cfgFile, profile, companies, results, history: history0,
+    res = await runOwnCycle({ dataDir: work, jd, cfg, configPath: profile.companiesFile,   // title_release.employers_file resolves next to the live companies file (read only)
+       profile, companies, results, history: history0,
       clock: { start: crawlStart, at: () => processedAt, end }, decide: auth ? (b, u) => authDecide(auth, b, u) : null, reached: auth ? (b) => authReached(auth, b) : null,
       lazyJd, env: { MADE_LIFECYCLE: 'shadow' }, lifecycleMode: 'shadow', log: () => {} });
   } finally { globalThis.fetch = realFetch; }
   if (auth) commitAuthority(auth, { log, now: () => end });
-  report.decisions = res.decisions; report.lazy = res.lazy; report.replay = { keys: replay.stats.keys, hits: replay.stats.hits, misses: replay.stats.misses, missed: replay.stats.missed.slice(0, 10) };
+  report.decisions = res.decisions; report.lazy = res.lazy; report.replay = { keys: replay.stats.keys, hits: replay.stats.hits, misses: replay.stats.misses, synthetic_404: replay.stats.synthetic, missed: replay.stats.missed.slice(0, 10) };
 
   // ---- the diff, per board and per row ----
   const own = new Set(ownNames);

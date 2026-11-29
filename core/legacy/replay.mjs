@@ -21,7 +21,10 @@ export class ReplayMiss extends Error {
  * rows: raw index rows ({ t, url, method, status, ct, sha256, req? }) in capture order; objectsDir: <raw>/objects.
  * -> { fetch, stats: { hits, misses, missed: [url...] } }. Each key's rows are served in capture order; after the last, the last repeats.
  */
-export function makeReplayFetch(rows, objectsDir, { from = null, to = null } = {}) {
+// A key the capture lacks is answered with a synthetic 404 by default (missAs: 404): the capture keeps only OK answers, so a request the
+// cycle made and got an error for (a provider trying a second URL after a 404) is absent; a 404 lets the source take the same fallback.
+// Still no network. missAs: 'throw' fails the read instead. Both are counted (misses; synthetic).
+export function makeReplayFetch(rows, objectsDir, { from = null, to = null, missAs = 404 } = {}) {
   const byKey = new Map();
   for (const r of rows) {
     if (!r?.url || !r.sha256) continue;
@@ -30,7 +33,7 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null } = {
     const k = keyOf(r.method, r.url, r.req ?? '');
     (byKey.get(k) ?? byKey.set(k, { rows: [], next: 0 }).get(k)).rows.push(r);
   }
-  const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0 };
+  const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0, synthetic: 0 };
   const body = (sha) => {
     const f = join(objectsDir, sha.slice(0, 2), `${sha}.gz`);
     if (!existsSync(f)) return null;
@@ -41,7 +44,12 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null } = {
     const method = init?.method || input?.method || 'GET';
     const k = keyOf(method, url, reqBody(init));
     const e = byKey.get(k);
-    if (!e) { stats.misses++; if (stats.missed.length < 50) stats.missed.push(`${String(method).toUpperCase()} ${url}`); throw new ReplayMiss(k); }
+    if (!e) {
+      stats.misses++; if (stats.missed.length < 50) stats.missed.push(`${String(method).toUpperCase()} ${url}`);
+      if (missAs === 'throw') throw new ReplayMiss(k);
+      stats.synthetic++;
+      return new Response('replay: not in the capture', { status: missAs, headers: { 'content-type': 'text/plain', 'x-replay': 'miss' } });
+    }
     const r = e.rows[Math.min(e.next, e.rows.length - 1)];
     e.next++;
     const b = body(r.sha256);
