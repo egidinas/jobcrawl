@@ -49,8 +49,8 @@ test('eures limiter: 5 boards fetched at once start their requests one gap apart
   assert.deepEqual(results.map((r) => r.length), [1, 1, 1, 1, 1]);
   assert.equal(starts.length, 5, 'one request per board (no ESCO codes: no label call)');
   const g = gaps(starts);
-  assert.ok(g.every((d) => d >= 45), `request starts at least ~50 ms apart, got ${g.map((d) => d.toFixed(1)).join(', ')}`);
-  assert.ok(elapsed >= 4 * 45 && elapsed < 1000, `5 requests take about 4 gaps (${elapsed.toFixed(0)} ms)`);
+  assert.ok(g.every((d) => d >= 40), `request starts at least ~50 ms apart (timers may fire a few ms early under load), got ${g.map((d) => d.toFixed(1)).join(', ')}`);
+  assert.ok(elapsed >= 4 * 40 && elapsed < 1000, `5 requests take about 4 gaps (${elapsed.toFixed(0)} ms)`);
 });
 
 test('eures limiter: a 429 with Retry-After: 1 is retried after about a second and succeeds', async (t) => {

@@ -42,7 +42,13 @@ function folderDump(dir) {
 const norm = (text, dir) => text.split(dir).join('<DATA>').split(JSON.stringify(dir).slice(1, -1)).join('<DATA>').split(dir.split('\\').join('/')).join('<DATA>')
   .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<T>').replace(/\b1\d{12}\b/g, '<EPOCH>')
   .replace(/"(ms|budget_ms|fetch_ms|took_ms|elapsed_ms|duration_ms)":\s*\d+/g, '"$1":<MS>').replace(/\d+(\.\d+)? (board-)?min(utes)?/g, '<MIN>').replace(/\b\d+ s\b/g, '<S>');
-const dump = (d) => Object.fromEntries(Object.entries(folderDump(d)).map(([k, v]) => [k, norm(v, d)]));
+// sitemap-cache-*.json is keyed by URL and written as the concurrent detail fetches finish, so its key order is a race, not an output:
+// compare it with sorted keys (CI flake on Linux, 29 Nov)
+const sortKeys = (name, text) => {
+  if (!/^sitemap-cache-.*\.json$/.test(name.split('/').pop())) return text;
+  try { const o = JSON.parse(text); return JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))); } catch { return text; }
+};
+const dump = (d) => Object.fromEntries(Object.entries(folderDump(d)).map(([k, v]) => [k, sortKeys(k, norm(v, d))]));
 
 // routes(on, ctx): the routing for a cycle (on = before the rollback point); default: the board's own entry, as live since 28 Nov.
 const boardRoutes = (on) => ({ allow_new: on, boards: { 'Board B': on ? 'new' : 'legacy' } });

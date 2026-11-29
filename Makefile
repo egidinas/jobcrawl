@@ -10,7 +10,7 @@ MAP_PYTHON ?= $(PYTHON)
 .PHONY: test crawl build embed publish map serve demo
 
 test:
-	node --test 'crawler/tests/*.test.mjs'
+	node --test 'crawler/tests/*.test.mjs' 'core/tests/*.test.mjs'
 	$(PYTHON) -m unittest discover tests
 
 crawl:
