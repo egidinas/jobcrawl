@@ -428,6 +428,12 @@ async function scan() {
   // the due boards, each provider's spread over the cycle (policy.mjs interleaveByProvider): boards that share a host (an ATS API,
   // EURES) do not run side by side, so a host's Crawl-delay or rate limit meets one board at a time
   const companies = interleaveByProvider(enabled.filter(due));
+  // Output authority for the new path (core/legacy/own-route.mjs): boards listed in routing.json "own_boards" with "own_armed": true are
+  // read by core/run-board.mjs and applied by core/legacy/board-processor.mjs. Off unless armed; then nothing in this file changes.
+  let OWN = null, ownMod = null;
+  if (process.env.JOBCRAWL_SHADOW && !flag('dry-run')) {
+    try { ownMod = await import('../core/legacy/own-route.mjs'); OWN = ownMod.ownBoards(); } catch (e) { console.error(`[own] off this cycle: ${e?.message ?? e}`); OWN = null; }
+  }
   const skipped = enabled.length - companies.length;
   const compiledFilters = prepareFilters(cfg);
   const titleRel = loadTitleRelease(cfg, CONFIG);
@@ -564,7 +570,7 @@ async function scan() {
     });
     const t0 = Date.now();
     try {
-      const fetchPromise = providers[r.provider].fetch(r.slug, entry);
+      const fetchPromise = OWN?.boards.has(entry.name) ? ownMod.ownRead(entry, { timeoutMs: ms }) : providers[r.provider].fetch(r.slug, entry);
       const jobs = await Promise.race([fetchPromise, timeoutPromise]);
       breaker.record(r.provider, bhost, true);
       return { entry, r, jobs, ms: Date.now() - t0, budget_ms: ms };
@@ -640,7 +646,22 @@ async function scan() {
     return [{ board: companies[i].name, listed: new Set(res.jobs.map((j) => j.url)), emptyOk,
       complete: !res.jobs.incomplete && !isCappedAnswer(n) && (n > 0 || emptyOk) }];
   }));
+  // owned boards (OWN): the same per-board step from core/legacy/board-processor.mjs, on this cycle's own objects
+  let ownProc = null, ownCtx = null, ownN = 0;
+  if (OWN) {
+    try {
+      const { makeBoardProcessor } = await import('../core/legacy/board-processor.mjs');
+      ownCtx = { companies, cfg, history, adm, lc, decide: authMod ? (b, u) => authMod.decide(AUTH, b, u) : null, reached: authMod ? (b) => authMod.reached(AUTH, b) : null,
+        compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg, guardState, crawlState, nowMs, stagger, date, at: () => new Date(), postedDate,
+        noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels, boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys,
+        simHashCache, saveJd, jdExists: (u) => existsSync(jdFile(u)), needLazyJd, fresh, triageRows, flags: { all: flag('all'), jd: flag('jd'), refreshOnly: flag('refresh-only') },
+        dryRun: flag('dry-run'), junkGate: PROFILE.junkGate, decisions: { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 },
+        counts: { gatedSg: 0, gatedProbation: 0 }, dirty: { labels: false, simHash: false, probation: false } };
+      ownProc = makeBoardProcessor(ownCtx);
+    } catch (e) { console.error(`[own] processor unavailable, the legacy step applies this cycle: ${e?.message ?? e}`); ownProc = null; ownCtx = null; }
+  }
   results.forEach((res, i) => {
+    if (ownProc && OWN.boards.has(companies[i].name)) { ownN++; return ownProc(res, i); }
     const name = companies[i].name;
     const tr = (extra) => { const row = { ts: new Date().toISOString(), board: name, provider: res?.provider ?? res?.r?.provider ?? companies[i].provider ?? '?', host: res?.host ?? hostOf(companies[i], res?.r?.slug), ...(Number.isFinite(res?.ms) ? { ms: res.ms, budget_ms: res.budget_ms } : {}), ...extra }; triageRows.push(row); return row; };
     // the triage row is written first: with lc null (MADE_LIFECYCLE off) the optional call skipped its arguments, so skipped and failed
@@ -906,6 +927,13 @@ async function scan() {
     if (held) problems.push(`LIFECYCLE ${name}: ${held} missing roles kept open (under the miss count or the time floor)`);
   });
 
+  if (ownCtx) {
+    if (ownCtx.dirty.labels) labelsDirty = true;
+    if (ownCtx.dirty.simHash) simHashDirty = true;
+    if (ownCtx.dirty.probation) probationDirty = true;
+    gatedSg += ownCtx.counts.gatedSg; gatedProbation += ownCtx.counts.gatedProbation;
+    console.log(`[own] boards owned ${OWN.boards.size}, applied by the new path ${ownN}, closes by the new state ${ownCtx.decisions.closed_by_new}, kept open ${ownCtx.decisions.kept_by_new}, legacy rule ${ownCtx.decisions.legacy_rule}${OWN.refused.length ? `, refused (not pinned new) ${OWN.refused.length}` : ''}`);
+  }
   if (needLazyJd.length && !flag('dry-run')) {
     // Providers with their own fetchDescription go first. Everything else falls back to reading the job page itself
     // (pageDescription), at most GENERIC_JD_PER_CYCLE per cycle so the backfill of long-open roles spreads over cycles, and never

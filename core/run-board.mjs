@@ -30,7 +30,9 @@ export async function readBoard(entry, { providers = defaultProviders, resolve =
       ms: Date.now() - t0, provider: r.provider, slug: r.slug };
   } catch (e) {
     const tri = classifyError(e);
-    return { ok: false, items: [], error: { cls: tri.cls, detail: tri.detail ?? String(e?.message ?? e) }, ms: Date.now() - t0, provider: r.provider, slug: r.slug };
+    const error = { cls: tri.cls, detail: tri.detail ?? String(e?.message ?? e) };
+    Object.defineProperty(error, 'raw', { value: e, enumerable: false });   // the original error, for a caller that classifies it itself (core/legacy/own-route.mjs)
+    return { ok: false, items: [], error, ms: Date.now() - t0, provider: r.provider, slug: r.slug };
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', onOuter); ac.abort(); }
 }
 
