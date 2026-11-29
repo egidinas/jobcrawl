@@ -44,7 +44,9 @@ const norm = (text, dir) => text.split(dir).join('<DATA>').split(JSON.stringify(
   .replace(/"(ms|budget_ms|fetch_ms|took_ms|elapsed_ms|duration_ms)":\s*\d+/g, '"$1":<MS>').replace(/\d+(\.\d+)? (board-)?min(utes)?/g, '<MIN>').replace(/\b\d+ s\b/g, '<S>');
 const dump = (d) => Object.fromEntries(Object.entries(folderDump(d)).map(([k, v]) => [k, norm(v, d)]));
 
-async function scenario({ rollbackAt = null, extraEnv = {} } = {}) {
+// routes(on, ctx): the routing for a cycle (on = before the rollback point); default: the board's own entry, as live since 28 Nov.
+const boardRoutes = (on) => ({ allow_new: on, boards: { 'Board B': on ? 'new' : 'legacy' } });
+async function scenario({ rollbackAt = null, extraEnv = {}, routes = boardRoutes, ledger = null } = {}) {
   const server = await serve();
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -56,7 +58,10 @@ async function scenario({ rollbackAt = null, extraEnv = {} } = {}) {
     const plain = join(dir, 'plain', 'data'), auth = join(dir, 'auth', 'data'), store = join(dir, 'store');
     mkdirSync(plain, { recursive: true }); mkdirSync(auth, { recursive: true });
     const routing = join(dir, 'routing.json');
-    const route = (on) => writeFileSync(routing, JSON.stringify({ schema: 'routing/v1', allow_new: on, boards: { 'Board B': on ? 'new' : 'legacy' } }));
+    const ledgerFile = join(dir, 'ledger.json');
+    // ledger(): the Board B ledger record for this cycle (null: no ledger file at all)
+    const writeLedger = () => { const rec = ledger?.(); if (rec) writeFileSync(ledgerFile, JSON.stringify({ schema: 'ledger/v1', boards: { 'Board B': rec } })); };
+    const route = (on) => writeFileSync(routing, JSON.stringify({ schema: 'routing/v1', ...routes(on, { ledgerFile }) }));
     const env = { JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: routing, JOBCRAWL_SHADOW_DATA: store, ...extraEnv };
     // cycle 6 lists role 6 with a tracking parameter, cycle 7 without it: the same posting id, another url (legacy closes the old row)
     const cycles = [[1, 2, 3], [1, 2], [1, 2, 4], [], [1, 5], [5, '6?utm_source=feed'], [5, 6, 7], [5, 7]];
@@ -64,6 +69,7 @@ async function scenario({ rollbackAt = null, extraEnv = {} } = {}) {
     for (const [k, jobs] of cycles.entries()) {
       JOBS = jobs;
       route(rollbackAt === null || k < rollbackAt);
+      writeLedger();
       const a = await crawl(prof, plain);
       assert.equal(a.status, 0, a.err);
       const b = await crawl(prof, auth, env);
@@ -89,6 +95,57 @@ test('authority swap: identical public outputs over 7 cycles (closes, an empty a
 test('kill switch: boards routed new, JOBCRAWL_ROUTE_KILL=1: no authority, identical outputs', async () => {
   const { logs } = await scenario({ extraEnv: { JOBCRAWL_ROUTE_KILL: '1' } });
   for (const l of logs) assert.doesNotMatch(l, /\[authority\]/);
+});
+
+// ---- wide routes (end state: provider / default `new`, routing.json wide_new) ----
+const passes = (n) => () => ({ provider: 'sitemap', parity: Array.from({ length: n }, () => ({ t: new Date().toISOString(), verdict: 'pass' })) });
+const wide = (shape, mode, extra = {}) => (on, { ledgerFile }) => ({ allow_new: true, wide_new: mode, ledger: ledgerFile, ...extra,
+  ...(shape === 'default' ? { default: on ? 'new' : 'legacy' } : { providers: { sitemap: on ? 'new' : 'shadow' } }) });
+
+test('wide: default new + wide_new eligible, board eligible in the ledger: the new path decides, outputs identical', async () => {
+  const { logs, store } = await scenario({ routes: wide('default', 'eligible'), ledger: passes(3) });
+  const closed = logs.map((l) => Number((l.match(/closed by the new path (\d+)/) ?? [])[1] ?? 0));
+  assert.ok(closed.reduce((a, b) => a + b, 0) >= 2, `the new path decided closes: ${JSON.stringify(closed)}`);
+  assert.match(logs[1], /boards routed new 1, decided 1 .*wide routes \(eligible\) seen 1, taken 1, not yet eligible 0, ledger unreadable 0/);
+  for (const l of logs) assert.doesNotMatch(l, /provider routes refused [1-9]/);
+  assert.ok(openBoard(store, 'Board B').seq > 0);
+});
+
+test('wide: provider new, board NOT eligible (2 passes): legacy rule for the board, counted, still shadowed, outputs identical', async () => {
+  const { logs, store } = await scenario({ routes: wide('provider', 'eligible'), ledger: passes(2) });
+  for (const l of logs) {
+    assert.doesNotMatch(l, /closed by the new path [1-9]/);
+    assert.match(l, /boards routed new 0, decided 0 .*wide routes \(eligible\) seen 1, taken 0, not yet eligible 1/);
+  }
+  assert.ok(openBoard(store, 'Board B').seq > 0, 'the shadow hook kept the board state growing (parity can still be earned)');
+  assert.match(logs[1], /\[shadow\] boards shadowed 1/);
+});
+
+test('wide: no ledger file: every wide board on the legacy rule (logged), never dropped, outputs identical', async () => {
+  const { logs } = await scenario({ routes: wide('default', 'eligible'), ledger: null });
+  for (const l of logs) { assert.match(l, /ledger not readable/); assert.match(l, /ledger unreadable 1/); assert.doesNotMatch(l, /closed by the new path [1-9]/); }
+});
+
+test('wide: wide_new off (the default): provider/default new is refused as before, outputs identical', async () => {
+  const { logs } = await scenario({ routes: (on, c) => { const r = wide('default', 'eligible')(on, c); delete r.wide_new; return r; }, ledger: passes(3) });
+  assert.match(logs[1], /provider routes refused 1$/m);
+  for (const l of logs) assert.doesNotMatch(l, /wide routes/);
+});
+
+test('wide: kill switch in the file with default new: no authority line, outputs identical', async () => {
+  const { logs } = await scenario({ routes: wide('default', 'eligible', { kill_switch: true }), ledger: passes(3) });
+  for (const l of logs) assert.doesNotMatch(l, /\[authority\]/);
+});
+
+test('wide: kill switch by env with default new: no authority line, outputs identical', async () => {
+  const { logs } = await scenario({ routes: wide('default', 'baseline'), ledger: passes(3), extraEnv: { JOBCRAWL_ROUTE_KILL: '1' } });
+  for (const l of logs) assert.doesNotMatch(l, /\[authority\]/);
+});
+
+test('wide: default new, rollback to legacy after 3 cycles: outputs identical, no authority after the switch back', async () => {
+  const { logs } = await scenario({ routes: wide('default', 'eligible'), ledger: passes(3), rollbackAt: 3 });
+  assert.match(logs[1], /boards routed new 1/);
+  for (const l of logs.slice(3)) assert.doesNotMatch(l, /\[authority\]/);
 });
 
 test('rollback drill: routed new for 3 cycles, then back to legacy: outputs stay identical, no false departures', async () => {

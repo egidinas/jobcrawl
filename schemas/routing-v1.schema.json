@@ -9,6 +9,8 @@
     "schema": { "const": "routing/v1" },
     "kill_switch": { "type": "boolean" },
     "allow_new": { "type": "boolean" },
+    "wide_new": { "enum": ["off", "eligible", "baseline"], "description": "Whether the authority path takes a board whose 'new' comes from a provider route or the default: off (refused, the default), eligible (eligible in the ledger), baseline (any board with a shadow state)." },
+    "ledger": { "type": "string", "minLength": 1, "description": "Migration ledger (ledger/v1) read for wide_new eligible; else env JOBCRAWL_LEDGER." },
     "default": { "enum": ["legacy", "shadow", "new"] },
     "providers": { "type": "object", "additionalProperties": { "enum": ["legacy", "shadow", "new"] } },
     "boards": { "type": "object", "additionalProperties": { "enum": ["legacy", "shadow", "new"] } }

@@ -11,13 +11,23 @@
 // legacy code did not get to — incomplete, failed, held by the liveness guard — is not committed: the new path saw nothing either).
 // Fallbacks to the legacy decision, counted per board: an empty answer without the provider's empty-OK signal (the legacy crawl closes
 // on it, the new path does not count it as complete), and a row the new state does not know.
-import { existsSync } from 'node:fs';
+//
+// Wide routes (end state of the migration, 2026-11-29): a board whose `new` comes from a provider route or from the default (not from its
+// own boards entry) is taken only when routing.json says so with "wide_new" (default "off": such a board is refused and counted, as
+// before). "eligible": the board must be eligible in the migration ledger (routing.json "ledger": <file>, else env JOBCRAWL_LEDGER;
+// eligibility recomputed from its parity records now, never the stored flag; a missing or unreadable ledger = no wide board taken);
+// "baseline": any wide board with a shadow state. A wide board that is not taken falls back to the legacy rule for the whole board,
+// counted (not eligible / no ledger) and never refused; it stays with the shadow hook, so its state and parity keep growing. A board
+// pinned in "boards" (legacy or shadow) keeps its pin; the kill switch wins over everything.
+import { existsSync, readFileSync } from 'node:fs';
 import { loadRouting, routeFor } from './router.mjs';
+import { isEligible } from './ledger.mjs';
 import { applyRun, isComplete } from '../delta/board-delta.mjs';
 import { postingId } from '../id.mjs';
 import { commitRun, lease, openBoard } from '../state/board-store.mjs';
 import { runOfLegacyResult, shadowRoot, armed, heapHeadroomMb } from './shadow-hook.mjs';
 
+export const WIDE_MODES = ['off', 'eligible', 'baseline'];
 const NO_GUARD = Object.freeze({ minOpen: Infinity, keepRatio: 0, confirm: 1 });
 const MIN_HEADROOM_MB = 256;
 
@@ -25,7 +35,7 @@ const MIN_HEADROOM_MB = 256;
  * { boards: Map(board -> decision), summary } when boards are routed `new` (a line is always printed for such a cycle by
  * commitAuthority, also when none of them could be read); null when nothing is routed `new` or the switch is off. Never throws: a
  * board whose setup fails goes to the legacy rule alone (its lease released), the others keep the new path.
- * Only a board route counts: a provider routed `new` is refused (routing.json boards: { "<name>": "new" } is the only way in).
+ * A board route always counts; a provider or default route only with routing.json "wide_new" (see the header), else it is refused.
  */
 export async function prepareAuthority({ dataDir, companies, results, history, env = process.env, now = () => new Date(), log = console.log, headroom = heapHeadroomMb }) {
   let routing, root;
@@ -36,7 +46,18 @@ export async function prepareAuthority({ dataDir, companies, results, history, e
     root = shadowRoot(dataDir, env);
   } catch (e) { log(`[authority] off this cycle: ${e?.message ?? e}`); return null; }
   const boards = new Map();
-  const summary = { boards: 0, routed: 0, no_baseline: 0, busy: 0, skipped: 0, setup_failed: 0, provider_new_refused: 0, low_memory: 0 };
+  const summary = { boards: 0, routed: 0, no_baseline: 0, busy: 0, skipped: 0, setup_failed: 0, provider_new_refused: 0, low_memory: 0,
+    wide_mode: WIDE_MODES.includes(routing.wide_new) ? routing.wide_new : 'off', wide: 0, wide_taken: 0, wide_not_eligible: 0, wide_no_ledger: 0 };
+  let ledgerBoards;   // undefined: not read yet; null: unreadable (no wide board taken)
+  const ledgerOf = () => {
+    if (ledgerBoards !== undefined) return ledgerBoards;
+    const file = routing.ledger || env.JOBCRAWL_LEDGER || '';
+    try {
+      if (!file) throw new Error('no ledger configured (routing.json "ledger" or JOBCRAWL_LEDGER)');
+      ledgerBoards = JSON.parse(readFileSync(file, 'utf8')).boards ?? {};
+    } catch (e) { ledgerBoards = null; log(`[authority] wide routes: ledger not readable, every wide board on the legacy rule this cycle: ${e?.message ?? e}`); }
+    return ledgerBoards;
+  };
   const minHeadroom = Number(env.JOBCRAWL_SHADOW_MIN_HEADROOM_MB) || MIN_HEADROOM_MB;
   for (let i = 0; i < companies.length; i++) {
     const entry = companies[i], res = results[i];
@@ -44,7 +65,18 @@ export async function prepareAuthority({ dataDir, companies, results, history, e
     try {
       const provider = res?.r?.provider ?? res?.provider ?? entry.provider ?? null;
       if (routeFor(routing, { board: entry.name, provider }, env).route !== 'new') continue;
-      if (!(routing.boards && Object.hasOwn(routing.boards, entry.name) && routing.boards[entry.name] === 'new')) { summary.provider_new_refused++; continue; }
+      if (!(routing.boards && Object.hasOwn(routing.boards, entry.name) && routing.boards[entry.name] === 'new')) {
+        // a wide route (provider or default): refused unless wide_new is on; checked before any lease or store read (cheap for many boards)
+        if (summary.wide_mode === 'off') { summary.provider_new_refused++; continue; }
+        summary.wide++;
+        if (summary.wide_mode === 'eligible') {
+          const led = ledgerOf();
+          if (!led) { summary.wide_no_ledger++; continue; }
+          const rec = Object.hasOwn(led, entry.name) ? led[entry.name] : null;
+          if (!rec || !isEligible(rec.parity ?? [], now().getTime())) { summary.wide_not_eligible++; continue; }
+        }
+        summary.wide_taken++;
+      }
       summary.routed++;
       const run = runOfLegacyResult(res);
       if (!run || !run.ok) { summary.skipped++; continue; }                 // a failed read closes nothing on either path
@@ -70,7 +102,7 @@ export async function prepareAuthority({ dataDir, companies, results, history, e
     } catch (e) { summary.setup_failed++; log(`[authority] ${entry?.name}: setup failed, legacy rule this cycle: ${e?.message ?? e}`); }
     finally { if (release) { try { release(); } catch {} } }
   }
-  if (!summary.routed && !summary.provider_new_refused) return null;
+  if (!summary.routed && !summary.provider_new_refused && !summary.wide) return null;
   return { root, boards, summary };
 }
 
@@ -125,7 +157,7 @@ export function commitAuthority(auth, { log = console.log, now = () => new Date(
     finally { try { b.release(); } catch {} }
   }
   const all = s.routed && !s.boards ? ' (all routed boards unread or unusable)' : '';
-  log(`[authority] boards routed new ${s.routed}, decided ${s.boards}${all} (committed ${s.committed}, not reached ${s.not_reached}, errors ${s.errors}), closed by the new path ${s.closed}, kept open ${s.kept}, legacy fallback rows ${s.fallback}, no baseline ${s.no_baseline}, lease busy ${s.busy}, failed reads ${s.skipped}, setup failed ${s.setup_failed}, low memory ${s.low_memory}, provider routes refused ${s.provider_new_refused}`);
+  log(`[authority] boards routed new ${s.routed}, decided ${s.boards}${all} (committed ${s.committed}, not reached ${s.not_reached}, errors ${s.errors}), closed by the new path ${s.closed}, kept open ${s.kept}, legacy fallback rows ${s.fallback}, no baseline ${s.no_baseline}, lease busy ${s.busy}, failed reads ${s.skipped}, setup failed ${s.setup_failed}, low memory ${s.low_memory}, provider routes refused ${s.provider_new_refused}${s.wide_mode !== 'off' || s.wide ? `, wide routes (${s.wide_mode}) seen ${s.wide}, taken ${s.wide_taken}, not yet eligible ${s.wide_not_eligible}, ledger unreadable ${s.wide_no_ledger}` : ''}`);
   return s;
 }
 
