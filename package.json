@@ -64,5 +64,6 @@
     "test:core": "node --test core/tests/*.test.mjs",
     "prepublishOnly": "npm test"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "optionalDependencies": { "sqlite-vec": "0.1.9" }
 }

@@ -85,7 +85,11 @@ commands (phase 0):
                                              the lineage outbox (row 2B.4): committed stage values (and vectors) of added or changed postings as
                                              NDJSON files with posting id, stage@version, cache key, basis; deletes for purged postings; at least
                                              once (row_id). The atlas pack's sink "atlasdb" feeds the atlasdb importer (docs/ATLAS_PACK.md)
-  similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--json]
+  similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--accel auto|off] [--json]
+                                             nearest postings by stored vectors; uses the optional sqlite-vec index when a fresh one exists
+  vec-index --data <dir> [--stage <id>] [--rebuild] [--status] [--json]
+                                             build or update the optional sqlite-vec index (<data>/vec-index.sqlite, a rebuildable cache;
+                                             needs the sqlite-vec extension: npm optionalDependency, or JOBCRAWL_SQLITE_VEC=<path>)
                                              the k nearest postings by cosine over the stored vectors (row 2B.2, docs/EMBED.md): brute force in
                                              JS, streamed; --dims compares on the first n values (Matryoshka). Read-only; needs an embed stage run
   mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v1|v2] [--llm <llm.json> [--llm-allow-remote]]
@@ -833,10 +837,27 @@ switch (cmd) {
     let store;
     try { store = await openReadOnlyStore(data, { kind: 'sqlite' }); } catch (e) { fail(e.message, 4); }
     let res;
-    try { res = (await import('../core/stages/similar.mjs')).similarPostings(store, id, { k: wholeN('k', 10), stage: opt('stage') ?? null, dims: wholeN('dims', null), status: opt('status', 'open') }); }
+    if (opt('accel') && !['auto', 'off'].includes(opt('accel'))) fail(`--accel expects auto or off (got "${opt('accel')}")`);
+    try { res = await (await import('../core/stages/vec-index.mjs')).similarAuto(store, id, { k: wholeN('k', 10), stage: opt('stage') ?? null, dims: wholeN('dims', null), status: opt('status', 'open'), accel: opt('accel', 'auto') }); }
     catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
     store.close();
-    out(res, [`${res.id}: ${res.compared} compared (${res.stage}, ${res.model}, ${res.dims}/${res.dim} dims${res.skipped_other_model ? `, ${res.skipped_other_model} of another model skipped` : ''})`, ...res.results.map((r) => `${r.score.toFixed(4)}	${r.id}	${r.title ?? ''}	${r.company ?? ''}	${r.location ?? ''}`)].join('\n'));
+    out(res, [`${res.id}: ${res.compared} compared${res.accel?.used === 'sqlite-vec' ? ' (sqlite-vec)' : ''} (${res.stage}, ${res.model}, ${res.dims}/${res.dim} dims${res.skipped_other_model ? `, ${res.skipped_other_model} of another model skipped` : ''})`, ...res.results.map((r) => `${r.score.toFixed(4)}	${r.id}	${r.title ?? ''}	${r.company ?? ''}	${r.location ?? ''}`)].join('\n'));
+    break;
+  }
+  case 'vec-index': {
+    const data = guardDataDir(opt('data') ?? process.env.JOBCRAWL_DATA);
+    const V = await import('../core/stages/vec-index.mjs');
+    const store = await openStoreOr(data, 'sqlite');
+    try {
+      if (flag('status')) {
+        const st = await V.vecIndexStatus(store);
+        out(st, st.indexes ? st.indexes.map((x) => `${x.stage}\t${x.model}\tdim ${x.dim}\t${x.count} indexed of ${x.store_count}\t${x.fresh ? 'fresh' : 'STALE'}`).join('\n') : (st.extension.available ? 'no index (run: jobcrawl vec-index --data <dir>)' : `sqlite-vec not available: ${st.extension.reason}`));
+      } else {
+        const res = await V.buildVecIndex(store, { stage: opt('stage') ?? null, rebuild: flag('rebuild'), log: (l) => { if (!JSON_OUT) console.error(l); } });
+        out(res, `${res.path}: ${res.indexes.map((x) => `${x.stage} ${x.model} ${x.count} vectors`).join('; ')} (sqlite-vec from ${res.extension.source})`);
+      }
+    } catch (e) { store.close(); fail(e.message, e?.name === 'StageError' ? 2 : 4); }
+    store.close();
     break;
   }
   case 'stages': {

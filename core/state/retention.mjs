@@ -16,7 +16,8 @@
 //              than N days ago is dropped, metadata kept. events_days: events older than N days are compacted away; the highest compacted
 //              event_id is the store's events_floor, and a bookmark below it gets a BOOKMARK_EXPIRED error (never a silent gap).
 // compact      applies the retention, then gives the pages back (incremental_vacuum, or VACUUM for a store created before auto_vacuum was on).
-import { statSync } from 'node:fs';
+import { statSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { idForKey, sha256 } from '../id.mjs';
 import { DELTA_SCHEMA, isComplete } from '../delta/board-delta.mjs';
 import { PRODUCER } from '../compat/envelope.mjs';
@@ -206,7 +207,12 @@ export function purge(store, { url, id, board, reason = null, dryRun = false, no
     for (const h of purgeHooks) h({ db, ids, boards: [...new Set(rows.map((r) => r.board))] });
     return sum;
   };
-  return dryRun ? store.readTransaction(work) : store.withTransaction(work);
+  if (dryRun) return store.readTransaction(work);
+  const sum = store.withTransaction(work);
+  // the optional sqlite-vec index (core/stages/vec-index.mjs) is a rebuildable cache beside the store that holds copies of the vectors:
+  // a takedown removes it (it is rebuilt by `jobcrawl vec-index`), so no purged vector survives on disk
+  if (sum.ids?.length && store.root) for (const sfx of ['', '-wal', '-shm', '-journal']) { try { rmSync(join(store.root, `vec-index.sqlite${sfx}`), { force: true }); } catch { /* best effort: a stale index is also refused by its own staleness check */ } }
+  return sum;
 }
 
 // ---- retention and compaction -----------------------------------------------------------------------------------------------------------

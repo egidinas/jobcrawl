@@ -200,9 +200,9 @@ function similarPostingsTool(store) {
       dims: { type: 'integer', minimum: 1, maximum: 8192, description: 'compare on the first n values (Matryoshka)' },
       status: { type: 'string', enum: ['open', 'all'] } } },
     async handler({ id, k, stage, dims, status = 'open' }) {
-      const { similarPostings } = await import('../stages/similar.mjs');
+      const { similarAuto } = await import('../stages/vec-index.mjs');   // the sqlite-vec index when a fresh one exists, else the JS scan; read-only
       let res;
-      try { res = similarPostings(store, id, { k: clampLimit(k, 10), stage, dims, status }); }
+      try { res = await similarAuto(store, id, { k: clampLimit(k, 10), stage, dims, status }); }
       catch (e) { if (e?.name === 'StageError') return fail(cleanString(e.message, 300)); throw e; }
       const rows = res.results.map((r) => ({ ...capRow({ id: r.id, title: r.title, company: r.company, location: r.location, url: r.url }), score: r.score, untrusted: true }));
       return { data: markUntrusted(fit({ id: res.id, stage: res.stage, model: res.model, dims: res.dims, compared: res.compared, results: rows }, 'results')) };

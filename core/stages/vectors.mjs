@@ -15,6 +15,8 @@ export const VECTOR_DDL = `
 CREATE TABLE IF NOT EXISTS vectors (id TEXT NOT NULL, stage TEXT NOT NULL, cache_key TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL,
   dtype TEXT NOT NULL, blob BLOB NOT NULL, t TEXT NOT NULL, PRIMARY KEY (stage, id, cache_key)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS vectors_id ON vectors (id);
+-- narrow covering index: the staleness check of the optional sqlite-vec index (count and newest t per stage/model/dim) must not read the blobs
+CREATE INDEX IF NOT EXISTS vectors_sm ON vectors (stage, model, dim, t);
 `;
 export const DTYPES = Object.freeze(['f32', 'f16', 'int8']);
 const hasTable = (db, name) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
