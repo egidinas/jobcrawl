@@ -18,7 +18,7 @@ log() { echo "$(date -Is) $*" >> "$R/rolling.log"; }
 [ -f "$R/last_step_at" ] || { date +%s > "$R/last_step_at"; echo 0 > "$R/last_step"; log "started: judging cycles from now on"; }
 last=$(cat "$R/last_step" 2>/dev/null || echo 0); t0=$(cat "$R/last_step_at" 2>/dev/null || echo 0)
 touch "$R/checked.txt"
-new_boards() { python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new"))' "$ROUTING"; }
+new_boards() { python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new" and "|" not in b))' "$ROUTING"; }
 
 # 1. judge finished cycles that started after the last step
 for c in $(ls "$CYCLES"/cycle_*.log 2>/dev/null | sort); do
@@ -34,7 +34,7 @@ for c in $(ls "$CYCLES"/cycle_*.log 2>/dev/null | sort); do
   else
     RJ="$ROUTING"
   fi
-  chk=$(node "$OPS/authority-check.mjs" "$c" --routing "$RJ" --boards "$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new"))' "$RJ")"); rc=$?
+  chk=$(node "$OPS/authority-check.mjs" "$c" --routing "$RJ" --boards "$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new" and "|" not in b))' "$RJ")"); rc=$?
   echo "$c" >> "$R/checked.txt"
   log "cycle $(basename "$c"): exit $rc ${chk:0:400}"
   if [ "$rc" = 2 ]; then
