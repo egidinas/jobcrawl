@@ -95,7 +95,7 @@ test('own-path shadow: replayed read + own state + legacy-files writer = the leg
     assert.deepEqual(tree(data), dataBefore, 'the live data folder is untouched');
     assert.deepEqual(tree(s1.dir), preBefore, 'the pre snapshot (hard links) is untouched');
     assert.equal(rep.boards_owned, 2);
-    assert.deepEqual(rep.input, { same: 2, count_differs: 0, replay_failed: 0, legacy_failed: 0, both_failed: 0, skipped: 0 });
+    assert.deepEqual(rep.input, { same: 2, count_differs: 0, replay_failed: 0, legacy_failed: 0, both_failed: 0, skipped: 0, budget_cut_adopted: 0 });
     assert.deepEqual(rep.classes, {}, JSON.stringify(rep.classes, null, 1));
     assert.equal(rep.boards_identical, 2);
     const h = rep.files['scan-history.tsv'];
