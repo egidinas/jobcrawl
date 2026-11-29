@@ -104,6 +104,9 @@ test('own-path shadow: replayed read + own state + legacy-files writer = the leg
     assert.equal(rep.files['last-new.json'].identical, 2);
     assert.ok(rep.files.jd.own_written >= 2 && rep.files.jd.differ === 0 && rep.files.jd.legacy_only === 0, JSON.stringify(rep.files.jd));
     for (const f of ['lifecycle/state.json', 'admit-state.json', 'job-meta.json']) assert.equal(rep.files[f].identical, rep.files[f].compared, `${f}: ${JSON.stringify(rep.files[f])}`);
+    const ev = rep.files['lifecycle events'];
+    assert.ok(ev.legacy > 0 && ev.identical === ev.legacy && ev.own === ev.legacy, `lifecycle events: ${JSON.stringify(ev)}`);
+    for (const k of ['open -> gone', 'open -> extra', 'new row (open)']) assert.ok(rep.transitions[k]?.n >= 2 && rep.transitions[k].identical === rep.transitions[k].n, `${k}: ${JSON.stringify(rep.transitions)}`);
     assert.ok(rep.decisions.closed_by_new >= 2, `the closes of job 2 come from the own state: ${JSON.stringify(rep.decisions)}`);
   } finally { server.close(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });

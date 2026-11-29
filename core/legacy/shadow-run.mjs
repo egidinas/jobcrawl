@@ -183,6 +183,10 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   // ---- the new path's state: its own store; a board without state gets the legacy history as its baseline ----
   const storeRoot = join(out, 'store');
   mkdirSync(storeRoot, { recursive: true });
+  // the store applies cycles in order: a pair older than (or equal to) the last applied cycle is refused
+  const markFile = join(out, 'store-cycle.json');
+  const mark = readJson(markFile, {});
+  if (mark.last_post && mark.last_post >= cycle) throw new Error(`the own store already applied cycle ${mark.last_post}; refusing the older or equal cycle ${cycle} (reset ${storeRoot} to replay)`);
   const noState = ownNames.filter((n) => { const s = openBoard(storeRoot, n); return !s.baseline && s.seq === 0 && !Object.keys(s.postings).length; });
   if (noState.length) { const s = await importBaseline({ historyFile: join(pre, 'scan-history.tsv'), root: storeRoot, boards: noState, at: crawlStart.toISOString() }); log(`store: baseline for ${noState.length} boards: ${JSON.stringify(s)}`); }
   const { loadHistory } = await import('./filters.mjs');
@@ -205,6 +209,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
       lazyJd, env: { MADE_LIFECYCLE: 'shadow' }, lifecycleMode: 'shadow', log: () => {} });
   } finally { globalThis.fetch = realFetch; }
   if (auth) commitAuthority(auth, { log, now: () => end });
+  writeFileSync(markFile, JSON.stringify({ last_post: cycle, at: new Date().toISOString() }) + '\n');
   report.decisions = res.decisions; report.lazy = res.lazy; report.replay = { keys: replay.stats.keys, hits: replay.stats.hits, misses: replay.stats.misses, synthetic_404: replay.stats.synthetic, missed: replay.stats.missed.slice(0, 10) };
 
   // ---- the diff, per board and per row ----
@@ -233,6 +238,22 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
     cls(`history: ${d}${inp === 'same' ? '' : ` [input: ${inp.split(' (')[0]}]`}`, board, { url: u, legacy: a ? HEADER.map((h) => a[h]).slice(4).join('|') : null, own: b ? HEADER.map((h) => b[h]).slice(4).join('|') : null });
   }
   report.files['scan-history.tsv'] = rowsSum;
+  // what the legacy crawl did to each compared row this cycle (pre -> post), with how many of each the own path matched: the identical
+  // share means little for rows that did not change, so every transition is counted separately
+  {
+    const preRows = await pickRows(join(pre, 'scan-history.tsv'), urls, own);
+    const tt = {};
+    for (const u of new Set([...ownRows.keys(), ...legacyRows.keys()])) {
+      const a = legacyRows.get(u), b = ownRows.get(u), p = preRows.get(u);
+      const board = boardOfUrl.get(u) ?? boardOfCompany((a ?? b).company);
+      if (!own.has(board)) continue;
+      const k = !p ? (a ? `new row (${a.status})` : 'no legacy row') : !a ? `row left the history (${p.status})`
+        : p.status !== a.status ? `${p.status} -> ${a.status}` : p.last_seen !== a.last_seen ? `${a.status}, seen again` : `${a.status}, untouched`;
+      const x = (tt[k] ??= { n: 0, identical: 0 });
+      x.n++; if (!rowDiff(a, b)) x.identical++;
+    }
+    report.transitions = tt;
+  }
   // last-new.json: the rows of the owned boards
   const lnLegacy = (readJson(join(post, 'last-new.json'), {}).rows ?? []).filter((r) => urls.has(r.url) || own.has(boardOfCompany(r.company)));
   const lnOwn = (readJson(join(work, 'last-new.json'), {}).rows ?? []).filter((r) => urls.has(r.url) || own.has(boardOfCompany(r.company)));
@@ -262,6 +283,27 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
     cls(`jd: legacy ${v.created ? 'created' : 'rewrote'} a file the own writer did not`, board, { file: f, url: u });
   }
   report.files.jd = jdSum;
+  // title-released.tsv: the owned urls' release dates
+  {
+    const rd = (f) => { const m = new Map(); if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n').slice(1)) { const [u, d] = l.split('\t'); if (u && urls.has(u)) m.set(u, d); } return m; };
+    const A = rd(join(post, 'title-released.tsv')), B = rd(join(work, 'title-released.tsv'));
+    const s = { compared: 0, identical: 0 };
+    for (const u of new Set([...A.keys(), ...B.keys()])) { s.compared++; if (A.get(u) === B.get(u)) s.identical++; else cls('title-released: entry differs', boardOfUrl.get(u) ?? '?', { url: u, legacy: A.get(u) ?? null, own: B.get(u) ?? null }); }
+    report.files['title-released.tsv'] = s;
+  }
+  // lifecycle event lines of the owned boards (time stamps and fetch ids left out; a multiset of lines)
+  {
+    const lines = (files) => { const m = new Map(); for (const f of files) for (const l of readIndexRows(f).rows) { if (!own.has(l.board)) continue; const { ts, fetch_id, ...rest } = l; const k = JSON.stringify(rest); m.set(k, (m.get(k) ?? 0) + 1); } return m; };
+    const lcPost = join(post, 'lifecycle');
+    const A = lines(existsSync(lcPost) ? readdirSync(lcPost).filter((f) => /^ev-.*\.jsonl$/.test(f)).map((f) => join(lcPost, f)) : []);
+    const evRoot = join(work, 'lifecycle', 'events'), own2 = [];
+    if (existsSync(evRoot)) for (const d of readdirSync(evRoot)) for (const f of readdirSync(join(evRoot, d))) if (statSync(join(evRoot, d, f)).nlink === 1) own2.push(join(evRoot, d, f));
+    const B = lines(own2);
+    const s = { legacy: 0, own: 0, identical: 0 };
+    for (const [k, n] of A) { s.legacy += n; s.identical += Math.min(n, B.get(k) ?? 0); if ((B.get(k) ?? 0) < n) { const l = JSON.parse(k); cls(`lifecycle events: legacy ${l.kind} line missing in own`, l.board, l.url ? { url: l.url } : { line: k.slice(0, 200) }); } }
+    for (const [k, n] of B) { s.own += n; if ((A.get(k) ?? 0) < n) { const l = JSON.parse(k); cls(`lifecycle events: own ${l.kind} line not in legacy`, l.board, l.url ? { url: l.url } : { line: k.slice(0, 200) }); } }
+    report.files['lifecycle events'] = s;
+  }
   // small per-board state files: the owned boards' keys
   for (const f of ['crawl-state.json', 'source-health.json', 'liveness-guard.json', 'probation-state.json']) {
     const a = readJson(join(post, f), {}), b = readJson(join(work, f), {});
@@ -361,7 +403,7 @@ async function main() {
     const snaps = readdirSync(root).filter((f) => /^\d{8}T\d{6}Z$/.test(f)).sort();
     const done = new Set(readdirSync(join(out, 'reports')).map((f) => f.replace(/\.json$/, '')));
     for (let i = 1; i < snaps.length; i++) if (!done.has(snaps[i])) pairs.push([join(root, snaps[i - 1]), join(root, snaps[i]), snaps[i]]);
-    if (opt('max')) pairs = pairs.slice(-Number(opt('max')));
+    if (opt('max')) pairs = pairs.slice(0, Number(opt('max')));   // oldest first: the own store must see the cycles in order
   } else pairs.push([resolve(opt('pre')), resolve(opt('post')), opt('post').split(/[\\/]/).filter(Boolean).at(-1)]);
   if (!pairs.length) { log('own-shadow: no new snapshot pair'); return 0; }
   let failed = 0;
@@ -370,7 +412,7 @@ async function main() {
     try {
       const r = await shadowCycle({ pre, post, ...common });
       writeFileSync(join(out, 'reports', `${name}.json`), JSON.stringify(r, null, 1) + '\n');
-      appendFileSync(join(out, 'summary.jsonl'), JSON.stringify({ cycle: r.cycle, owned: r.boards_owned, identical: r.boards_identical, input: r.input, files: r.files, classes: Object.fromEntries(Object.entries(r.classes).map(([k, v]) => [k, v.n])), ms: r.ms, work_bytes: r.work_bytes }) + '\n');
+      appendFileSync(join(out, 'summary.jsonl'), JSON.stringify({ cycle: r.cycle, owned: r.boards_owned, identical: r.boards_identical, input: r.input, files: r.files, classes: Object.fromEntries(Object.entries(r.classes).map(([k, v]) => [k, v.n])), transitions: r.transitions, ms: r.ms, work_bytes: r.work_bytes }) + '\n');
       log(`own-shadow: ${summaryLine(r)}`);
     } catch (e) { failed++; log(`own-shadow: FAILED ${name}: ${e?.stack ?? e}`); }
   }

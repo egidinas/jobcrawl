@@ -8,6 +8,11 @@
 //   - the clock is the cycle's (clock.start: the crawl's scan start, clock.at(): the processing time, clock.end: the end of scan()).
 //   - the close decision for a missing open row of a board can come from the new path's state (`decide`, core/route/authority.mjs).
 //
+// Boundary (state it plainly): the writer starts from the legacy files (scan-history.tsv and the other state files of the work folder)
+// and uses the new path's state store only for the close decision of a missing open row (`decide`). It is not yet a writer FROM the
+// store: the store holds the delta state (open/departed, first/last seen) but not the legacy row fields (status extra/filtered/dup,
+// company as shown, the posting date) that the files carry. Moving those into the store is the next step before the TSV can be derived.
+//
 // Rule inventory (crawl.mjs -> here). Ported 1:1 (same code, explicit inputs): broad title/location filters, site whitelist, stale
 // aggregator postings, "shadowed by the employer ATS", strict relevance gate, probation (gate, junk gate, report), collect-only, extra,
 // title release (caps, window, extra shift, title-released.tsv), the dup takeover and cross-listing of new rows, the startup cross-listing
