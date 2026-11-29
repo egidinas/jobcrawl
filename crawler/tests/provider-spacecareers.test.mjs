@@ -54,11 +54,11 @@ test('watch entry uses the keyword path and filters by company', async () => {
 
 test('an empty page warns with status, url and size instead of staying silent', async () => {
   const real = globalThis.fetch; const real_warn = console.warn; const warned = [];
-  globalThis.fetch = async () => new Response('<html>consent</html>', { status: 200 });
+  globalThis.fetch = async () => new Response('<html>consent</html><!-- /job_search -->', { status: 200 });
   console.warn = (m) => warned.push(m);
   try {
     const jobs = await providers.spacecareers.fetch('space-careers', {});
     assert.equal(jobs.length, 0);
-    assert.ok(warned.some((m) => /0 jobs parsed from https:\/\/www\.space-careers\.com\/job_search \(HTTP 200, 20 bytes/.test(m)), warned.join('|'));
+    assert.ok(warned.some((m) => /0 jobs parsed from https:\/\/www\.space-careers\.com\/job_search \(HTTP 200, 40 bytes/.test(m)), warned.join('|'));
   } finally { globalThis.fetch = real; console.warn = real_warn; }
 });

@@ -567,7 +567,7 @@ export const providers = {
       } catch {
         // Some tenants disable the XML feed; fall back to the server-rendered list ("Title | City, Country").
         const html = await get(`${base}/`, { json: false });
-        requireMarkup(html, /personio/i, 'personio', 'Personio page markup');
+        requireMarkup(html, /personio|jb-title/i, 'personio', 'Personio page markup');
         return [...html.matchAll(/href="\/job\/(\d+)"[\s\S]*?jb-title">([^<]+)</g)].map(([, id, t]) => {
           const [title, ...loc] = decode(t).split(' | ');
           return { title, url: `${base}/job/${id}`, location: loc.join(' | '), department: '', postedAt: '' };
