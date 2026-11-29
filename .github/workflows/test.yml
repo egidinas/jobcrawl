@@ -24,7 +24,7 @@ jobs:
           node-version: '22'
       # the only dependency is the OPTIONAL prebuilt sqlite-vec binary (acceleration of `similar`); the tests that need it skip when it is absent
       - name: Install optional sqlite-vec
-        run: npm install --no-audit --no-fund || echo 'sqlite-vec not installed: its tests will skip'
+        run: npm install --no-audit --no-fund || echo "sqlite-vec is not installed, its tests will skip"
       - name: Crawler tests (Node)
         run: node --test 'crawler/tests/*.test.mjs' 'core/tests/*.test.mjs'
 
