@@ -570,7 +570,7 @@ async function scan() {
     });
     const t0 = Date.now();
     try {
-      const fetchPromise = OWN?.boards.has(entry.name) ? ownMod.ownRead(entry, { timeoutMs: ms }) : providers[r.provider].fetch(r.slug, entry);
+      const fetchPromise = OWN?.has(entry) ? ownMod.ownRead(entry, { timeoutMs: ms }) : providers[r.provider].fetch(r.slug, entry);
       const jobs = await Promise.race([fetchPromise, timeoutPromise]);
       breaker.record(r.provider, bhost, true);
       return { entry, r, jobs, ms: Date.now() - t0, budget_ms: ms };
@@ -661,7 +661,7 @@ async function scan() {
     } catch (e) { console.error(`[own] processor unavailable, the legacy step applies this cycle: ${e?.message ?? e}`); ownProc = null; ownCtx = null; }
   }
   results.forEach((res, i) => {
-    if (ownProc && OWN.boards.has(companies[i].name)) { ownN++; return ownProc(res, i); }
+    if (ownProc && OWN.has(companies[i])) { ownN++; return ownProc(res, i); }
     const name = companies[i].name;
     const tr = (extra) => { const row = { ts: new Date().toISOString(), board: name, provider: res?.provider ?? res?.r?.provider ?? companies[i].provider ?? '?', host: res?.host ?? hostOf(companies[i], res?.r?.slug), ...(Number.isFinite(res?.ms) ? { ms: res.ms, budget_ms: res.budget_ms } : {}), ...extra }; triageRows.push(row); return row; };
     // the triage row is written first: with lc null (MADE_LIFECYCLE off) the optional call skipped its arguments, so skipped and failed
@@ -932,7 +932,7 @@ async function scan() {
     if (ownCtx.dirty.simHash) simHashDirty = true;
     if (ownCtx.dirty.probation) probationDirty = true;
     gatedSg += ownCtx.counts.gatedSg; gatedProbation += ownCtx.counts.gatedProbation;
-    console.log(`[own] boards owned ${OWN.boards.size}, applied by the new path ${ownN}, closes by the new state ${ownCtx.decisions.closed_by_new}, kept open ${ownCtx.decisions.kept_by_new}, legacy rule ${ownCtx.decisions.legacy_rule}${OWN.refused.length ? `, refused (not pinned new) ${OWN.refused.length}` : ''}`);
+    console.log(`[own] boards owned ${OWN.owned.size}${OWN.wildcard ? ' (all routed new)' : ''}, applied by the new path ${ownN}, closes by the new state ${ownCtx.decisions.closed_by_new}, kept open ${ownCtx.decisions.kept_by_new}, legacy rule ${ownCtx.decisions.legacy_rule}${OWN.refused.size ? `, listed but not routed new ${OWN.refused.size}` : ''}`);
   }
   if (needLazyJd.length && !flag('dry-run')) {
     // Providers with their own fetchDescription go first. Everything else falls back to reading the job page itself

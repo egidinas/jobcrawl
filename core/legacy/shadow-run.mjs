@@ -135,7 +135,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   prepareWork(pre, work, log);
   setCacheDir(join(work, 'page-cache'));
   setEuresRateFile(join(work, 'eures-rate.json'));
-  setEuresLane(null);
+  setEuresLane(existsSync(join(post, 'eures-lane')) ? join(post, 'eures-lane') : null);   // the crawl reads EURES from the lane's answers (snapshot copy)
   const rawRows = readIndexRows(join(post, 'raw-index.jsonl'));
   const replay = makeReplayFetch(rawRows.rows, join(raw, 'objects'));
   const realFetch = globalThis.fetch;
@@ -266,13 +266,19 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   // jd: what the own writer wrote vs the legacy file; legacy files of owned urls created this cycle that the own writer did not write
   const jdIdx = readJson(join(post, 'jd-index.json'), {});
   const fileUrl = new Map([...urls].map((u) => [jdFileName(u), u]));
-  const jdSum = { own_written: jd.written.size, identical: 0, differ: 0, legacy_only: 0 };
+  const jdSum = { own_written: jd.written.size, identical: 0, differ: 0, legacy_only: 0, rolling_backfill: 0 };
+  const jdBodyOf = (t) => { const i = t.indexOf('\n- First seen:'); const e = i < 0 ? -1 : t.indexOf('\n\n', i + 1); return e < 0 ? t : t.slice(e + 2); };
+  const jdHead = (t) => t.slice(0, t.length - jdBodyOf(t).length);
   for (const [f, how] of jd.written) {
     const mine = readFileSync(join(work, 'jd', f), 'utf8');
     const theirsF = existsSync(join(post, 'jd', f)) ? join(post, 'jd', f) : join(data, 'jd', f);
     const theirs = existsSync(theirsF) ? readFileSync(theirsF, 'utf8') : null;
     if (theirs === mine) jdSum.identical++;
-    else { jdSum.differ++; const u = fileUrl.get(f); cls(`jd: ${how} ${theirs === null ? 'no legacy file' : 'content differs'}`, boardOfUrl.get(u) ?? '?', { file: f, url: u }); }
+    else if (theirs !== null && how === 'new' && jdBodyOf(mine).length < 1200 && jdBodyOf(theirs).length > jdBodyOf(mine).length + 200 && jdHead(mine) === jdHead(theirs)) {
+      // a thin new description the legacy cycle's rolling backfill replaced in the same cycle (crawl.mjs ~933-1003, delegated: it stays a
+      // cycle step that runs over every open row, owned or not)
+      jdSum.rolling_backfill++; const u = fileUrl.get(f); cls('delegated: jd rewritten by the rolling backfill', boardOfUrl.get(u) ?? '?', { file: f, url: u });
+    } else { jdSum.differ++; const u = fileUrl.get(f); cls(`jd: ${how} ${theirs === null ? 'no legacy file' : 'content differs'}`, boardOfUrl.get(u) ?? '?', { file: f, url: u }); }
   }
   for (const [f, v] of Object.entries(jdIdx)) {
     const u = fileUrl.get(f);
@@ -355,7 +361,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   let identicalBoards = 0;
   // a board is identical when the new path's own read matched the legacy answer (or both failed / the breaker skipped it) and no
   // compared output of it differs (any diff class naming it)
-  const inClass = new Set(Object.values(report.classes).flatMap((c) => Object.keys(c.boards)));
+  const inClass = new Set(Object.entries(report.classes).filter(([k]) => !k.startsWith('delegated:')).flatMap(([, c]) => Object.keys(c.boards)));
   const okInput = new Set(['same', 'skipped', 'both failed']);
   for (const n of ownNames) {
     const ks = slots.filter((x) => x.name === n).map((x) => x.key);

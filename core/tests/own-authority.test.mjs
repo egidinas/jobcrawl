@@ -120,19 +120,27 @@ test('own authority: unarmed is byte-identical to legacy and silent; armed write
     const idx = readdirSync(join(dir, 'raw', 'index')).map((f) => readFileSync(join(dir, 'raw', 'index', f), 'utf8')).join('');
     assert.match(idx, /"status":404,[^\n]*"nobody":true/, 'the removed job page (404) has an index line without a body');
     assert.match(armed.logs, /\[own\] boards owned 2, applied by the new path 2, closes by the new state \d+/);
-    assert.match(armed.logs, /\[own\] 1 listed boards are not pinned "new"/);
   } finally { try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
-test('ownBoards: "*" owns every board pinned new; unarmed, killed or allow_new false own nothing', async () => {
+test('ownBoards: "*" owns every board routed new (pins and wide routes as the authority takes them); unarmed, killed or allow_new false own nothing', async () => {
   const { ownBoards } = await import('../legacy/own-route.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'jobcrawl-own-route-'));
   try {
     const f = join(dir, 'routing.json');
     const own = (r, extra = {}) => { writeFileSync(f, JSON.stringify(r)); return ownBoards({ env: { JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: f, ...extra }, log: () => {} }); };
     const R = { ...ROUTE, boards: { A: 'new', B: 'new', C: 'legacy' } };
-    assert.deepEqual([...own({ ...R, own_boards: ['*'], own_armed: true }).boards].sort(), ['A', 'B']);
-    assert.deepEqual(own({ ...R, own_boards: ['A', 'C'], own_armed: true }).refused, ['C']);
+    const E = (name, provider = 'greenhouse') => ({ name, provider, slug: name.toLowerCase() });
+    const o1 = own({ ...R, own_boards: ['*'], own_armed: true });
+    assert.deepEqual(['A', 'B', 'C', 'D'].filter((n) => o1.has(E(n))), ['A', 'B'], 'pins only while wide_new is off');
+    const o2 = own({ ...R, default: 'new', wide_new: 'baseline', own_boards: ['*'], own_armed: true });
+    assert.deepEqual(['A', 'B', 'C', 'D'].filter((n) => o2.has(E(n))), ['A', 'B', 'D'], 'wide routes too; a legacy pin stays legacy');
+    const o3 = own({ ...R, providers: { lever: 'new' }, wide_new: 'eligible', own_boards: ['*'], own_armed: true });
+    assert.equal(o3.has(E('D', 'lever')), true, 'a provider route new');
+    assert.equal(o3.has(E('D', 'greenhouse')), false);
+    const o4 = own({ ...R, own_boards: ['A', 'C'], own_armed: true });
+    assert.equal(o4.has(E('A')), true); assert.equal(o4.has(E('C')), false); assert.equal(o4.has(E('B')), false, 'not listed');
+    assert.deepEqual([...o4.refused], ['C']);
     assert.equal(own({ ...R, own_boards: ['*'], own_armed: false }), null);
     assert.equal(own({ ...R, own_boards: ['*'], own_armed: true, kill_switch: true }), null);
     assert.equal(own({ ...R, own_boards: ['*'], own_armed: true }, { JOBCRAWL_ROUTE_KILL: '1' }), null);

@@ -62,6 +62,13 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
   meta.page_caches = 0;
   mkdirSync(join(dir, 'page-cache'), { recursive: true });
   for (const f of readdirSync(data)) if (/^sitemap-cache-[0-9a-f]+\.json$/.test(f)) { try { linkSync(join(data, f), join(dir, 'page-cache', f)); meta.page_caches++; } catch {} }
+  // the EURES lane's answers (crawler/eures-lane.mjs writes them by rename; the crawl reads them instead of europa.eu): hard links
+  meta.lane_answers = 0;
+  const lane = join(data, 'eures-lane');
+  if (existsSync(lane)) {
+    mkdirSync(join(dir, 'eures-lane'), { recursive: true });
+    for (const f of readdirSync(lane)) if (/^[0-9a-f]{16}\.json\.gz$/.test(f)) { try { linkSync(join(lane, f), join(dir, 'eures-lane', f)); meta.lane_answers++; } catch {} }
+  }
   if (routing && existsSync(routing)) { copyFileSync(routing, join(dir, 'routing.json')); meta.copied.push('routing.json'); }
   if (companies && existsSync(companies)) { copyFileSync(companies, join(dir, 'companies.json')); meta.copied.push('companies.json'); }
   if (overlay && existsSync(overlay)) { copyFileSync(overlay, join(dir, 'companies-overlay.json')); meta.copied.push('companies-overlay.json'); }
