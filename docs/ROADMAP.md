@@ -28,7 +28,7 @@ path, see below), 1.0 when the criteria at the end hold. Nothing is on npm befor
 | 2A.2 | outputs: snapshot NDJSON, JSON Feed 1.1, RSS 2.0 with a field allowlist, `feed` with bookmarks | done |
 | 2A.3 | headless pack: exit codes, JSON logs, `/health` and metrics, systemd examples | done |
 | 2A.4 | MCP over stdio, read-only tools, network tools behind `--allow-crawl` | done |
-| 2A.5 | detector v2 (fingerprints, content signals, ranked candidates, custom-board proposals) | landed **opt-in** (`--detector v2`); v1 stays the default |
+| 2A.5 | detector v2 (fingerprints, content signals, ranked candidates, custom-board proposals) | done; **default since 30 Nov 2026** (`--detector v1` stays available) |
 | 2A.6 | tag `v0.1.0` | done |
 
 ### 0.2.0: enrichment and data
@@ -81,14 +81,14 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
   `pass` in the ledger on at least one real board (or an explicit exemption, such as an API-key source), recorded in the provider table;
   (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
 
-### R3. Detector default — DECIDED for 1.0: v1 stays the default, v2 stays opt-in
+### R3. Detector default: v2
 
 Three frozen hold-outs (rounds 2, 4, 6) all came out as a tie: round 4 two-page 0.421 vs 0.395, interval [-0.025, +0.057]; round 6
-(215 rows, 29 Nov 2026) 0.326 vs 0.322, interval [-0.017, +0.018]. v2 is not worse and not proven better, so the simpler, battle-tested v1
-stays the default for 1.0 and `--detector v2` remains available ([docs/DETECT.md](DETECT.md)). No further hold-out round is on the 1.0 path;
-a v2 default switch is a 1.x item and needs a new round with enough lever/personio/workday/successfactors rows.
+(215 rows, 29 Nov 2026) 0.326 vs 0.322, interval [-0.017, +0.018]. v2 is not worse and not proven better. The owner decided on 30 Nov 2026
+to switch to the new detector since it ties the old one: v2 is the default of `jobcrawl detect` and the MCP `detect_board` / `detect_page`
+tools; `--detector v1` stays available ([docs/DETECT.md](DETECT.md)).
 
-* **Status:** done (decision recorded 29 Nov 2026).
+* **Status:** done (switched to v2 default 30 Nov 2026 on the owner's call; ties on three hold-outs).
 
 ### R4. `sqlite-vec` for similarity
 

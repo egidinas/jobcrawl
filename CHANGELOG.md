@@ -42,6 +42,8 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
   `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
 
 ### Detection
+- **Detector v2 is the default** (owner decision 30 Nov 2026: v2 ties v1 on the hold-outs of rounds 2, 4 and 6): `jobcrawl detect`, `jobcrawl mcp` and
+  the MCP `detect_board` / `detect_page` tools use v2 unless `--detector v1` (MCP option `detector: 'v1'`). `detect_board` answers now always carry `detector`.
 - **Detector v2, round 6** (fresh frozen hold-out, 215 rows, protocol before any page was fetched): two-page macro-F1 v1 0.322, v2 0.326, gap
   95 % [-0.017, +0.018]. The rule (lower bound above 0, no major with 10 or more rows dropping beyond noise) is not met: **v1 stays the default**
   (docs/DETECT.md, `bench/detect/split-v6.meta.json`).

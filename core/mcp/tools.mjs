@@ -76,7 +76,7 @@ async function detectOfflineV2({ url, html, page_url }) {
 const v2Hit = (c) => ({ provider: c.provider, slug: c.slug, confidence: c.confidence, kind: c.kind, ...(c.platform ? { platform: c.platform } : {}),
   evidence: c.evidence.map((e) => ({ type: 'v2', kind: e.kind, value: e.value })), ...(c.config ? { config: c.config } : {}) });
 
-function detectBoardTool(detector = 'v1') {
+function detectBoardTool(detector = 'v2') {
   return {
     name: 'detect_board', title: 'Detect the job board of a URL or page',
     description: 'Which job-board source (ATS provider and slug) reads this careers URL, or this HTML you pass in. Offline: nothing is fetched and no name is resolved; pass the page HTML yourself if the URL alone is not enough.' + UNTRUSTED_NOTE,
@@ -87,8 +87,8 @@ function detectBoardTool(detector = 'v1') {
     async handler({ url, html, page_url }) {
       if (!url && !html) return fail('give url, html, or both');
       for (const u of [url, page_url]) if (u) { try { const p = new URL(u); if (!/^https?:$/.test(p.protocol)) return fail('only http(s) URLs are accepted'); } catch { return fail(`not a URL: ${cleanString(u, 100)}`); } }
-      const hits = detector === 'v2' ? await detectOfflineV2({ url, html, page_url }) : await detectOffline({ url, html, page_url });
-      return { data: markUntrusted({ url: url ?? null, fetched: false, hits, ...(detector === 'v2' ? { detector } : {}) }) };
+      const hits = detector === 'v1' ? await detectOffline({ url, html, page_url }) : await detectOfflineV2({ url, html, page_url });
+      return { data: markUntrusted({ url: url ?? null, fetched: false, hits, detector }) };
     },
   };
 }
@@ -313,7 +313,7 @@ async function vet(url, lookupImpl) {
     await assertPublicUrl(url, lookupImpl ? { lookupImpl } : {}); return null;
   } catch (e) { return e instanceof SsrfError ? `refused: ${e.message}` : `refused: ${String(e?.message ?? e)}`; }
 }
-function crawlTools({ fetchImpl, lookupImpl, detector = 'v1', llm = null }) {
+function crawlTools({ fetchImpl, lookupImpl, detector = 'v2', llm = null }) {
   const stub = (name, title, description, properties) => ({
     name, title, description: `${description} (network; stub, answers unsupported in this release)`,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -335,7 +335,7 @@ function crawlTools({ fetchImpl, lookupImpl, detector = 'v1', llm = null }) {
         if (!/^https?:$/.test(u.protocol)) return fail('only http(s) URLs are accepted');
         const why = await vet(url, lookupImpl);
         if (why) return fail(why, { status: 'refused' });
-        if (detector === 'v2') {
+        if (detector !== 'v1') {
           // one page plus at most one follow (vendor iframe or careers link), every request and redirect hop through the egress guard
           const { detect } = await import('../detect/index.mjs');
           const res = await detect({ url, fetch: fetchImpl, ...(lookupImpl ? { lookupImpl } : {}), follow: 1 });
@@ -379,8 +379,8 @@ function proposeConfigTool({ fetchImpl, lookupImpl, llm }) {
   };
 }
 
-/** The tool list for a server. ctx: { store, allowCrawl, fetchImpl, lookupImpl, indexOptions, detector ('v1' default | 'v2'), llm ({ client, ledger, mode, budget } | null) }. */
-export async function buildTools({ store, allowCrawl = false, fetchImpl = globalThis.fetch, lookupImpl, indexOptions = {}, detector = 'v1', llm = null }) {
+/** The tool list for a server. ctx: { store, allowCrawl, fetchImpl, lookupImpl, indexOptions, detector ('v2' default | 'v1'), llm ({ client, ledger, mode, budget } | null) }. */
+export async function buildTools({ store, allowCrawl = false, fetchImpl = globalThis.fetch, lookupImpl, indexOptions = {}, detector = 'v2', llm = null }) {
   const index = new PostingIndex(store, indexOptions);
   const tools = [detectBoardTool(detector), getDeltaTool(store), searchPostingsTool(store, index), similarPostingsTool(store), explainHealthTool(store)];
   if (allowCrawl) tools.push(...crawlTools({ fetchImpl, lookupImpl, detector, llm }));

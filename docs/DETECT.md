@@ -4,9 +4,11 @@ Which job-board source reads a careers page: an ATS (Greenhouse, Personio, Teamt
 single-employer reader, or, for a custom board with no ATS, one of the generic readers (`jsonld_direct`, `sitemap`,
 `paginated_list`) with a proposed config. JOBCRAWLX row 2A.5.
 
-Status: **behind a switch** (`--detector v2`); the default stays v1. Round 1 hold-out: v2 below v1. Round 2 (fresh split, two pages
-per company): v2 above v1 on the point estimate, but the interval's lower bound is below 0, so by the pre-registered rule v1 stays
-the default (see [Benchmark](#benchmark) and [Round 2](#round-2-fresh-split-two-pages-per-company)).
+Status: **v2 is the default** since 30 Nov 2026, on the owner's call: it ties v1 on three frozen hold-outs (rounds 2, 4 and 6; v2 is
+not worse, and not proven better) and the simpler data-driven detector wins the tie. `--detector v1` (and `detector: 'v1'` in the MCP
+server) keeps the older cascade. Round 1 hold-out: v2 below v1. Round 2 (fresh split, two pages per company): v2 above v1 on the point
+estimate, interval lower bound below 0 (see [Benchmark](#benchmark) and [Round 2](#round-2-fresh-split-two-pages-per-company)). The
+pre-registered rule (lower bound above 0) was never met; the history below records those verdicts as they were made.
 
 ## API
 
@@ -78,8 +80,8 @@ same page scales the generic proposals down.
 ## CLI and MCP
 
 ```
-jobcrawl detect <url> --detector v2 [--html <file>] [--page] [--json]
-jobcrawl mcp --data <dir> [--allow-crawl] --detector v2       # detect_board (offline) and detect_page use v2
+jobcrawl detect <url> [--detector v1|v2] [--html <file>] [--page] [--json]   # v2 unless --detector v1
+jobcrawl mcp --data <dir> [--allow-crawl] [--detector v1|v2]   # detect_board (offline) and detect_page; v2 unless --detector v1
 ```
 
 The MCP tool schemas are unchanged. Hits gain `confidence`, `kind` and, for generic proposals, `config`.

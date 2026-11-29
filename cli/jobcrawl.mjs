@@ -18,7 +18,7 @@ commands (phase 0):
   providers [--json]                         list the sources (ATS adapters and readers)
   detect <url> [--page] [--json]             which source reads this URL; --page also fetches the page (public addresses only) and
                                              scores platform signals (fingerprints.json: hosts, CNAME, embeds, markup)
-         [--detector v2] [--html <file>]     detector v2 (core/detect, docs/DETECT.md): ranked candidates with confidence and evidence,
+         [--detector v1|v2] [--html <file>]  detector v2 is the default (core/detect, docs/DETECT.md; v1 = the older cascade): ranked candidates with confidence and evidence,
                                              custom-board proposals (jsonld_direct, sitemap, paginated_list); --html reads a saved page
                                              (offline); --page fetches the page plus at most one follow, through the egress guard
   route [--routing <file>] [--board <name>] [--provider <id>] [--json]
@@ -88,7 +88,7 @@ commands (phase 0):
   similar --data <dir> --id <id> [--k <n>] [--stage <id>] [--dims <n>] [--status open|all|<list>] [--json]
                                              the k nearest postings by cosine over the stored vectors (row 2B.2, docs/EMBED.md): brute force in
                                              JS, streamed; --dims compares on the first n values (Matryoshka). Read-only; needs an embed stage run
-  mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v2] [--llm <llm.json> [--llm-allow-remote]]
+  mcp --data <dir> [--store json|sqlite] [--allow-crawl] [--detector v1|v2] [--llm <llm.json> [--llm-allow-remote]]
                                              MCP server over stdio (JSON-RPC, newline-delimited), read-only: detect_board, get_delta,
                                              search_postings, explain_board_health; --allow-crawl adds the network tools behind the egress
                                              guard (detect_page, propose_config; discover and crawl_board answer unsupported); --llm lets
@@ -243,7 +243,7 @@ switch (cmd) {
   case 'detect': {
     const url = rest.find((a) => !a.startsWith('--'));
     if (!url) fail('detect <url>');
-    const detector = opt('detector') ?? 'v1';
+    const detector = opt('detector') ?? 'v2';
     if (!['v1', 'v2'].includes(detector)) fail(`--detector expects v1 or v2 (got "${detector}")`);
     if (detector === 'v2') {
       const { detect } = await import('../core/detect/index.mjs');
@@ -273,7 +273,7 @@ switch (cmd) {
       if (flag('llm-allow-remote')) llm = { ...llm, allowRemote: true };
       if (!flag('allow-crawl')) console.error('jobcrawl mcp: --llm is used only by propose_config, which needs --allow-crawl');
     }
-    try { await runMcp({ data: pathResolve(opt('data')), store: opt('store'), allowCrawl: flag('allow-crawl'), detector: opt('detector') ?? 'v1', llm }); } catch (e) { fail(e.message, 4); }
+    try { await runMcp({ data: pathResolve(opt('data')), store: opt('store'), allowCrawl: flag('allow-crawl'), detector: opt('detector') ?? 'v2', llm }); } catch (e) { fail(e.message, 4); }
     break;
   }
   case 'llm': {

@@ -200,17 +200,17 @@ test('detect(): a caller fetch is guarded too: a follow link to a private addres
   assert.match(String(r.fetched[1]?.error ?? ''), /./, 'the refused follow is recorded');
 });
 
-// ---- MCP and CLI switches (default stays v1) ----
-test('MCP detect_board: v1 by default, v2 behind the detector option, same input schema', async () => {
+// ---- MCP and CLI switches (v2 is the default since 30 Nov 2026; --detector v1 stays) ----
+test('MCP detect_board: v2 by default, v1 behind the detector option, same input schema', async () => {
   const { buildTools } = await import('../mcp/tools.mjs');
   const store = { kind: 'json', readTransaction: () => [], listBoards: () => [] };
-  const v1 = (await buildTools({ store })).find((t) => t.name === 'detect_board');
-  const v2 = (await buildTools({ store, detector: 'v2' })).find((t) => t.name === 'detect_board');
+  const v1 = (await buildTools({ store, detector: 'v1' })).find((t) => t.name === 'detect_board');
+  const v2 = (await buildTools({ store })).find((t) => t.name === 'detect_board');
   assert.deepEqual(v1.inputSchema, v2.inputSchema);
   const html = '<script src="https://boards.greenhouse.io/embed/job_board/js?for=acme"></script>';
   const a = await v1.handler({ url: 'https://acme.example/careers', html });
   const b = await v2.handler({ url: 'https://acme.example/careers', html });
-  assert.equal(a.data.detector, undefined);
+  assert.equal(a.data.detector, 'v1');
   assert.equal(b.data.detector, 'v2');
   assert.equal(b.data.hits[0].provider, 'greenhouse');
   assert.equal(b.data.hits[0].slug, 'acme');
@@ -242,7 +242,9 @@ test('CLI detect --detector v2 --html: offline, ranked candidates', () => {
   assert.equal(out.detector, 'v2');
   assert.equal(out.candidates[0].provider, 'greenhouse');
   assert.deepEqual(out.fetched, []);
-  const v1 = execFileSync(process.execPath, [cli, 'detect', 'https://jobs.lever.co/acme'], { encoding: 'utf8' });
+  const dflt = JSON.parse(execFileSync(process.execPath, [cli, 'detect', 'https://acme.example/careers', '--html', join(FIX, 'greenhouse.html'), '--json'], { encoding: 'utf8' }));
+  assert.equal(dflt.detector, 'v2', 'v2 is the default');
+  const v1 = execFileSync(process.execPath, [cli, 'detect', 'https://jobs.lever.co/acme', '--detector', 'v1'], { encoding: 'utf8' });
   assert.match(v1, /^lever:acme \(url\)/);
 });
 // ---- r3: follow rules and EasyCruit markers, built from dev-split pages (never the fresh hold-out) ----
