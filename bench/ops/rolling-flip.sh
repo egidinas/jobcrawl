@@ -3,8 +3,7 @@
 # every 10 min. Each run:
 #   1. judges every cycle log that finished and STARTED after the last step with authority-check.mjs over all boards routed
 #      "new"; a red cycle restores routing.json from the copy taken before the last step, writes ROLLED_BACK.flag and pauses;
-#   2. if the last step has at least one green cycle (or there was no step yet) and no made-cycle is running
-#      (active/activating), routes EVERY ledger-eligible board that is not "new" yet and not pinned "legacy" to "new" in one
+#   2. if the last step has at least one green cycle that STARTED after it (or there was no step yet), routes EVERY ledger-eligible board that is not "new" yet and not pinned "legacy" to "new" in one
 #      atomic replace (allow_new true; providers and every other key kept), keeping routing.before.<n>.json.
 # Pause by hand: touch ~/atlas/jcx/rolling/PAUSE. State and log in ~/atlas/jcx/rolling/.
 set -u
@@ -26,8 +25,16 @@ for c in $(ls "$CYCLES"/cycle_*.log 2>/dev/null | sort); do
   grep -qxF "$c" "$R/checked.txt" && continue
   grep -q '\[cycle\] result:' "$c" || continue
   st=$(date -d "$(head -1 "$c" | cut -d' ' -f1)" +%s 2>/dev/null || echo 0)
-  if [ "$st" -lt "$t0" ]; then echo "$c" >> "$R/checked.txt"; continue; fi
-  chk=$(node "$OPS/authority-check.mjs" "$c" --routing "$ROUTING" --boards "$(new_boards)"); rc=$?
+  pre=0
+  if [ "$st" -lt "$t0" ]; then
+    # started before the last step: routing is read once per cycle mid-way, so it ran on the old or the new routing; judge it
+    # against the routing it started with (step 0 = nothing of ours to judge); it never counts as the step's green cycle
+    if [ "$last" -eq 0 ] || [ ! -f "$R/routing.before.$last.json" ]; then echo "$c" >> "$R/checked.txt"; continue; fi
+    pre=1; RJ="$R/routing.before.$last.json"
+  else
+    RJ="$ROUTING"
+  fi
+  chk=$(node "$OPS/authority-check.mjs" "$c" --routing "$RJ" --boards "$(python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new"))' "$RJ")"); rc=$?
   echo "$c" >> "$R/checked.txt"
   log "cycle $(basename "$c"): exit $rc ${chk:0:400}"
   if [ "$rc" = 2 ]; then
@@ -38,12 +45,11 @@ for c in $(ls "$CYCLES"/cycle_*.log 2>/dev/null | sort); do
     echo "$(date -Is) red cycle $(basename "$c") after rolling step $last: ${chk:0:300}" > "$J/ROLLED_BACK.flag"
     exit 0
   fi
-  [ "$last" -gt 0 ] && touch "$R/green.$last"
+  [ "$last" -gt 0 ] && [ "$pre" = 0 ] && touch "$R/green.$last"
 done
 
 # 2. next step
 if [ "$last" -gt 0 ] && [ ! -f "$R/green.$last" ]; then log "waiting: no green cycle yet after step $last"; exit 0; fi
-case "$(systemctl --user is-active made-cycle.service 2>/dev/null)" in active|activating|reloading|deactivating) log "waiting: a made-cycle is running"; exit 0 ;; esac
 step=$((last + 1))
 cp "$ROUTING" "$R/routing.before.$step.json"
 out=$(python3 - "$LEDGER" "$ROUTING" "$R/routing.after.$step.json" "$MAX_STEP" <<'PY'
