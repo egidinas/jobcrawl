@@ -723,6 +723,7 @@ const fhDefs = [
     boardId: (u) => okSlug(u.match(/([\w-]+)\.hire\.trakstar\.com/i)?.[1]?.toLowerCase()),
     async page(b) {
       const xml = await text(`https://${b}.hire.trakstar.com/jobfeeds/${b}`, { headers: { accept: 'application/rss+xml,application/xml,*/*' } });
+      requireMarkup(xml, /<rss[ >]/, 'trakstar', 'RSS feed');
       const jobs = xml.split('<item>').slice(1).map((it) => {
         const part = (n) => strip(it.match(new RegExp(`<(?:\\w+:)?${n}[^>]*>([\\s\\S]*?)</(?:\\w+:)?${n}>`, 'i'))?.[1] ?? '');
         const link = part('link').replace(/^http:/, 'https:');
@@ -1240,6 +1241,7 @@ fhDefs.push(
     async page(b) {
       if (!/^(?:[a-z0-9-]+\.)+talent-soft\.com$/i.test(b)) throw new Error(`talentsoft: bad host "${b}"`);
       const xml = await text(`https://${b}/handlers/offerRss.ashx?LCID=1036`, { headers: { accept: 'application/rss+xml,application/xml,*/*' } });
+      requireMarkup(xml, /<rss[ >]/, 'talentsoft', 'RSS feed');
       const jobs = xml.split(/<item\b[^>]*>/i).slice(1).map((it) => {
         const link = xmlPart(it, 'link');
         const title = xmlPart(it, 'title');
@@ -1262,6 +1264,7 @@ fhDefs.push(
     async page(b) {
       const origin = rexxOrigin(b);
       const html = await text(`${origin}/stellenangebote.html`);
+      requireMarkup(html, /rexx/i, 'rexx', 'rexx systems page markup');
       const jobs = parseRexxListing(html, origin);
       const feed = rexxFeedUrl(html, origin);
       if (feed && jobs.length) {
@@ -1324,6 +1327,7 @@ fhDefs.push(
       if (!labelOk(b)) throw new Error(`werecruit: bad tenant "${b}"`);
       const origin = 'https://careers.werecruit.io';
       const home = await text(`${origin}/en/${b}`);
+      requireMarkup(home, /werecruit/i, 'werecruit', 'WeRecruit page markup');
       let jobs = parseWeRecruit(home, origin);
       if (!jobs.length) {
         const link = weRecruitListLink(home, b, origin);
@@ -1368,6 +1372,7 @@ fhDefs.push(
       if (!labelOk(b)) throw new Error(`varbi: bad tenant "${b}"`);
       const origin = `https://${b}.varbi.com`;
       const html = await text(`${origin}/en/`);
+      requireMarkup(html, /varbi/i, 'varbi', 'Varbi page markup');
       const jobs = [];
       for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
         const id = row[1].match(/what:job\/jobID:(\d+)/)?.[1];
