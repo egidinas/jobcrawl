@@ -1,0 +1,63 @@
+// Replay of a cycle's raw capture (crawler/rawcapture.mjs) as a fetch: the own-path shadow reads its boards from the answers the cycle
+// already received, so it costs no employer request. Fails closed: a request the capture does not hold throws (code REPLAY_MISS) and
+// never reaches the network. Keyed like the capture: method, url and the text request body (cut at 16 KB as the capture cuts it).
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { join } from 'node:path';
+
+const reqBody = (init) => {
+  const b = init?.body;
+  if (b == null) return '';
+  const s = typeof b === 'string' ? b : b instanceof URLSearchParams ? b.toString() : undefined;
+  return s === undefined ? '[non-text body]' : s.length > 16384 ? s.slice(0, 16384) + '[...]' : s;
+};
+const keyOf = (method, url, body) => `${String(method || 'GET').toUpperCase()} ${url}\n${body ?? ''}`;
+
+export class ReplayMiss extends Error {
+  constructor(key) { super(`replay miss: ${key.split('\n')[0]} (not in the cycle's raw capture; no network request made)`); this.code = 'REPLAY_MISS'; }
+}
+
+/**
+ * rows: raw index rows ({ t, url, method, status, ct, sha256, req? }) in capture order; objectsDir: <raw>/objects.
+ * -> { fetch, stats: { hits, misses, missed: [url...] } }. Each key's rows are served in capture order; after the last, the last repeats.
+ */
+export function makeReplayFetch(rows, objectsDir, { from = null, to = null } = {}) {
+  const byKey = new Map();
+  for (const r of rows) {
+    if (!r?.url || !r.sha256) continue;
+    if (from && r.t < from) continue;
+    if (to && r.t > to) continue;
+    const k = keyOf(r.method, r.url, r.req ?? '');
+    (byKey.get(k) ?? byKey.set(k, { rows: [], next: 0 }).get(k)).rows.push(r);
+  }
+  const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0 };
+  const body = (sha) => {
+    const f = join(objectsDir, sha.slice(0, 2), `${sha}.gz`);
+    if (!existsSync(f)) return null;
+    return gunzipSync(readFileSync(f));
+  };
+  async function replayFetch(input, init) {
+    const url = typeof input === 'string' ? input : input?.url ?? String(input);
+    const method = init?.method || input?.method || 'GET';
+    const k = keyOf(method, url, reqBody(init));
+    const e = byKey.get(k);
+    if (!e) { stats.misses++; if (stats.missed.length < 50) stats.missed.push(`${String(method).toUpperCase()} ${url}`); throw new ReplayMiss(k); }
+    const r = e.rows[Math.min(e.next, e.rows.length - 1)];
+    e.next++;
+    const b = body(r.sha256);
+    if (!b) { stats.noObject++; stats.misses++; throw new ReplayMiss(k); }
+    stats.hits++;
+    const signal = init?.signal;
+    if (signal?.aborted) throw signal.reason ?? new Error('aborted');
+    return new Response(b, { status: r.status || 200, headers: r.ct ? { 'content-type': r.ct } : {} });
+  }
+  return { fetch: replayFetch, stats, keys: byKey };
+}
+
+/** Reads a raw index slice (JSONL) into rows; bad lines are counted, not fatal. */
+export function readIndexRows(file) {
+  const rows = []; let bad = 0;
+  if (!existsSync(file)) return { rows, bad };
+  for (const l of readFileSync(file, 'utf8').split('\n')) { if (!l) continue; try { rows.push(JSON.parse(l)); } catch { bad++; } }
+  return { rows, bad };
+}

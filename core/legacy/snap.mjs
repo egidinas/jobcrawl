@@ -17,7 +17,7 @@ export const COPIED = ['last-new.json', 'crawl-state.json', 'source-health.json'
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 
 /** Bytes of a file from `offset` to its end (the file may grow meanwhile: only what exists now). */
-function readFrom(file, offset) {
+function readFrom(file, offset, { align = false } = {}) {
   const fd = openSync(file, 'r');
   try {
     const size = statSync(file).size;
@@ -55,6 +55,10 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
     if (!existsSync(src)) { meta.missing.push(f); continue; }
     copyFileSync(src, join(dir, f)); meta.copied.push(f);
   }
+  // the page-fill caches of the sitemap-style sources (providers.mjs setCacheDir: replaced by rename, so hard links keep this cycle's copy)
+  meta.page_caches = 0;
+  mkdirSync(join(dir, 'page-cache'), { recursive: true });
+  for (const f of readdirSync(data)) if (/^sitemap-cache-[0-9a-f]+\.json$/.test(f)) { try { linkSync(join(data, f), join(dir, 'page-cache', f)); meta.page_caches++; } catch {} }
   if (routing && existsSync(routing)) { copyFileSync(routing, join(dir, 'routing.json')); meta.copied.push('routing.json'); }
   if (companies && existsSync(companies)) { copyFileSync(companies, join(dir, 'companies.json')); meta.copied.push('companies.json'); }
   if (overlay && existsSync(overlay)) { copyFileSync(overlay, join(dir, 'companies-overlay.json')); meta.copied.push('companies-overlay.json'); }
@@ -63,7 +67,7 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
   if (existsSync(tri)) {
     let off = st.triage_off ?? Math.max(0, statSync(tri).size - 2e6);
     if (statSync(tri).size < off) off = 0;
-    const { text, end } = readFrom(tri, off);
+    const { text, end } = readFrom(tri, off, { align: st.triage_off == null });
     writeFileSync(join(dir, 'triage.jsonl'), text);
     meta.triage_rows = text ? text.split('\n').length - 1 : 0;
     st.triage_off = end;
@@ -77,7 +81,7 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
     for (const d of days) {
       if (d < fromDay) continue;
       const off = d === st.raw_day ? st.raw_off ?? 0 : (st.raw_day ? 0 : Math.max(0, statSync(join(idx, d)).size - 4e6));
-      const { text, end } = readFrom(join(idx, d), off);
+      const { text, end } = readFrom(join(idx, d), off, { align: !st.raw_day });
       parts.push(text);
       st.raw_day = d; st.raw_off = end;
     }
