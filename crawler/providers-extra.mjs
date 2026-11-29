@@ -40,6 +40,7 @@ import { UA } from './useragent.mjs';
 import { requireMarkup } from './parse-guard.mjs';
 import { sfClassicProvider } from './providers-sfclassic.mjs';
 import { entryTimeoutMs } from './profile.mjs';
+import { requireMarkup } from './parse-guard.mjs';
 // crawl.mjs gives one entry 35 s; paging providers stop after this budget and keep what they have.
 const BUDGET_MS = 28000;
 // The paging time budget of one board: 28 s, or the board's own fetch budget (entry.timeout_ms) minus 7 s when that is longer, so a
@@ -443,7 +444,7 @@ export const extraProviders = {
           if (page === 1 && !rows.length) fragment = false;
           if (page === 1 && fragment) lastPage = Math.min(maxPages, Number(html.match(/data-total-pages="(\d+)"/)?.[1]) || maxPages);
         }
-        if (!fragment) { html = await text(`${listUrl}?p=${page}`, { headers: { accept: 'text/html' } }); rows = radancyRows(html, u.origin); }
+        if (!fragment) { html = await text(`${listUrl}?p=${page}`, { headers: { accept: 'text/html' } }); requireMarkup(html, /search-results|search-jobs/i, 'radancy', 'Radancy search-results markup'); rows = radancyRows(html, u.origin); }
         let fresh = 0;
         for (const r of rows) if (!seen.has(r.id)) { seen.add(r.id); fresh++; out.push({ title: r.title, url: r.url, location: r.location, department: '', postedAt: '' }); }
         if (!fresh || out.length >= maxJobs) break;

@@ -865,6 +865,7 @@ export const providers = {
       const host = slug.includes('.') ? slug : `${slug}.softgarden.io`;
       const url = `https://${host}/de/widgets/jobs`;
       const html = await get(url, { json: false });
+      requireMarkup(html, /softgarden|matchElement|class="[^"]*\bjobs?\b/i, 'softgarden', 'softgarden widget markup');
       const out = [], seen = new Set();
       for (const block of html.split(/<div class="matchElement" id="job_id_/).slice(1)) {
         const id = block.match(/^(\d+)"/)?.[1];
@@ -891,6 +892,7 @@ export const providers = {
       for (let page = 1; page <= PAGE_CAP; page++) {
         if (page > 1) await new Promise((r) => setTimeout(r, 150));
         const html = await get(`https://www.rheinmetall.com/en/career/vacancies?page=${page}`, { json: false });
+        requireMarkup(html, /rheinmetall/i, 'rheinmetall', 'Rheinmetall vacancy page');
         let fresh = 0;
         for (const block of html.split(/<div class="flex gap-0\.5 group">/).slice(1)) {
           const link = block.match(/href="(\/[a-z]{2}\/job\/[^"]+\/(\d+))"/);
@@ -1147,10 +1149,12 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const queries = entry.queries && entry.queries.length ? entry.queries : ['laser', 'optical', 'photonics', 'cleanroom', 'test'];
       const seen = new Map();
+      let answered = 0;   // queries that answered with the expected JSON array (an empty one is a genuine empty board)
       for (const q of queries) {
         try {
           const res = await get(`https://jobs-in-photonics.com/wp-json/wp/v2/jobs?search=${encodeURIComponent(q)}&per_page=30`);
           if (!Array.isArray(res)) continue;
+          answered++;
           for (const j of res) {
             if (!seen.has(j.id)) {
               const rawTitle = decode(j.title?.rendered ?? '');
@@ -1192,6 +1196,7 @@ export const providers = {
           }
         } catch {}
       }
+      if (!answered) throw new Error('jobsinphotonics: unexpected answer (no query returned the job list)');
       return [...seen.values()];
     },
   },
@@ -1385,6 +1390,7 @@ export const providers = {
     async fetch(slug = '338', entry = {}) {
       const queries = entry.queries && entry.queries.length ? entry.queries : ['optical', 'laser', 'spacecraft', 'payload', 'cleanroom', 'thermal', 'cryogenic', 'satellite'];
       const seen = new Map();
+      let answered = 0;   // queries that returned the expected job list (an empty one is a genuine empty board)
       for (const q of queries) {
         try {
           const res = await fetch(`https://api.getro.com/api/v2/collections/${slug}/search/jobs`, {
@@ -1395,6 +1401,7 @@ export const providers = {
           });
           if (!res.ok) continue;
           const data = await res.json();
+          if (Array.isArray(data.results?.jobs)) answered++;
           for (const j of data.results?.jobs ?? []) {
             if (!seen.has(j.url)) {
               seen.set(j.url, {
@@ -1417,6 +1424,7 @@ export const providers = {
           }
         } catch {}
       }
+      if (!answered) throw new Error('spacecapital: unexpected answer (no query returned the job list)');
       return [...seen.values()];
     },
     async fetchDescription(job) {
@@ -1754,6 +1762,7 @@ export const providers = {
       for (let offset = 0, page = 0; page < DASSAULT_MAX_PAGES; offset += 10, page++) {
         const url = `https://www.3ds.com/apisearch/card_search_api?lang=en&r=f/card_content_type/career&r=f/card_content_categories_facet/cards%20language/en&start=${offset}`;
         const xml = await get(url, { json: false, timeoutMs: 15000 });
+        requireMarkup(xml, /<(?:\?xml|Answer|Hits?)\b/, 'dassault', 'Exalead search answer');
         const hits = xml.split(/<Hit /).slice(1);
         if (!hits.length) { ended = true; break; }
         let fresh = 0;
@@ -2181,6 +2190,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.aerospacelab.com/jobs';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /aerospacelab/i, 'aerospacelab', 'Aerospacelab jobs page');
       const out = [], seen = new Set();
       const re = /<a href="(\/jobs\/detail\/[^"]+)">([\s\S]*?)<\/a>/gi;
       let m;
@@ -2585,6 +2595,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://sybillatechnologies.com/career/';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /sybilla/i, 'sybilla', 'Sybilla career page');
       const re = /<a[^>]+href="(https:\/\/sybillatechnologies\.com\/career\/([^"\/]+)\/)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -3130,6 +3141,7 @@ export const providers = {
       const out = [], seen = new Set();
       for (let page = 1; page <= 30; page++) {
         const html = await get(`https://${slug}/jobs${page > 1 ? `/page/${page}` : ''}`, { json: false });
+        requireMarkup(html, /odoo/i, 'odoo', 'Odoo website markup');
         const cards = html.split('<a href="/jobs/detail/').slice(1);
         let fresh = 0;
         for (const c of cards) {
