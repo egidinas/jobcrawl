@@ -88,6 +88,7 @@ function rowDiff(a, b) {
 
 export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log }) {
   const t0 = Date.now();
+  for (const d of [pre, post]) if (!existsSync(join(d, 'meta.json'))) throw new Error(`not a snapshot (no meta.json): ${d}`);
   const preMeta = readJson(join(pre, 'meta.json'), {}), postMeta = readJson(join(post, 'meta.json'), {});
   const cycle = postMeta.post ?? post;
   const report = { schema: 'own-shadow/v1', cycle, pre: preMeta.post ?? pre, post: cycle, boards: {}, classes: {}, files: {} };
