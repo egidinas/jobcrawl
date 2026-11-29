@@ -143,7 +143,12 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
 
   // ---- the new path reads every owned board itself (replayed) ----
   const companies = [], results = [];
-  const parity = { same: 0, count_differs: 0, replay_failed: 0, legacy_failed: 0, both_failed: 0, skipped: 0 };
+  const parity = { same: 0, count_differs: 0, replay_failed: 0, legacy_failed: 0, both_failed: 0, skipped: 0, budget_cut_adopted: 0 };
+  // the legacy read of each board as its lifecycle line recorded it (class, complete), and its next-due time after the cycle
+  const legacyFetch = new Map();
+  const lcDir = join(post, 'lifecycle');
+  if (existsSync(lcDir)) for (const f of readdirSync(lcDir).filter((x) => /^ev-.*\.jsonl$/.test(x))) for (const l of readIndexRows(join(lcDir, f)).rows) if (l.kind === 'fetch') legacyFetch.set(l.board, l);
+  const legacyState = readJson(join(post, 'crawl-state.json'), {});
   try {
     for (const { entry, t, key } of slots) {
       const b = (report.boards[key] = { provider: t.provider, legacy: { cls: t.cls, jobs: t.jobs ?? null } });
@@ -159,6 +164,16 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
         continue;
       }
       if (!run.ok) { results.push({ entry, error: run.error.detail, triage: { cls: run.error.cls, code: '', detail: run.error.detail } }); b.input = `replay failed (${run.error.cls})`; parity.replay_failed++; continue; }
+      // a page-fill source (sitemap, jsonld_direct) stops at a WALL-CLOCK page budget; the replay has no network latency, so it can finish
+      // a fill the live read had to cut. The live cut is a property of that read's timing, not of the answer: when the cycle's lifecycle
+      // line says the legacy read was INCOMPLETE and the own read is complete, the own answer is marked partial the same way (counted).
+      const lf = legacyFetch.get(entry.name);
+      if (lf && lf.cls === 'INCOMPLETE' && lf.complete === false && run.complete && !run.items.incomplete) {
+        const ls = legacyState[entry.name];
+        const left = ls && Date.parse(ls) <= processedAt.getTime() ? 1 : 0;   // the crawl sets next-due to "now" only when pages were left
+        Object.defineProperty(run.items, 'incomplete', { value: { left, note: 'replay: the live read was cut by its time budget' }, enumerable: false });
+        parity.budget_cut_adopted++; b.budget_cut_adopted = true;
+      }
       results.push({ entry, r: { provider: run.provider, slug: run.slug }, jobs: run.items });
       if (run.items.length === Number(t.jobs)) { b.input = 'same'; parity.same++; } else { b.input = `count ${t.jobs} legacy / ${run.items.length} own`; parity.count_differs++; }
     }
