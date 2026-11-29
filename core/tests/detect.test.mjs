@@ -241,6 +241,7 @@ test('CLI detect --detector v2 --html: offline, ranked candidates', () => {
   const out = JSON.parse(execFileSync(process.execPath, [cli, 'detect', 'https://acme.example/careers', '--detector', 'v2', '--html', join(FIX, 'greenhouse.html'), '--json'], { encoding: 'utf8' }));
   assert.equal(out.detector, 'v2');
   assert.equal(out.candidates[0].provider, 'greenhouse');
+  assert.equal(out.hits[0].provider, 'greenhouse', 'the v1-shaped hits list stays');
   assert.deepEqual(out.fetched, []);
   const dflt = JSON.parse(execFileSync(process.execPath, [cli, 'detect', 'https://acme.example/careers', '--html', join(FIX, 'greenhouse.html'), '--json'], { encoding: 'utf8' }));
   assert.equal(dflt.detector, 'v2', 'v2 is the default');
