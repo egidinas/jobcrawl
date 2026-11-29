@@ -255,7 +255,9 @@ switch (cmd) {
       if (opt('html')) { try { html = readFileSync(opt('html'), 'utf8'); } catch (e) { fail(`--html: ${e.message}`); } }
       const res = await detect({ url, html, allowFetch: flag('page') && !html, follow: 1 });
       const shown = res.candidates.slice(0, 10);
-      out({ url, detector, candidates: res.candidates.slice(0, 20), fetched: res.fetched, ...(res.error ? { error: res.error } : {}) },
+      // `hits` keeps the shape `detect --json` had under v1 ({ url, hits }), so a consumer of the old output keeps working; `candidates` is the full v2 record
+      const hits = res.candidates.slice(0, 20).map((c) => ({ provider: c.provider, slug: c.slug, confidence: c.confidence, kind: c.kind, ...(c.platform ? { platform: c.platform } : {}), evidence: c.evidence.map((e) => ({ type: 'v2', kind: e.kind, value: e.value })), ...(c.config ? { config: c.config } : {}) }));
+      out({ url, detector, hits, candidates: res.candidates.slice(0, 20), fetched: res.fetched, ...(res.error ? { error: res.error } : {}) },
         shown.length ? shown.map((c) => `${c.provider ?? `(${c.platform})`}:${c.slug ?? '-'}  ${c.confidence}  [${c.evidence.map((e) => e.kind).join(',')}]${c.config ? '  proposed config' : ''}`).join('\n') : (res.error ? `no source recognised (${res.error})` : 'no source recognised'));
       break;
     }
