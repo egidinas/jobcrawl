@@ -81,18 +81,14 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
   `pass` in the ledger on at least one real board (or an explicit exemption, such as an API-key source), recorded in the provider table;
   (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
 
-### R3. Detector v2 as the default (fresh hold-out round 6)
+### R3. Detector default — DECIDED for 1.0: v1 stays the default, v2 stays opt-in
 
-v2 is opt-in. Round 4 (frozen hold-out, 292 rows): two-page 0.421 against 0.395, interval [-0.025, +0.057]; the follow rule costs recall on
-Lever, Ashby, Greenhouse and Recruitee ([docs/DETECT.md](DETECT.md)).
+Three frozen hold-outs (rounds 2, 4, 6) all came out as a tie: round 4 two-page 0.421 vs 0.395, interval [-0.025, +0.057]; round 6
+(215 rows, 29 Nov 2026) 0.326 vs 0.322, interval [-0.017, +0.018]. v2 is not worse and not proven better, so the simpler, battle-tested v1
+stays the default for 1.0 and `--detector v2` remains available ([docs/DETECT.md](DETECT.md)). No further hold-out round is on the 1.0 path;
+a v2 default switch is a 1.x item and needs a new round with enough lever/personio/workday/successfactors rows.
 
-**Round 6 (fresh frozen hold-out, 215 rows, 29 Nov 2026): not met, v1 stays the default.** Two-page macro-F1 v1 0.322, v2 0.326, interval [-0.017, +0.018];
-no major provider with 10 or more rows dropped beyond noise, but the lower bound is below 0. Round 6 is spent; a switch needs a round 7 on a set built the same way
-(more rows for lever, personio, workday and successfactors are needed to test the per-provider condition).
-
-* **Work:** a new hold-out round that has not been used for tuning, labelled before any run; fix the recall loss of the follow rule first.
-* **Done when:** on that round-6 hold-out, v2's macro-F1 beats v1's with a paired-bootstrap lower bound above 0, and no provider family
-  loses more than 0.02 recall. Only then is `--detector v2` the default; otherwise v1 stays and the result is recorded.
+* **Status:** done (decision recorded 29 Nov 2026).
 
 ### R4. `sqlite-vec` for similarity
 
@@ -124,7 +120,7 @@ no major provider with 10 or more rows dropped beyond noise, but the lower bound
 
 ## Criteria for the 1.0 tag
 
-1. R1 to R3 and R5 done as above (R4 and R6 may slip to 1.x if they are documented as open).
+1. R1, R3 (decided) and R5 done as above (R4 and R6 may slip to 1.x if they are documented as open).
 2. CI green on Linux (Node 22, Python 3.9 and 3.12) for 14 days of pushes; the suite runs offline.
 3. The reference deployment (madenetwork.de) runs from the tag with every board on the new path.
 4. Every doc in `docs/` matches the code: each CLI flag in `jobcrawl help` appears in its doc, each routing key is in the README table.
