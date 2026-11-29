@@ -28,6 +28,7 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null, miss
   const byKey = new Map();
   for (const r of rows) {
     if (!r?.url || !(r.sha256 || r.nobody)) continue;   // a line without a body (rawcapture: an error, a redirect, a failure) is replayed too
+    if (r.nobody && r.status === 304) continue;   // the bare 304 under the conditional cache: its next line is the cached answer served for it
     if (from && r.t < from) continue;
     if (to && r.t > to) continue;
     const k = keyOf(r.method, r.url, r.req ?? '');
