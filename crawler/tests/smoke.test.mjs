@@ -86,6 +86,7 @@ test('the curated list names only registry providers, each with a board that res
   const boards = loadBoards(new URL('../smoke-boards.json', import.meta.url));
   for (const [id, b] of Object.entries(boards)) {
     assert.ok(providers[id], `${id} is not a provider`);
+    if (!b.board) { assert.ok(b.exempt, `${id}: no board needs an exempt reason`); continue; }
     assert.ok(b.board.name && (b.board.careers_url || b.board.slug), `${id}: board needs a name and a careers_url or slug`);
     assert.equal(resolve({ ...b.board, provider: id })?.provider, id);
     if (b.fallback) assert.equal(resolve({ ...b.fallback, provider: id })?.provider, id);
