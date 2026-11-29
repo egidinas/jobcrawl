@@ -48,6 +48,8 @@ if [ "$(order "$stage")" -ge 1 ] && [ "$CMD" = run ]; then
   for c in $(ls "$CYCLES"/cycle_*.log 2>/dev/null | sort); do
     grep -qxF "$c" "$S/checked.txt" && continue
     grep -q '\[cycle\] result:' "$c" || continue
+    # a cycle that FINISHED before the step cannot have read the new routing: never judged (29 Nov: a 28 Nov log rolled stage A back)
+    if [ "$(stat -c %Y "$c")" -lt "$t0" ]; then echo "$c" >> "$S/checked.txt"; continue; fi
     st=$(date -d "$(head -1 "$c" | cut -d' ' -f1)" +%s 2>/dev/null || echo 0)
     RJ=$ROUTING; pre=0
     if [ "$st" -lt "$t0" ]; then pre=1; RJ="$S/routing.before.$stage.json"; fi   # ran on the old or the new routing: judged on the old
