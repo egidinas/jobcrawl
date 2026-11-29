@@ -5,39 +5,143 @@
 ![Node 22](https://img.shields.io/badge/node-22-339933.svg)
 ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776ab.svg)
 
-jobcrawl crawls the public job boards of a field's employers, keeps a complete history of what each board listed and when, cleans and
-classifies the roles, embeds them, and explores them in a static web app with three views: a searchable list of the roles, **Match me**
-(rank the roles by a CV, a few statements or free text) and the **Atlas** (a map of the roles, grouped by meaning).
+jobcrawl is a multitool for crawling public job boards. It reads the career pages of employers through about 125 source adapters
+(applicant-tracking systems, research portals, config-driven readers for sites without an ATS), keeps a complete history of what each
+board listed and when, and hands the result on as files, feeds or an MCP server. On top of that sit optional layers: a detector that
+guesses which source reads an unknown careers page, a cross-board resolver, enrichment stages (embeddings, extraction), versioned data
+packs, opt-in LLM hooks with guardrails, takedown tooling, and a static web app with three views (a searchable list, **Match me**, and
+the **Atlas** map of roles grouped by meaning).
 
-Everything that depends on the field comes from a **profile**: a folder with the employers to poll, the keywords, the regions, the field
-tags, the seniority bands and the map settings. `profiles/aerospace` is the reference profile (aerospace, space, defence and photonics
-roles from European employers). `profiles/minimal` is the smallest working example.
-
-Matching and the map run in the browser. Nothing you enter, no CV and no rating, is uploaded.
-
-**At a glance** (2026-11-07):
+Status: **0.2.0** (tags `v0.1.0`, `v0.2.0`; `main` is the running version; see the [roadmap](docs/ROADMAP.md) to 1.0). Not on npm before
+1.0; install from a tag. The code is MIT; the data files of the atlas pack are CC BY 4.0.
 
 | | |
 |---|---|
-| sources | 121 providers: applicant-tracking systems, research portals, config-driven readers for sites without an ATS, USAJOBS and EURES ([table](#supported-sources)) |
-| reference deployment | [madenetwork.de/jobs.html](https://madenetwork.de/jobs.html) polls 4,889 enabled boards through 83 of the providers, one cycle every 20 to 40 minutes |
-| dependencies | the crawler, the board build and the web app need Node 22 and the Python standard library; embedding and the map are optional extras |
-| tests | 166 Node and 196 Python tests, offline (fixtures and local servers), on every push ([CI](.github/workflows/test.yml)) |
+| what it reads | 127 providers ([table](#supported-sources)); the reference deployment polls about 5,000 enabled boards through 83 of them, one cycle every 20 to 40 minutes ([madenetwork.de/jobs.html](https://madenetwork.de/jobs.html)) |
+| what it writes | per-board state and delta events (JSON files or one SQLite store), NDJSON, JSON Feed 1.1, RSS 2.0, the classic `scan-history.tsv` and `catalog.json`, the board files of the web app |
+| how it runs | `jobcrawl run --due` from cron or a systemd timer, a daemon, or the classic `crawler/run.mjs` cycle; it never prompts, and exit codes and JSON logs are part of the contract |
+| dependencies | none for the crawler and the CLI (Node 22 standard library, `node:sqlite`); the Python 3.9 standard library for the board build; numpy, onnxruntime and umap are optional extras for embedding and the map |
+| tests | about 675 Node tests and the Python suite, offline (fixtures and local servers), on every push ([CI](.github/workflows/test.yml)) |
+| fields | everything that depends on the field comes from a **profile** (`profiles/aerospace` is the reference, `profiles/minimal` the smallest example) |
 
-## 5-minute demo
+Matching and the map run in the browser. Nothing you enter, no CV and no rating, is uploaded.
 
-Python 3 is all you need to see the web app; there is nothing to install.
+## Quickstart
+
+Needs Node 22.5 or newer (for `node:sqlite`). A checkout runs as it is; there is nothing to install.
 
 ```sh
-git clone https://github.com/egidinas/jobcrawl
-cd jobcrawl
+# install from a tag (a library and the `jobcrawl` binary), or clone
+npm install github:egidinas/jobcrawl#v0.2.0
+git clone https://github.com/egidinas/jobcrawl && cd jobcrawl && git checkout v0.2.0
+
+# 1. a profile is a folder (profiles/minimal: three software employers in Germany); routing says which boards the new path may read
+echo '{"schema":"routing/v1","default":"shadow"}' > routing.json
+node cli/jobcrawl.mjs doctor --profile profiles/minimal --data ./data --routing routing.json      # read-only setup check
+
+# 2. read every board that is due (each with its own cadence and time budget) into a SQLite store; repeat from cron or a timer
+node cli/jobcrawl.mjs run --due --store sqlite --profile profiles/minimal --data ./data --routing routing.json
+
+# 3. consume: a full snapshot, or the changes since a named consumer's bookmark, as NDJSON, JSON Feed or RSS
+node cli/jobcrawl.mjs snapshot --data ./data --store sqlite --format jsonfeed --out jobs.json
+node cli/jobcrawl.mjs feed --data ./data --store sqlite --consumer mysite --commit --format ndjson --out new.ndjson
+
+# 4. let an AI agent query the folder (read-only MCP over stdio)
+node cli/jobcrawl.mjs mcp --data ./data
+```
+
+`jobcrawl help` lists every command (it prints and exits before any network or file work). There is no `init` command yet: a profile is
+written by hand ([docs/PROFILES.md](docs/PROFILES.md)). A live read needs the board routed `shadow` or `new` (see
+[Routing and the strangler fig](#routing-and-the-strangler-fig)); `JOBCRAWL_ROUTE_KILL=1` sends everything back to `legacy` at once.
+Unattended operation, systemd units and exit codes: [docs/HEADLESS.md](docs/HEADLESS.md). MCP client configuration: [docs/MCP.md](docs/MCP.md).
+
+To see the web app with nothing but Python 3:
+
+```sh
 python3 scripts/serve.py --data demo/site
 ```
 
-Open http://localhost:8000/. The demo holds 1,051 public aerospace roles in Bavaria with short excerpts of their descriptions
-(see `demo/README.md`). Match me runs on keywords and the statements without a model; a CV or free text needs the model (step 2 below).
+Open http://localhost:8000/. The demo holds 1,051 public aerospace roles in Bavaria with short excerpts of their descriptions (see
+`demo/README.md`). Match me runs on keywords and statements without a model; a CV or free text needs the model (step 2 of
+[The full pipeline](#the-full-pipeline)).
 
-## How it works
+## What is in the box
+
+| piece | what it does | where | docs |
+|---|---|---|---|
+| sources | one adapter per ATS family or portal: `detect(url)` recognises a careers URL, `fetch` returns postings; a board that cannot be read throws, it never returns an empty list | `crawler/providers*.mjs` | [Supported sources](#supported-sources), [CONTRIBUTING](CONTRIBUTING.md) |
+| detector | which source reads this careers page: fingerprints and content signals, ranked candidates with evidence, proposals for custom boards (v1 is the default, v2 is behind `--detector v2`) | `core/detect/` | [docs/DETECT.md](docs/DETECT.md) |
+| per-board store | each board has its own state and a delta log (`added`, `changed`, `departed`; idempotent replay, grace rules, leases); JSON files or one SQLite store with global event ids and consumer bookmarks | `core/delta/`, `core/state/` | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| resolver | one cross-board job over the store's events: cross-listing duplicates, admission, protected set, the 3-day sweep, `unknown`; writes the `resolved/v1` stream | `core/resolve/` | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| outputs | snapshot and feed as NDJSON, JSON Feed 1.1 or RSS 2.0, with a field allowlist (private fields are refused) | `core/outputs/` | [docs/OUTPUTS.md](docs/OUTPUTS.md) |
+| headless runner | `run`, `run --due`, daemon, health and Prometheus metrics; resumable and SIGTERM-safe | `core/headless/` | [docs/HEADLESS.md](docs/HEADLESS.md) |
+| MCP server | read-only tools (`detect_board`, `get_delta`, `search_postings`, `explain_board_health`, `similar_postings`); network tools only behind `--allow-crawl` | `core/mcp/` | [docs/MCP.md](docs/MCP.md) |
+| stages | enrichment after the resolver, out of process, cache-keyed: `embed`, `extract`, your own | `core/stages/` | [docs/STAGES.md](docs/STAGES.md), [docs/EMBED.md](docs/EMBED.md) |
+| packs | stage code plus data with `pack.json` and externally pinned digests; the `atlas` pack holds the 57 board functions and the atlasdb outbox | `core/packs/`, `packs/atlas/` | [docs/PACKS.md](docs/PACKS.md), [docs/ATLAS_PACK.md](docs/ATLAS_PACK.md) |
+| LLM hooks | opt-in, localhost-only by default, budgets, recorded verdicts, verbatim-evidence extraction, `propose-config`; proposals are never applied automatically | `core/ai/` | [docs/LLM_HOOKS.md](docs/LLM_HOOKS.md) |
+| takedown | `purge` (tombstones block re-admission), `compact`, retention (off by default) | `core/state/` | [docs/PURGE.md](docs/PURGE.md) |
+| egress guard | every request and redirect hop is checked for public addresses (and the name is resolved again after the headers); the live crawl's switch is `crawl.egress_guard` | `core/fetch/` | [SECURITY.md](SECURITY.md), [Responsible crawling](#responsible-crawling) |
+| board build and web app | `jobcrawl build`, `embed`, `publish`, `map` (Python) and `web/` (list, Match me, Atlas) | `jobcrawl/`, `web/` | [The full pipeline](#the-full-pipeline), [docs/METHODS.md](docs/METHODS.md) |
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph cfg["configuration"]
+    PR[profile + companies.json]
+    RT[routing.json]
+  end
+  subgraph leg["legacy crawl (writes the live history)"]
+    CR["crawler/run.mjs, crawl.mjs<br/>triage, probation, lifecycle"] --> HI[("scan-history.tsv, jd/, catalog.json")]
+  end
+  subgraph new["new per-board path (core/)"]
+    RB["run-board.mjs<br/>shared sources, budget, abort"] --> BS[("per-board state + deltas<br/>JSON or SQLite store")]
+    BS --> RS["resolver<br/>dups, admission, sweep"] --> RV[("resolved/v1 stream")]
+    RV --> ST["stages<br/>embed, extract, packs, LLM hooks"] --> SV[("stage outputs, vectors")]
+    BS --> OUT["outputs<br/>NDJSON, JSON Feed, RSS"]
+    RV --> OUT
+    BS --> MCP["MCP server (read-only)"]
+    SV --> OB["outbox sink<br/>(atlasdb)"]
+  end
+  PR --> CR
+  PR --> RB
+  RT -. "legacy / shadow / new<br/>kill switch" .-> CR
+  RT -.-> RB
+  CR -- "shadow hook: the same answers,<br/>no extra requests" --> RB
+  RB -. "parity records" .-> LG[("migration ledger")]
+  LG -. "wide_new: eligible" .-> RT
+  HI --> BD["board build + web app"]
+```
+
+Two paths read the same boards. The **legacy crawl** (`crawler/`) writes the live history and the files the board is built from. The
+**new path** (`core/`) keeps one state and one delta log per board; the CLI, the headless runner, the feeds and the MCP server use it.
+The façade between them, `routing.json`, decides per board which one is authoritative. The shadow hook feeds the new path with the
+legacy crawl's own answers, so the two run side by side without a second request to any employer. The parity records of that comparison
+fill a ledger, and a board becomes eligible for the new path when its records pass.
+
+### Routing and the strangler fig
+
+The migration follows the strangler-fig pattern: the new path takes boards over one family at a time, and legacy code is deleted only
+once its work has moved ([roadmap](docs/ROADMAP.md)). `routing.json` (schema `routing/v1`,
+[schemas/routing-v1.schema.json](schemas/routing-v1.schema.json)):
+
+| key | meaning |
+|---|---|
+| `default`, `providers`, `boards` | the route per board, resolved in this order: kill switch, board, provider, default. A route is `legacy` (the classic crawl only), `shadow` (legacy stays authoritative; the new path also runs into its own folder and is compared) or `new` (the new path decides the board's closes) |
+| `allow_new` | a second, explicit switch; until it is `true` a board routed `new` runs as `shadow` |
+| `kill_switch`, env `JOBCRAWL_ROUTE_KILL=1` | everything back to `legacy`; wins over every other key; no file edit is needed in an incident |
+| `wide_new` | whether a `new` that comes from a provider route or from the default (not from a board's own entry) is taken: `off` (the default; such a board is refused and counted), `eligible` (the board must be eligible in the ledger, recomputed from its parity records now), `baseline` (any board with a shadow state) |
+| `ledger` | path of the migration ledger that `eligible` reads (else env `JOBCRAWL_LEDGER`) |
+| `own_boards`, `own_armed` | output authority "own" (in progress, never armed by default): for the listed boards (`"*"` = every board routed `new`) the live crawl reads with the new path and applies each board's step with `core/legacy/board-processor.mjs`; the cycle-wide writers stay in `crawl.mjs`. Rollback: `own_armed: false`, the kill switch, or remove the keys |
+
+State of the migration: the new path decides the closes of the boards routed `new` (first batch live 28 Nov 2026); shadow and the
+same-fetch ledger run for the API families; the own-path switch (reading and the per-board step) is being merged. What is still legacy:
+the triage of listed roles, the cycle-wide history writers, the 3-day sweep and the lifecycle flush. The plan and the acceptance criteria
+for retiring them are in [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## How the classic crawl works
+
+The classic cycle is what the reference deployment still runs, and its files are what the board and the web app are built from.
 
 ```mermaid
 flowchart LR
@@ -472,27 +576,18 @@ probation).
 
 ```sh
 make test                                   # both suites
-node --test 'crawler/tests/*.test.mjs'      # crawler: providers on recorded or synthetic fixtures, full crawls against a local server
+node --test 'crawler/tests/*.test.mjs' 'core/tests/*.test.mjs'   # crawler (providers on fixtures, full crawls against a local server) and core
 python3 -m unittest discover tests          # pipeline: board, classification, index, publish, map, traces
 ```
 
 The tests use no network: provider tests run on fixtures (captured pages with personal data replaced, or synthetic ones) with `fetch`
 stubbed, and the crawl tests serve their boards from `127.0.0.1`. CI ([.github/workflows/test.yml](.github/workflows/test.yml)) runs
-the Node suite on Node 22 and the Python suite on Python 3.9 and 3.12 on every push and pull request.
+the Node suite (crawler and core) on Node 22 and the Python suite on Python 3.9 and 3.12 on every push and pull request.
 
 ## Contributing
 
-Issues and pull requests are welcome. For a change to the crawler:
-
-* **A new provider** goes into `crawler/providers.mjs` (or `providers-extra.mjs` for a further ATS family) with `detect(url)` (the slug,
-  or `null`), `fetch(slug, entry)` (postings `{ title, url, location, postedAt, description? }`) and, when the list has no text,
-  `fetchDescription(job)`. A board that is not readable must throw, never return `[]`: an empty answer marks every stored posting gone
-  after three days, an error is counted by source health and retried. Add a test on a fixture (replace any person's name, e-mail or
-  phone number with synthetic values) and regenerate the provider table: `node scripts/provider_table.mjs --write` (a test fails while
-  it is out of date).
-* **A filter or triage change** gets a crawl test against the local server (`crawler/tests/location-filter.test.mjs` is a template).
-* Keep the crawler free of dependencies (Node 22 standard library only) and the board build on the Python standard library.
-* Note the change in [CHANGELOG.md](CHANGELOG.md).
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) (adding a provider with a fixture test, running the suite,
+commit style) and [SECURITY.md](SECURITY.md) (egress guard, LLM endpoint rules, how to report a problem).
 
 ## Reference implementations
 
@@ -513,13 +608,27 @@ that belong to those sites are not included.
 
 ## Documentation
 
-* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the stages, the crawler's state and every file format.
-* [docs/PROFILES.md](docs/PROFILES.md): writing a profile.
-* [profiles/schema.md](profiles/schema.md): every profile and companies-file key.
-* [docs/METHODS.md](docs/METHODS.md): the methods behind Match me and the Atlas, and what was measured.
-* [docs/sources/eures-api.md](docs/sources/eures-api.md): the EURES search backend as observed.
-* [demo/README.md](demo/README.md): the demo data, where it comes from, the excerpt rule and how to rebuild it.
-* [CHANGELOG.md](CHANGELOG.md): what changed, grouped by release period.
+| file | what it covers |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | the stages, the crawler's state and every file format |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | what is done, what is left to 1.0, with acceptance criteria |
+| [docs/HEADLESS.md](docs/HEADLESS.md) | unattended runs: exit codes, `run --due`, logs, metrics, systemd |
+| [docs/OUTPUTS.md](docs/OUTPUTS.md) | snapshot and feed renderers (NDJSON, JSON Feed, RSS), field allowlist |
+| [docs/MCP.md](docs/MCP.md) | the read-only MCP server and its tools |
+| [docs/DETECT.md](docs/DETECT.md) | the detector (v1 default, v2 opt-in) and its benchmarks |
+| [docs/STAGES.md](docs/STAGES.md) | the stage contract, the runner, caching, the exec adapter |
+| [docs/EMBED.md](docs/EMBED.md) | the embed stage, backends, vector storage, `similar` |
+| [docs/PACKS.md](docs/PACKS.md) | the pack format and pinned digests |
+| [docs/ATLAS_PACK.md](docs/ATLAS_PACK.md) | the atlas pack (57 board functions, encoder preset, atlasdb outbox) |
+| [docs/LLM_HOOKS.md](docs/LLM_HOOKS.md) | LLM hooks, budgets, recorded verdicts, `propose-config`, `extract` |
+| [docs/PURGE.md](docs/PURGE.md) | takedown, retention and compaction |
+| [docs/PROFILES.md](docs/PROFILES.md) | writing a profile; [profiles/schema.md](profiles/schema.md) lists every key |
+| [docs/METHODS.md](docs/METHODS.md) | the methods behind Match me and the Atlas, and what was measured |
+| [docs/sources/eures-api.md](docs/sources/eures-api.md) | the EURES search backend as observed |
+| [demo/README.md](demo/README.md) | the demo data, the excerpt rule and how to rebuild it |
+| [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) | how to contribute; the security model and how to report |
+| [CHANGELOG.md](CHANGELOG.md) | what changed, by release |
+| [NOTICE.md](NOTICE.md) | third-party code, data and model terms |
 
 ## Licences
 

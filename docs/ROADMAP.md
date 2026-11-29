@@ -1,0 +1,133 @@
+# Roadmap to 1.0
+
+jobcrawl is turning from the crawler behind one job board into a general multitool for crawling job boards. The work follows the
+**strangler-fig pattern** in this one repository: a new per-board path (`core/`) grows beside the legacy crawl (`crawler/`), takes boards
+over one family at a time when their parity passes, and the legacy code goes only when its work has moved. This file lists what is done,
+what is left and when each item counts as done. The row numbers (1.4, 2B.1, ...) are those of the design the work follows; commit
+hashes are in the git history and tags.
+
+Releases: `v0.1.0` (core, headless, read-only MCP), `v0.2.0` (enrichment, embeddings, packs, LLM hooks, takedown), 0.3.0 next (the own
+path, see below), 1.0 when the criteria at the end hold. Nothing is on npm before 1.0; install from a tag.
+
+## Done
+
+### 0.1.0: the new path beside the cycle
+
+| row | what | state |
+|---|---|---|
+| 0.1-0.4 | CLI (`providers`, `detect`, `route`, `crawl`, `dual-run`, `snapshot`, `feed`, `doctor`), schemas (`posting/v1`, `delta/v1`, `snapshot/v1`, `board-state/v1`, `routing/v1`, `parity/v1`), per-board state with deltas (grace rules, idempotent replay, crash repair, leases), the routing façade with kill switch, dual-run from a recording, parity reports and the ledger | done |
+| 0.5-0.6 | recording run (5,247 boards, 13,445 requests, 402 MB) and `bench/analyse.mjs` (bytes, 304 rates, per-provider cost) | done |
+| 1.1 | SQLite store: WAL, busy timeout, `BEGIN IMMEDIATE`, stored ids with an alias table, global `event_id` and consumer bookmarks, shared host slots, cooldowns and breaker | done |
+| 1.2 | `import` of the legacy history as a baseline epoch without events | done |
+| 1.3 | raw-capture tee: the live cycle's own answers feed the new path (shadow hook), no extra employer request | done (shadow hook, `core/route/shadow-hook.mjs`) |
+| 1.4 | resolver job (crosslist duplicates, admission, protected set, 3-day sweep, `unknown`), lease and checkpoints, `resolved/v1` stream | landed; live shadow compares it with the legacy verdicts, not yet the authority for them |
+| 1.5 | engine-wide egress guard in the fetch backend, `ctx.signal` honoured so a board budget really aborts | done (live crawl switch `crawl.egress_guard` still off) |
+| 1.7 | first batch routed `new` (5 Greenhouse boards, 28 Nov 2026), then shadow plus same-fetch ledger for Ashby, Lever, Personio, Teamtailor | batch 1 live; wide routes via `wide_new` (`eligible`, `baseline`) landed |
+| 1.8 | byte win in the cycle: conditional cache (ETag, If-Modified-Since), detail-on-change, `changeProbe` | live in steps (two batches of providers) |
+| 2A.1 | `run --due`: short processes, a cadence per board, hard budget, host slots, cooldown, breaker | done |
+| 2A.2 | outputs: snapshot NDJSON, JSON Feed 1.1, RSS 2.0 with a field allowlist, `feed` with bookmarks | done |
+| 2A.3 | headless pack: exit codes, JSON logs, `/health` and metrics, systemd examples | done |
+| 2A.4 | MCP over stdio, read-only tools, network tools behind `--allow-crawl` | done |
+| 2A.5 | detector v2 (fingerprints, content signals, ranked candidates, custom-board proposals) | landed **opt-in** (`--detector v2`); v1 stays the default |
+| 2A.6 | tag `v0.1.0` | done |
+
+### 0.2.0: enrichment and data
+
+| row | what | state |
+|---|---|---|
+| 2B.1 | one Stage contract, out-of-process runner, per-stage timeouts, cache keys over upstream, pack and model versions | done |
+| 2B.2 | `embed` stage (http and persistent exec backends), vectors f32/f16/int8 with Matryoshka truncation, `similar`, MCP `similar_postings` | done (brute force in JS; `sqlite-vec` detected, not wired) |
+| 2B.3 | LLM hooks: localhost-default client, budgets, recorded verdicts, `extract` with verbatim evidence, `propose-config` behind deterministic checks | done |
+| 2B.4 | packs with externally pinned digests; the `atlas` pack (57 board functions, encoder preset, atlasdb outbox with lineage); atlas pack 0.1.2 with CC BY 4.0 data files | done |
+| 2B.5 | `purge`, tombstones, `compact`, retention (off by default); store `user_version` 2 | done |
+
+### Since 0.2.0 (becomes 0.3.0)
+
+* `wide_new` provider and default routing for the authority path, with ledger eligibility recomputed from parity records and cadence-aware age limits.
+* The shadow hook costs less per board (52 to 30 ms).
+* The legacy writer, the per-board processor and the replay moved under `core/legacy/`; an own-path shadow replays a cycle through them and
+  compares every output with the legacy files.
+* The raw capture records answers it does not store (errors, redirects, binaries) and failed requests.
+* The own-authority switch (`own_boards`, `own_armed`): the new path reads and applies the per-board step for the boards it owns; not armed
+  by default; `ops/own-arm` arms it after the first green own-shadow cycles and disarms on a red one.
+* The atlas pack's data files are CC BY 4.0.
+
+## What is left
+
+Each item has an acceptance criterion; an item is done only when it holds and a test or a measured run shows it.
+
+### R1. The own runner retires the legacy parser and writers
+
+Today `crawler/crawl.mjs` still holds the cycle-wide writers (`saveHistory`, `last-new.json`, job metadata, the lifecycle flush, admission
+save, the 3-day sweep, description retention) and the triage of listed roles.
+
+* **Work:** merge the own-authority branch; run own shadow green across a full cycle of every board family; arm own for the batch-1
+  family, watch one cadence, then provider by provider; move the cycle-wide writers behind `core/` (or retire the file formats they write
+  where the consumers have moved); make the resolver the authority for duplicates and admission.
+* **Done when:** (a) every board routes `new` with own armed; (b) the own shadow shows 0 differing outputs (history, `last-new.json`,
+  health, lifecycle lines) for 14 consecutive days; (c) no kill-switch use in that time; (d) the rollback drill passed against the new
+  path (switch a batch back, `crawl-state.json` and `scan-history.tsv` consistent, 0 false departures); (e) a grep of the known consumers
+  (madenetwork.de, the private pipeline) finds no importer of a module to be deleted.
+* **Then:** delete `core/legacy/` writers and the legacy parser paths in `crawler/` (each module only when all of (a) to (e) hold for it);
+  `crawler/run.mjs` becomes a thin wrapper over `jobcrawl run --due`.
+
+### R2. Provider coverage and per-provider parity
+
+* **Work:** every provider in the registry reads through the shared source interface (`core/run-board.mjs`) with a fixture test; extend
+  shadow plus ledger from the four API families (Ashby, Lever, Personio, Teamtailor) and Greenhouse to the rest, family by family;
+  split `providers*.mjs` into one file per provider behind shims (deferred until the own path is the only reader); document the provider
+  status (healthy, flaky, degraded) from a nightly live smoke.
+* **Done when:** each of the 127 providers has (a) a fixture test that includes the unreadable-board-throws case; (b) a parity verdict
+  `pass` in the ledger on at least one real board (or an explicit exemption, such as an API-key source), recorded in the provider table;
+  (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
+
+### R3. Detector v2 as the default (fresh hold-out round 6)
+
+v2 is opt-in. Round 4 (frozen hold-out, 292 rows): two-page 0.421 against 0.395, interval [-0.025, +0.057]; the follow rule costs recall on
+Lever, Ashby, Greenhouse and Recruitee ([docs/DETECT.md](DETECT.md)).
+
+* **Work:** a new hold-out round that has not been used for tuning, labelled before any run; fix the recall loss of the follow rule first.
+* **Done when:** on that round-6 hold-out, v2's macro-F1 beats v1's with a paired-bootstrap lower bound above 0, and no provider family
+  loses more than 0.02 recall. Only then is `--detector v2` the default; otherwise v1 stays and the result is recorded.
+
+### R4. `sqlite-vec` for similarity
+
+`similar` and MCP `similar_postings` are brute force in JS over streamed vectors.
+
+* **Work:** use `sqlite-vec` when it is present (a loadable extension, optional), with the brute-force path as the fallback.
+* **Done when:** results are identical to brute force on the test corpus (same top-k), a benchmark at 1 million vectors shows the
+  speedup, memory stays inside the stage runner's budget, and a missing extension changes nothing but the speed.
+
+### R5. Interfaces frozen and documented
+
+* **Work:** freeze `Source`, `posting/v1` and `delta/v1` (other interfaces stay 0.x-versioned); a compatibility test that a 1.x consumer
+  reads a 1.0 store; CONTRIBUTING with the source note (done), the schema reference generated from `schemas/`.
+* **Done when:** a contract test pins the frozen interfaces in CI; the changelog states the compatibility promise; a store from 0.2 migrates
+  to 1.0 without data loss (`user_version` upgrade test).
+
+### R6. Live crawl hardening
+
+* **Work:** turn the live crawl's egress guard on (`crawl.egress_guard`) after measuring its DNS cost under concurrency; a daemon mode only
+  after every routed source honours `ctx.signal`; alert actions for headless runs (webhook, exec, flag file); a container image is
+  deliberately out of scope for now.
+* **Done when:** the guard is on in the reference deployment for 14 days with no false refusal; the full suite runs a source-abort test per provider family.
+
+### R7. Release and distribution
+
+* **Work:** tag 0.3.0 after the own-path merge; keep GitHub releases per tag; at 1.0 publish `@egidinas/jobcrawl` to npm (drop `private`, add
+  `files`, provenance) and announce.
+* **Done when:** `npm install @egidinas/jobcrawl` followed by `jobcrawl doctor` works on a clean machine with Node 22.5 or newer.
+
+## Criteria for the 1.0 tag
+
+1. R1 to R3 and R5 done as above (R4 and R6 may slip to 1.x if they are documented as open).
+2. CI green on Linux (Node 22, Python 3.9 and 3.12) for 14 days of pushes; the suite runs offline.
+3. The reference deployment (madenetwork.de) runs from the tag with every board on the new path.
+4. Every doc in `docs/` matches the code: each CLI flag in `jobcrawl help` appears in its doc, each routing key is in the README table.
+5. [SECURITY.md](../SECURITY.md) reviewed against the code; the egress guard on in the live crawl.
+6. [CHANGELOG.md](../CHANGELOG.md) has the 1.0 entry with the migration notes.
+
+## Not planned
+
+Hosted service, MCP over HTTP, a PyPI wrapper, a container image, bundled anti-blocking measures. Third parties can plug into the
+extension points (sources, stages, outputs, the fetch backend); the repository ships none of these first-party.

@@ -5,9 +5,37 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted for 0.3.0.
+
+### Routing and the strangler fig
+- **Wide routes** (`routing.json` `wide_new`: `off` (default), `eligible`, `baseline`): a `new` that comes from a provider route or from the
+  default is taken by the authority path only when the ledger says so (eligibility recomputed from the parity records, never the stored
+  flag) or when the board has a shadow state; a board that is not taken falls back to the legacy rule, counted, and keeps shadowing.
+- **Ledger**: the age limit of parity records follows the board's cadence (weekly boards could never become eligible).
+- **Own authority** (`own_boards`, `own_armed`; NOT armed by default, unarmed output is byte-identical): the live crawl reads an owned board
+  with `core/run-board.mjs` and applies the per-board step with `core/legacy/board-processor.mjs`; `"*"` and listed boards follow the route
+  the authority takes (pins and wide routes). The cycle-wide writers stay in `crawl.mjs`. `ops/own-arm` arms it after the first green
+  own-shadow cycles and disarms it on a red one.
+- **Own shadow** (`core/legacy/`): a replay of a captured cycle through the own path, compared output by output with the legacy files
+  (per-transition counts, lifecycle lines, `title-released.tsv`, EURES lane answers, budget-cut pages, redirects followed hop by hop,
+  conditional-cache 304 lines, synthetic 404 for a request the capture lacks, a rotated triage log).
+
+### Crawl and capture
+- **Raw capture** records answers it does not store (error status, redirect with `Location`, binary) and failed requests, without a body
+  (`nobody: true`); readers of bodies skip lines without `sha256`.
+- **Shadow hook** cost per board 52 to 30 ms (lease WAL `synchronous=NORMAL`, `state.prev.json` by hard link).
+- **`paginated_list`**: `url_from: "anchor"` for on-page jobs without their own URL (tabs, accordions).
+
+### Packs and licences
 - **atlas pack 0.1.2: data licence** (owner decision 2026-11-29): the pack's data files (57 board functions, title-word function model, made-ext
   TTL files) are licensed CC BY 4.0, code stays MIT; `packs/atlas/LICENSE-DATA` added. New digest
   `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
+
+### Docs, project files and CI
+- README rewritten (what it is, quickstart, architecture diagram, routing and strangler-fig status, a table of every doc);
+  new [docs/ROADMAP.md](docs/ROADMAP.md) to 1.0, [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), issue and pull request templates.
+- CI: the authority test compares `sitemap-cache-*.json` with sorted keys (its key order is a write race of concurrent detail fetches and
+  made the Linux run flaky); `make test` runs the core tests too.
 
 ## 0.2.0 (2026-11-29): enrichment, embeddings, packs, LLM hooks, takedown
 
