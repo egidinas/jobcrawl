@@ -15,6 +15,10 @@ export const API_KEY_EXEMPT = {
 /** Environment a synthetic fixture needs while it is read (dummy values; the replayer never sends them anywhere). */
 export const FIXTURE_ENV = { usajobs: { USAJOBS_KEY: 'fixture-key', USAJOBS_EMAIL: 'fixture@example.invalid' } };
 
+/** The fixture's kind from its tape: 'tape' (recorded from a public board), or 'synthetic' with the reason no live recording exists
+ *  (tape.exempt: robots.txt disallows the endpoint, a WAF or login wall, an API key, or no public board with postings was found). */
+export const fixtureKind = (tape) => (tape.synthetic ? { kind: 'synthetic', why: tape.exempt ?? '' } : { kind: 'tape', why: '' });
+
 export const fixturePath = (id) => join(FIXTURE_DIR, `${id}.json.gz`);
 export const hasFixture = (id) => existsSync(fixturePath(id));
 export const loadFixture = (id) => JSON.parse(gunzipSync(readFileSync(fixturePath(id))).toString('utf8'));
