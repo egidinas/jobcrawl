@@ -59,7 +59,15 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null, miss
       if (r.status === 0) { stats.failures++; const err = new TypeError('fetch failed (replayed failure)'); err.cause = { code: r.error ?? 'error' }; throw err; }
       if (r.status >= 200 && r.status < 300) { stats.noObject++; stats.misses++; throw new ReplayMiss(k); }
       stats.bodiless++;
-      const h = { ...(r.ct ? { 'content-type': r.ct } : {}), ...(r.location ? { location: r.location } : {}) };
+      // a redirect: the live crawl's policy guard follows redirects hop by hop (each hop is its own captured request), so a caller that
+      // asked fetch to follow gets the next hop here too, as fetch would (303, and 301/302 after a POST, continue as GET)
+      if (r.status >= 300 && r.status < 400 && r.location && (init?.redirect ?? 'follow') === 'follow' && (init?.__hops ?? 0) < 20) {
+        stats.followed = (stats.followed ?? 0) + 1;
+        const toGet = r.status === 303 || ([301, 302].includes(r.status) && String(method).toUpperCase() === 'POST');
+        const next = { ...(init ?? {}), __hops: (init?.__hops ?? 0) + 1, ...(toGet ? { method: 'GET', body: undefined } : {}) };
+        return replayFetch(new URL(r.location, url).href, next);
+      }
+      const h ={ ...(r.ct ? { 'content-type': r.ct } : {}), ...(r.location ? { location: r.location } : {}) };
       return new Response(null, { status: r.status, headers: h });
     }
     const b = body(r.sha256);

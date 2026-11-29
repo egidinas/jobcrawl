@@ -18,6 +18,7 @@ test('replay: stored bodies in order, bodiless lines as captured, bare 304 skipp
       { url: 'https://x.test/api', method: 'GET', status: 200, ct: 'application/json', sha256: a },
       { url: 'https://x.test/api', method: 'GET', status: 200, ct: 'application/json', sha256: b },
       { url: 'https://x.test/old', method: 'GET', status: 301, location: 'https://x.test/new', nobody: true },
+      { url: 'https://x.test/hop', method: 'GET', status: 308, location: '/api', nobody: true },
       { url: 'https://x.test/gone', method: 'GET', status: 404, ct: 'text/html', nobody: true },
       { url: 'https://x.test/down', method: 'GET', status: 0, error: 'ECONNRESET', nobody: true },
       { url: 'https://x.test/cond', method: 'GET', status: 304, ct: '', nobody: true },
@@ -26,6 +27,7 @@ test('replay: stored bodies in order, bodiless lines as captured, bare 304 skipp
     const rp = makeReplayFetch(rows, dir);
     assert.deepEqual(await (await rp.fetch('https://x.test/api')).json(), { jobs: [1] });
     assert.deepEqual(await (await rp.fetch('https://x.test/api')).json(), { jobs: [1, 2] }, 'capture order');
+    assert.deepEqual(await (await rp.fetch('https://x.test/hop')).json(), { jobs: [1, 2] }, 'a redirect followed like fetch follows it (the last answer repeats)');
     const m = await rp.fetch('https://x.test/old', { redirect: 'manual' });
     assert.equal(m.status, 301); assert.equal(m.headers.get('location'), 'https://x.test/new');
     assert.equal((await rp.fetch('https://x.test/gone')).status, 404);
@@ -33,6 +35,6 @@ test('replay: stored bodies in order, bodiless lines as captured, bare 304 skipp
     assert.deepEqual(await (await rp.fetch('https://x.test/cond')).json(), { cached: true }, 'the cached answer, not the bare 304');
     const miss = await rp.fetch('https://x.test/never');
     assert.equal(miss.status, 404); assert.equal(miss.headers.get('x-replay'), 'miss');
-    assert.equal(rp.stats.misses, 1); assert.equal(rp.stats.bodiless, 2); assert.equal(rp.stats.failures, 1);
+    assert.equal(rp.stats.misses, 1); assert.equal(rp.stats.bodiless, 3); assert.equal(rp.stats.failures, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
