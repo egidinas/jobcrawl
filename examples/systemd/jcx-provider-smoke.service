@@ -1,0 +1,13 @@
+[Unit]
+Description=jobcrawl provider smoke: one public board per provider, polite (robots strict, about 1 request/s); code at a named commit
+# Replace <sha7> with the commit of the checkout (see docs/PROVIDER_SMOKE.md); never point this at a hand-copied or moving tree.
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/atlas/jcx/smoke-<sha7>
+ExecStart=/usr/bin/node --no-warnings cli/jobcrawl.mjs smoke --providers all --one-board --out %h/atlas/jcx/provider-smoke
+StandardOutput=append:%h/atlas/jcx/provider-smoke/smoke.log
+StandardError=append:%h/atlas/jcx/provider-smoke/smoke.log
+Nice=10
+MemoryMax=1G
+TimeoutStartSec=3h

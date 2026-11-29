@@ -1,0 +1,511 @@
+{
+ "schema": "jobcrawl-provider-ledger-v1",
+ "source": "NUC ~/atlas/jcx/ledger-v3.json (read-only)",
+ "ledger_updated": "2026-11-29T23:08:23.743Z",
+ "providers": {
+  "adp": {
+   "boards": 9,
+   "pass": 9,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "aerospacelab": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "amazon": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "appone": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "ashby": {
+   "boards": 335,
+   "pass": 335,
+   "notpass": 0,
+   "eligible": 28
+  },
+  "avature": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "avilus": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "bamboohr": {
+   "boards": 55,
+   "pass": 55,
+   "notpass": 0,
+   "eligible": 7
+  },
+  "beesite": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "bite": {
+   "boards": 8,
+   "pass": 8,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "breezy": {
+   "boards": 15,
+   "pass": 15,
+   "notpass": 0,
+   "eligible": 3
+  },
+  "bwi": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "cailabs": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "comeet": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "concludis": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "csod": {
+   "boards": 5,
+   "pass": 5,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "cvwarehouse": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "dassault": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "deel": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "dsi": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "dvinci": {
+   "boards": 5,
+   "pass": 5,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "easycruit": {
+   "boards": 3,
+   "pass": 3,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "eightfold": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "eso": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "eures": {
+   "boards": 92,
+   "pass": 92,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "factorial": {
+   "boards": 9,
+   "pass": 9,
+   "notpass": 0,
+   "eligible": 3
+  },
+  "gem": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "gilmourspace": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "gomspace": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "greenhouse": {
+   "boards": 247,
+   "pass": 247,
+   "notpass": 0,
+   "eligible": 200
+  },
+  "hibob": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "hps": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "hrlab": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "icims": {
+   "boards": 7,
+   "pass": 7,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "infiniteorbits": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "intervieweb": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "jazzhr": {
+   "boards": 8,
+   "pass": 8,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "jibe": {
+   "boards": 3,
+   "pass": 3,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "jobsinphotonics": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "jobvite": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "join": {
+   "boards": 34,
+   "pass": 34,
+   "notpass": 0,
+   "eligible": 4
+  },
+  "jsonld_direct": {
+   "boards": 128,
+   "pass": 128,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "lever": {
+   "boards": 104,
+   "pass": 104,
+   "notpass": 0,
+   "eligible": 6
+  },
+  "lucca": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "mbda": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "mpg": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "mycareersfuture": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "odoo": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "onlyfy": {
+   "boards": 6,
+   "pass": 6,
+   "notpass": 0,
+   "eligible": 2
+  },
+  "oraclecloud": {
+   "boards": 10,
+   "pass": 10,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "paginated_list": {
+   "boards": 122,
+   "pass": 122,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "paycom": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "paycor": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "paylocity": {
+   "boards": 5,
+   "pass": 5,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "personio": {
+   "boards": 285,
+   "pass": 285,
+   "notpass": 0,
+   "eligible": 55
+  },
+  "pinpoint": {
+   "boards": 11,
+   "pass": 11,
+   "notpass": 0,
+   "eligible": 2
+  },
+  "prospective": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 2
+  },
+  "qascom": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "reachmee": {
+   "boards": 33,
+   "pass": 33,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "recruitee": {
+   "boards": 82,
+   "pass": 82,
+   "notpass": 0,
+   "eligible": 6
+  },
+  "rexx": {
+   "boards": 3,
+   "pass": 3,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "rippling": {
+   "boards": 12,
+   "pass": 12,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "sitemap": {
+   "boards": 85,
+   "pass": 85,
+   "notpass": 0,
+   "eligible": 9
+  },
+  "smartrecruiters": {
+   "boards": 37,
+   "pass": 37,
+   "notpass": 0,
+   "eligible": 3
+  },
+  "softgarden": {
+   "boards": 63,
+   "pass": 63,
+   "notpass": 0,
+   "eligible": 6
+  },
+  "spacecapital": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "spacecareers": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "spaceindividuals": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "startupmap": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "successfactors": {
+   "boards": 30,
+   "pass": 30,
+   "notpass": 0,
+   "eligible": 4
+  },
+  "successfactors_classic": {
+   "boards": 2,
+   "pass": 2,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "talentsoft": {
+   "boards": 3,
+   "pass": 3,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "taleo": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "teamtailor": {
+   "boards": 377,
+   "pass": 377,
+   "notpass": 0,
+   "eligible": 18
+  },
+  "telesat": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "theva": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "tkms": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "tttech": {
+   "boards": 1,
+   "pass": 1,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "ultipro": {
+   "boards": 5,
+   "pass": 5,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "umantis": {
+   "boards": 8,
+   "pass": 8,
+   "notpass": 0,
+   "eligible": 1
+  },
+  "varbi": {
+   "boards": 38,
+   "pass": 38,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "workable": {
+   "boards": 38,
+   "pass": 38,
+   "notpass": 0,
+   "eligible": 0
+  },
+  "workday": {
+   "boards": 138,
+   "pass": 138,
+   "notpass": 0,
+   "eligible": 4
+  },
+  "zohorecruit": {
+   "boards": 8,
+   "pass": 8,
+   "notpass": 0,
+   "eligible": 0
+  }
+ }
+}

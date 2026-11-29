@@ -1,0 +1,971 @@
+{
+ "schema": "jobcrawl-smoke-boards-v1",
+ "boards": {
+  "adp": {
+   "board": {
+    "name": "Altek",
+    "provider": "adp",
+    "slug": "9669c168-826a-4c4d-a513-df073126c538|19000101_000001",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "amazon": {
+   "board": {
+    "name": "Amazon Leo",
+    "careers_url": "https://www.amazon.jobs/en/search?team_category[]=team-project-kuiper",
+    "provider": "amazon",
+    "slug": "team_category=team-project-kuiper",
+    "max_jobs": 1000,
+    "interval_hours": 6
+   }
+  },
+  "applicantpro": {
+   "board": {
+    "name": "GI Associates",
+    "careers_url": "https://giassoc.applicantpro.com/jobs/",
+    "provider": "applicantpro"
+   }
+  },
+  "applicantstack": {
+   "board": {
+    "name": "Advanced Motion Controls",
+    "careers_url": "https://a-m-c.applicantstack.com/x/openings",
+    "provider": "applicantstack"
+   }
+  },
+  "applitrack": {
+   "board": {
+    "name": "Wayne County Schools (nclack)",
+    "careers_url": "https://www.applitrack.com/nclack/OnlineApp/JobPostings/view.asp",
+    "provider": "applitrack"
+   }
+  },
+  "appone": {
+   "board": {
+    "name": "Light Conversion UAB",
+    "careers_url": "https://jobs.appone.com/maasaviation",
+    "provider": "appone",
+    "slug": "maasaviation",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "ashby": {
+   "board": {
+    "name": "42dot",
+    "provider": "ashby",
+    "slug": "42dot",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "avature": {
+   "board": {
+    "name": "Rohde & Schwarz",
+    "careers_url": "https://jobs.rohde-schwarz.com",
+    "provider": "avature",
+    "api": "https://jobs.rohde-schwarz.com",
+    "interval_hours": 6,
+    "timeout_ms": 120000
+   }
+  },
+  "avilus": {
+   "board": {
+    "name": "AVILUS",
+    "careers_url": "https://www.avilus.com/career",
+    "provider": "avilus",
+    "slug": "avilus"
+   }
+  },
+  "bamboohr": {
+   "board": {
+    "name": "ACA Aerospace Consultancy Associates GmbH",
+    "careers_url": "https://aca.bamboohr.com/careers",
+    "provider": "bamboohr",
+    "slug": "aca"
+   }
+  },
+  "beesite": {
+   "board": {
+    "name": "VOESTALPINE RAILWAY",
+    "careers_url": "https://www.voestalpine.com/railway-systems/de/unternehmen/karriere/",
+    "provider": "beesite",
+    "slug": "voestalpine-beesite-production-gjb.app.beesite.de",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 375,
+     "expected_min": 93,
+     "expected_max": 1510
+    }
+   }
+  },
+  "bite": {
+   "board": {
+    "name": "Augustiner-BrÃ¤u Wagner KG",
+    "careers_url": "https://www.augustiner-braeu.de/unsere-stellenangebote/",
+    "provider": "bite",
+    "slug": "augustiner-braeu:main-listing",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 10,
+     "expected_min": 2,
+     "expected_max": 50
+    }
+   }
+  },
+  "breezy": {
+   "board": {
+    "name": "ablefy",
+    "careers_url": "https://ablefy.breezy.hr",
+    "provider": "breezy",
+    "slug": "ablefy",
+    "interval_hours": 24
+   }
+  },
+  "bwi": {
+   "board": {
+    "name": "BWI",
+    "careers_url": "https://www.bwi.de/karriere/stellenangebote",
+    "provider": "bwi",
+    "interval_hours": 6
+   }
+  },
+  "cailabs": {
+   "board": {
+    "name": "Cailabs",
+    "careers_url": "https://www.cailabs.com/fr/nos-offres-demploi/",
+    "provider": "cailabs",
+    "slug": "cailabs",
+    "interval_hours": 12
+   }
+  },
+  "careerplug": {
+   "board": {
+    "name": "goodfellows Italian specialties",
+    "careers_url": "https://goodfellows-italian-specialties-llc.careerplug.com/account",
+    "provider": "careerplug",
+    "slug": "goodfellows-italian-specialties-llc",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 5,
+     "expected_min": 1,
+     "expected_max": 30
+    }
+   }
+  },
+  "comeet": {
+   "board": {
+    "name": "Gett",
+    "provider": "comeet",
+    "slug": "gett/A0.002",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "concludis": {
+   "board": {
+    "name": "TOPTICA Photonics",
+    "careers_url": "https://careers.toptica.com/",
+    "provider": "concludis",
+    "slug": "toptica",
+    "interval_hours": 6
+   }
+  },
+  "csod": {
+   "board": {
+    "name": "AlÃ©n Space",
+    "provider": "csod",
+    "slug": "https://gmv.csod.com/ux/ats/careersite/6/home/requisition/5100?c=gmv",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12,
+    "timeout_ms": 300000
+   }
+  },
+  "cvwarehouse": {
+   "board": {
+    "name": "Antwerp Space",
+    "careers_url": "https://www.antwerpspace.be/space-careers/",
+    "provider": "cvwarehouse",
+    "slug": "cb184417-1e4e-4b70-850f-be503d361263"
+   }
+  },
+  "deel": {
+   "board": {
+    "name": "Azora",
+    "provider": "deel",
+    "slug": "azora",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "desy": {
+   "board": {
+    "name": "DESY",
+    "careers_url": "https://www.desy.de/career/job_offers/index_eng.html",
+    "provider": "desy",
+    "slug": "https://www.desy.de/career/job_offers/index_eng.html",
+    "probation": true,
+    "interval_hours": 12
+   }
+  },
+  "dsi": {
+   "board": {
+    "name": "DSI Aerospace",
+    "careers_url": "https://www.dsi.space/professionals/",
+    "provider": "dsi",
+    "slug": "dsi"
+   }
+  },
+  "dvinci": {
+   "board": {
+    "name": "Bauhaus Luftfahrt",
+    "careers_url": "https://bauhaus-luftfahrt-career.dvinci-hr.com",
+    "provider": "dvinci",
+    "slug": "bauhaus-luftfahrt-career.dvinci-hr.com",
+    "interval_hours": 24
+   }
+  },
+  "easycruit": {
+   "board": {
+    "name": "AB Lindex",
+    "careers_url": "https://lindex.easycruit.com/index.html",
+    "provider": "easycruit",
+    "slug": "lindex",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 45,
+     "expected_min": 11,
+     "expected_max": 190
+    }
+   }
+  },
+  "edjoin": {
+   "board": {
+    "name": "EdJoin (jobType 23 filter)",
+    "careers_url": "https://www.edjoin.org/Home/Jobs?jobTypes=23",
+    "provider": "edjoin"
+   }
+  },
+  "eso": {
+   "board": {
+    "name": "European Southern Observatory (ESO)",
+    "careers_url": "https://recruitment.eso.org/",
+    "provider": "eso",
+    "slug": "https://recruitment.eso.org/jobs.rss",
+    "interval_hours": 6,
+    "tags": [
+     "space",
+     "astrophysics",
+     "observatory",
+     "bavaria",
+     "garching"
+    ],
+    "headquarters": "Garching bei MÃ¼nchen, Germany"
+   }
+  },
+  "eures": {
+   "board": {
+    "name": "EURES employer: 59engineers",
+    "careers_url": "https://europa.eu/eures/portal/jv-se/search?page=1&resultsPerPage=10&orderBy=BEST_MATCH&keywordsEmployer=59engineers&locationCodes=de&lang=en",
+    "provider": "eures",
+    "interval_hours": 168,
+    "collect_only": true
+   }
+  },
+  "factorial": {
+   "board": {
+    "name": "D-Orbit",
+    "careers_url": "https://dorbit-space.factorial.it",
+    "provider": "factorial",
+    "slug": "dorbit-space"
+   }
+  },
+  "flatchr": {
+   "board": {
+    "name": "MERCATOR OCEAN",
+    "careers_url": "https://www.mercator-ocean.eu/about-us/work-with-us/job-offers/",
+    "provider": "flatchr",
+    "slug": "mercatorocean",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-27",
+     "items": 9,
+     "expected_min": 2,
+     "expected_max": 46
+    }
+   }
+  },
+  "gem": {
+   "board": {
+    "name": "Andrenam",
+    "provider": "gem",
+    "slug": "andrenam",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "gilmourspace": {
+   "board": {
+    "name": "Gilmour Space",
+    "careers_url": "https://www.gspace.com/career",
+    "provider": "gilmourspace",
+    "slug": "gspace"
+   }
+  },
+  "gomspace": {
+   "board": {
+    "name": "GomSpace",
+    "careers_url": "https://gomspace.com/open-positions/",
+    "provider": "gomspace",
+    "slug": "gomspace"
+   }
+  },
+  "greenhouse": {
+   "board": {
+    "name": "10Beauty",
+    "careers_url": "https://boards.greenhouse.io/10beauty",
+    "provider": "greenhouse",
+    "slug": "10beauty"
+   }
+  },
+  "gupy": {
+   "board": {
+    "name": "Ypê",
+    "careers_url": "https://carreirasype.gupy.io/",
+    "provider": "gupy"
+   }
+  },
+  "harri": {
+   "board": {
+    "name": "Harri US",
+    "careers_url": "https://harri.com/careers_us",
+    "provider": "harri"
+   }
+  },
+  "hibob": {
+   "board": {
+    "name": "Swissto12",
+    "careers_url": "https://swissto12.com/careers/",
+    "provider": "hibob",
+    "slug": "swissto12-b67d359b42"
+   }
+  },
+  "hireclick": {
+   "board": {
+    "name": "Drive",
+    "careers_url": "https://drive.hireclick.com/jobboard/",
+    "provider": "hireclick"
+   }
+  },
+  "hirehive": {
+   "board": {
+    "name": "Redo",
+    "careers_url": "https://redo.hirehive.com/",
+    "provider": "hirehive"
+   }
+  },
+  "hiringthing": {
+   "board": {
+    "name": "Simplex",
+    "careers_url": "https://simplex.hiringthing.com/",
+    "provider": "hiringthing"
+   }
+  },
+  "hps": {
+   "board": {
+    "name": "HPS",
+    "careers_url": "https://www.hps-gmbh.com/career-at-hps/",
+    "provider": "hps",
+    "slug": "hps"
+   }
+  },
+  "hrlab": {
+   "board": {
+    "name": "Swagelok B.E.S.T. Munich",
+    "careers_url": "https://app.hrlab.de/en/jobs/karriere-best-fs",
+    "provider": "hrlab",
+    "slug": "karriere-best-fs",
+    "interval_hours": 6,
+    "tags": [
+     "fluidics",
+     "valves",
+     "semiconductor",
+     "space",
+     "garching",
+     "munich",
+     "bavaria"
+    ],
+    "headquarters": "Garching bei MÃ¼nchen, Germany",
+    "extra_positive": [
+     "Mechaniker",
+     "Anlagenbau"
+    ]
+   }
+  },
+  "hzdr": {
+   "board": {
+    "name": "Helmholtz-Zentrum Dresden-Rossendorf (HZDR)",
+    "careers_url": "https://www.hzdr.de/db/!JobList?pNid=490",
+    "provider": "hzdr",
+    "slug": "https://www.hzdr.de/db/!JobList?pNid=490",
+    "probation": true,
+    "interval_hours": 12
+   }
+  },
+  "icims": {
+   "board": {
+    "name": "Element Materials Technology AB",
+    "careers_url": "https://www.element.com/sv",
+    "provider": "icims",
+    "slug": "element-ext-hub.icims.com",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 126,
+     "expected_min": 31,
+     "expected_max": 514
+    }
+   }
+  },
+  "infiniteorbits": {
+   "board": {
+    "name": "Infinite Orbits",
+    "careers_url": "https://jobs.infiniteorbits.io/jobs",
+    "provider": "infiniteorbits",
+    "slug": "infiniteorbits"
+   }
+  },
+  "jazzhr": {
+   "board": {
+    "name": "EarthDaily Analytics",
+    "provider": "jazzhr",
+    "slug": "earthdaily",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "jibe": {
+   "board": {
+    "name": "Sirius XM",
+    "provider": "jibe",
+    "slug": "careers.siriusxm.com",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "jobscore": {
+   "board": {
+    "name": "OmniAb",
+    "careers_url": "https://careers.jobscore.com/careers/omniab",
+    "provider": "jobscore"
+   }
+  },
+  "jobvite": {
+   "board": {
+    "name": "Attends Healthcare AB",
+    "provider": "jobvite",
+    "slug": "attindas",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "jobylon": {
+   "board": {
+    "name": "Green Cargo AB",
+    "careers_url": "https://www.greencargo.com/karriar/lediga-jobb",
+    "provider": "jobylon",
+    "slug": "https://www.greencargo.com/karriar/lediga-jobb",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "join": {
+   "board": {
+    "name": "Administration Intelligence AG",
+    "careers_url": "https://join.com/companies/ai-ag",
+    "provider": "join",
+    "slug": "ai-ag",
+    "interval_hours": 12
+   }
+  },
+  "jsonld_direct": {
+   "board": {
+    "name": "Ablo",
+    "careers_url": "https://www.abloatai.com/careers",
+    "provider": "jsonld_direct",
+    "slug": "https://www.abloatai.com/careers",
+    "max_jobs": 1000,
+    "probation": true,
+    "interval_hours": 24,
+    "jsonld_only": true,
+    "profile": {
+     "method": "jsonld",
+     "at": "2026-11-22",
+     "items": 3,
+     "expected_min": 1,
+     "expected_max": 22
+    }
+   }
+  },
+  "lever": {
+   "board": {
+    "name": "Aero (lever)",
+    "provider": "lever",
+    "slug": "aero",
+    "interval_hours": 12,
+    "probation": true,
+    "max_jobs": 40
+   }
+  },
+  "lucca": {
+   "board": {
+    "name": "Atmos Space Cargo",
+    "careers_url": "https://jobs.world.luccasoftware.com/atmos-space-cargo",
+    "provider": "lucca",
+    "slug": "atmos-space-cargo",
+    "interval_hours": 6,
+    "tags": [
+     "space",
+     "bavaria",
+     "munich",
+     "space-cargo",
+     "return-capsule"
+    ],
+    "headquarters": "Lichtenau, Germany"
+   }
+  },
+  "manatal": {
+   "board": {
+    "name": "Jobs24",
+    "careers_url": "https://www.careers-page.com/jobs24",
+    "provider": "manatal"
+   }
+  },
+  "mbda": {
+   "board": {
+    "name": "MBDA Deutschland",
+    "careers_url": "https://www.mbda-careers.de/",
+    "provider": "mbda",
+    "interval_hours": 6,
+    "tags": [
+     "defense",
+     "bavaria",
+     "munich",
+     "missiles",
+     "air-defense",
+     "prime"
+    ],
+    "headquarters": "Schrobenhausen, Germany"
+   }
+  },
+  "mpg": {
+   "board": {
+    "name": "Max Planck Society (jobboard)",
+    "careers_url": "https://www.mpg.de/jobboard",
+    "provider": "mpg",
+    "slug": "https://www.mpg.de/jobboard",
+    "probation": true,
+    "interval_hours": 12
+   }
+  },
+  "mycareersfuture": {
+   "board": {
+    "name": "MyCareersFuture (Singapore Mandatory EP Board)",
+    "careers_url": "https://www.mycareersfuture.gov.sg/",
+    "provider": "mycareersfuture",
+    "slug": "singapore",
+    "queries": [
+     "optics",
+     "satellite",
+     "aerospace",
+     "cleanroom",
+     "photonics",
+     "quantum",
+     "laser"
+    ],
+    "timeout_ms": 120000
+   }
+  },
+  "onlyfy": {
+   "board": {
+    "name": "EUMETSAT",
+    "careers_url": "https://eumetsat.onlyfy.jobs/en",
+    "provider": "onlyfy",
+    "slug": "eumetsat"
+   }
+  },
+  "oraclecloud": {
+   "board": {
+    "name": "Arqiva",
+    "provider": "oraclecloud",
+    "slug": "https://ehik.fa.em3.oraclecloud.com|CX",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "pageup": {
+   "board": {
+    "name": "Flight Centre",
+    "careers_url": "https://careers.pageuppeople.com/889/usw/en/listing/",
+    "provider": "pageup"
+   }
+  },
+  "paginated_list": {
+   "board": {
+    "name": "A.HORA GmbH",
+    "careers_url": "https://a-hora.de/jobs",
+    "provider": "paginated_list",
+    "slug": "profiled-backend-a-hora-de-api",
+    "list": {
+     "kind": "json",
+     "url": "https://backend.a-hora.de/api/public/jobs",
+     "items": "jobs",
+     "fields": {
+      "title": "title",
+      "url": "slug",
+      "location": "location",
+      "postedAt": "publishedAt"
+     },
+     "url_base": "https://a-hora.de/",
+     "page_size": 100000,
+     "max_pages": 1,
+     "delay_ms": 1100
+    },
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "xhr",
+     "at": "2026-11-06",
+     "items": 11,
+     "expected_min": 2,
+     "expected_max": 54
+    }
+   }
+  },
+  "paylocity": {
+   "board": {
+    "name": "Agile Space",
+    "provider": "paylocity",
+    "slug": "d306a0c0-96a3-47d9-8d66-1e9775aad079/Agile-Space-Industries",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "personio": {
+   "board": {
+    "name": "1KOMMA5Â°",
+    "careers_url": "https://1komma5.com/de/ueber-uns/jobs/",
+    "provider": "personio",
+    "slug": "1komma5grad",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-07",
+     "items": 325,
+     "expected_min": 81,
+     "expected_max": 1310
+    }
+   }
+  },
+  "phenom": {
+   "board": {
+    "name": "PHILIPS CONSUMER LIFESTYLE BV",
+    "careers_url": "https://www.careers.philips.com/de/de",
+    "provider": "phenom",
+    "slug": "https://www.careers.philips.com",
+    "probation": true,
+    "interval_hours": 168,
+    "max_jobs": 1000
+   }
+  },
+  "pinpoint": {
+   "board": {
+    "name": "Adaptix Ltd",
+    "provider": "pinpoint",
+    "slug": "adaptix"
+   }
+  },
+  "prospective": {
+   "board": {
+    "name": "Pilatus Aircraft",
+    "careers_url": "https://www.pilatus-aircraft.com/en/careers/work-with-pilatus",
+    "provider": "prospective",
+    "slug": "pilatus"
+   }
+  },
+  "qascom": {
+   "board": {
+    "name": "Qascom",
+    "careers_url": "https://www.qascom.com/careers/",
+    "provider": "qascom",
+    "slug": "qascom"
+   }
+  },
+  "reachmee": {
+   "board": {
+    "name": "AB InfjÃ¤rdens VÃ¤rme",
+    "careers_url": "https://www.ivab.com/",
+    "provider": "reachmee",
+    "slug": "https://web103.reachmee.com/ext/I010/2622/main?site=7&validator=c5d496b8fc27ce2fa67080774e157277&lang=SE",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "recruitee": {
+   "board": {
+    "name": "Advanced",
+    "provider": "recruitee",
+    "slug": "advanced",
+    "interval_hours": 12,
+    "probation": true,
+    "max_jobs": 40
+   }
+  },
+  "rexx": {
+   "board": {
+    "name": "Berliner Luft Technik GmbH Jobportal",
+    "careers_url": "https://karriere.berlinerluft.de/stellenangebote.html",
+    "provider": "rexx",
+    "slug": "karriere.berlinerluft.de",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "rippling": {
+   "board": {
+    "name": "Aalyria",
+    "provider": "rippling",
+    "slug": "aalyria-careers",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "sitemap": {
+   "board": {
+    "name": "ACH Solution",
+    "careers_url": "https://www.ach-solution.at/de/karriere",
+    "provider": "sitemap",
+    "slug": "https://www.ach-solution.at/sitemap.site_1_job_en.xml",
+    "url_pattern": "/en/career/",
+    "max_jobs": 3000,
+    "page_budget_ms": 20000,
+    "page_concurrency": 2,
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "sitemap",
+     "at": "2026-11-06",
+     "items": 6,
+     "expected_min": 1,
+     "expected_max": 34
+    }
+   }
+  },
+  "spacecareers": {
+   "board": {
+    "name": "Elveo / Lynk Ops Germany (Space-Careers watch)",
+    "provider": "spacecareers",
+    "slug": "elveo-watch",
+    "queries": [
+     "Elveo",
+     "Lynk"
+    ],
+    "interval_hours": 6
+   }
+  },
+  "spaceindividuals": {
+   "board": {
+    "name": "Space Individuals",
+    "careers_url": "https://spaceindividuals.com/jobs",
+    "provider": "spaceindividuals",
+    "slug": "space-individuals",
+    "interval_hours": 6
+   }
+  },
+  "successfactors": {
+   "board": {
+    "name": "A*STAR",
+    "provider": "successfactors",
+    "slug": "careers.a-star.edu.sg",
+    "interval_hours": 6
+   }
+  },
+  "swissto12": {
+   "board": {
+    "name": "SWISSto12",
+    "careers_url": "https://swissto12.com/careers/",
+    "provider": "swissto12"
+   }
+  },
+  "talentsoft": {
+   "board": {
+    "name": "Bulten Hallstahammar AB",
+    "provider": "talentsoft",
+    "slug": "bulten-career.talent-soft.com",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "taleo": {
+   "board": {
+    "name": "Pipistrel d.o.o.",
+    "careers_url": "https://textron.taleo.net/careersection/pipbu/jobsearch.ftl?lang=en&#038;portal=82100010125",
+    "provider": "taleo",
+    "slug": "https://textron.taleo.net/careersection/pipbu/jobsearch.ftl?lang=en",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "teamtailor": {
+   "board": {
+    "name": "[NAMN-1] Mekaniska Verkstad AB",
+    "careers_url": "https://astonharaldmekaniska.teamtailor.com",
+    "provider": "teamtailor",
+    "slug": "astonharaldmekaniska",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  },
+  "telesat": {
+   "board": {
+    "name": "Telesat",
+    "careers_url": "https://www.telesat.com/careers/jobs/",
+    "provider": "telesat",
+    "slug": "telesat"
+   }
+  },
+  "tenstreet": {
+   "board": {
+    "name": "Prime Inc",
+    "careers_url": "https://pulse.tenstreet.com/share_app_index.php?company_id=767",
+    "provider": "tenstreet"
+   }
+  },
+  "theva": {
+   "board": {
+    "name": "THEVA",
+    "careers_url": "https://www.theva.de/karriere/",
+    "provider": "theva",
+    "slug": "theva",
+    "interval_hours": 6
+   }
+  },
+  "trakstar": {
+   "board": {
+    "name": "RideCo",
+    "careers_url": "https://rideco.hire.trakstar.com/",
+    "provider": "trakstar"
+   }
+  },
+  "tttech": {
+   "board": {
+    "name": "TTTech Auto",
+    "careers_url": "https://www.tttech.com/jobs-career/jobs",
+    "provider": "tttech",
+    "slug": "tttech"
+   }
+  },
+  "umantis": {
+   "board": {
+    "name": "Alfred-Wegener-Institut (AWI)",
+    "careers_url": "https://jobs.awi.de/Jobs/All?lang=eng",
+    "provider": "umantis",
+    "slug": "jobs.awi.de",
+    "probation": true,
+    "interval_hours": 24
+   }
+  },
+  "varbi": {
+   "board": {
+    "name": "Dina FÃ¶rsÃ¤kring AB",
+    "careers_url": "https://dina.varbi.com/",
+    "provider": "varbi",
+    "slug": "dina",
+    "probation": true,
+    "interval_hours": 24,
+    "profile": {
+     "method": "ats",
+     "at": "2026-11-06",
+     "items": 4,
+     "expected_min": 1,
+     "expected_max": 26
+    }
+   }
+  },
+  "werecruit": {
+   "board": {
+    "name": "Groupe CCPA",
+    "careers_url": "https://careers.werecruit.io/en/groupe-ccpa",
+    "provider": "werecruit"
+   }
+  },
+  "workable": {
+   "board": {
+    "name": "Albatross AI",
+    "careers_url": "https://apply.workable.com/usealbatross",
+    "provider": "workable",
+    "slug": "usealbatross",
+    "interval_hours": 24
+   }
+  },
+  "workday": {
+   "board": {
+    "name": "Adient (workday)",
+    "provider": "workday",
+    "slug": "adient|wd3|eQuest",
+    "interval_hours": 12,
+    "probation": true,
+    "max_jobs": 40
+   }
+  },
+  "workstream": {
+   "board": {
+    "name": "Jimmy John's",
+    "careers_url": "https://www.workstream.us/j/0d53fcf1/jimmy-johns",
+    "provider": "workstream"
+   }
+  },
+  "zohorecruit": {
+   "board": {
+    "name": "Arturo",
+    "provider": "zohorecruit",
+    "slug": "https://arturo.zohorecruit.com",
+    "probation": true,
+    "max_jobs": 40,
+    "interval_hours": 12
+   }
+  }
+ }
+}

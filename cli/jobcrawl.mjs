@@ -16,6 +16,9 @@ const USAGE = `jobcrawl <command> [options]
 
 commands (phase 0):
   providers [--json]                         list the sources (ATS adapters and readers)
+  smoke --out <dir> [--providers all|a,b] [--one-board] [--boards <file>] [--fail-on-degraded] [--json]
+                                             read one public board per provider (crawler/smoke-boards.json), robots strict, ~1 request/s;
+                                             writes <dir>/status.json (healthy, flaky, degraded, with history) and <dir>/runs/
   detect <url> [--page] [--json]             which source reads this URL; --page also fetches the page (public addresses only) and
                                              scores platform signals (fingerprints.json: hosts, CNAME, embeds, markup)
          [--detector v1|v2] [--html <file>]  detector v2 is the default (core/detect, docs/DETECT.md; v1 = the older cascade): ranked candidates with confidence and evidence,
@@ -141,6 +144,7 @@ if (cmd === 'help' || flag('help') || rest.includes('-h')) { console.log(USAGE);
 
 const { existsSync, readFileSync, writeFileSync } = await import('node:fs');
 const { join, dirname, resolve: pathResolve } = await import('node:path');
+const { fileURLToPath } = await import('node:url');
 // store.keep_description: the flag, the environment or the profile; the stores and runBoard read the environment variable
 // The description excerpt is opt-in: on for run and crawl (unless --no-excerpt), or with store.excerpt in the profile, or JOBCRAWL_STORE_TEXT=1.
 if (flag('keep-description')) process.env.JOBCRAWL_KEEP_DESCRIPTION = '1';
@@ -1007,6 +1011,29 @@ switch (cmd) {
     store.close();
     out(rep, `${rep.dry_run ? 'would compact' : 'compacted'}: ${rep.closed_text_dropped} closed posting text(s) dropped, ${rep.events_compacted} event(s) compacted (floor event_id ${rep.events_floor}); vacuum ${rep.vacuum}; bytes ${rep.bytes_before} -> ${rep.bytes_after}${rep.expired_consumers.length ? `; bookmarks now expired: ${rep.expired_consumers.join(', ')}` : ''}`);
     break;
+  }
+  case 'smoke': {
+    // provider smoke (docs/PROVIDER_SMOKE.md): one public board per provider from the curated list, polite, status JSON with history
+    const { runSmoke, loadBoards } = await import('../crawler/smoke.mjs');
+    const boardsFile = pathResolve(opt('boards', fileURLToPath(new URL('../crawler/smoke-boards.json', import.meta.url))));
+    const outDir = opt('out');
+    if (!outDir) fail('--out <dir> is required (status.json and runs/ are written there)');
+    const wanted = opt('providers', 'all');
+    let boards;
+    try { boards = loadBoards(boardsFile); } catch (e) { fail(e.message, 4); }
+    const { providers: registry } = await import('../crawler/providers.mjs');
+    const only = wanted === 'all' ? null : wanted.split(',').map((s) => s.trim()).filter(Boolean);
+    for (const id of only ?? []) if (!registry[id]) fail(`unknown provider "${id}" (jobcrawl providers)`);
+    const pol = await import('../crawler/policy.mjs');
+    pol.configurePolicy({ robots: 'strict', dataDir: pathResolve(outDir) });   // robots.txt strict for every request
+    pol.installGuard({ egress: true });
+    const { makePacedFetch } = await import('../core/fetch/pace.mjs');
+    globalThis.fetch = makePacedFetch(globalThis.fetch, { gapMs: 1100, retries: 0 });   // about one request a second across the run
+    const r = await runSmoke({ boards, out: pathResolve(outDir), only, log: (s) => { if (!JSON_OUT) console.log(s); } });
+    pol.flushPolicy();
+    const states = Object.fromEntries(Object.entries(r.status.providers).map(([id, p]) => [id, p.status]));
+    out({ failed: r.failed, states }, `${r.failed.length} provider(s) failed this run`);
+    process.exit(flag('fail-on-degraded') && Object.values(states).includes('degraded') ? 6 : 0);
   }
   case 'doctor': {
     const checks = [];
