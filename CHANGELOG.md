@@ -41,6 +41,31 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
   TTL files) are licensed CC BY 4.0, code stays MIT; `packs/atlas/LICENSE-DATA` added. New digest
   `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
 
+### Interfaces frozen (R5) and the compatibility promise
+- **Frozen for 1.x:** `Source` (the provider shape of `crawler/providers.mjs`), `posting/v1` and `delta/v1`. `core/tests/contract-frozen.test.mjs` pins
+  them in CI: both schemas against committed copies (only new OPTIONAL properties are allowed; no new required field, no removed or retyped
+  property, no changed enum, const or pattern), the real writers (`applyRun`, `toPosting`) against goldens and the frozen schemas, the shape of every
+  registry source, the run result `readBoard` builds around a source, and the exported names of the modules a consumer imports.
+- **Schema reference** [docs/SCHEMAS.md](docs/SCHEMAS.md), generated from `schemas/` by `scripts/gen-schema-docs.mjs` (a test fails while it is stale).
+- **Store migration test** (`core/tests/store-compat.test.mjs`): committed fixtures written by the 0.1.0 (`user_version` 1) and 0.2.0 (`user_version` 2)
+  code open under the current code, upgrade `user_version`, keep every row of every table byte for byte, and keep working (ids and board sequence
+  continue, a takedown stays a takedown, read-only open). A store newer than the code is refused.
+- **Compatibility promise.** Within 1.x: (1) a consumer written against `posting/v1`, `delta/v1` or `Source` keeps working; changes to them are
+  additive and optional, a break is a new version (`posting/v2`, `delta/v2`) published beside the old one; consumers must ignore properties they do not know. (2) A SQLite store written by any 0.x or 1.x release opens in every later
+  release: `PRAGMA user_version` is upgraded on open, data is never dropped or rewritten, the first open after an upgrade is the only migration; a store
+  newer than the running code is refused with a clear error, never opened half-way. (3) Everything else is 0.x-versioned and may change in a minor
+  release with a changelog entry: the other schemas, CLI flags and output text, MCP tool arguments, the stage and pack contracts, routing and
+  `core/legacy`, and the provider list itself (providers are added and may be retired when a source goes away).
+
+### Similarity index (R4)
+- **sqlite-vec acceleration** (optional, never required): `jobcrawl vec-index --data <dir>` builds or updates `<data>/vec-index.sqlite`, a rebuildable
+  sidecar cache with one vec0 table per stage, model and dimension (incremental: added, changed and removed vectors only; `--status`, `--rebuild`).
+  `jobcrawl similar` and MCP `similar_postings` use it when a fresh index exists and fall back to the JS scan otherwise (no extension, no index, stale
+  index, Matryoshka `dims`, `--accel off`); candidates come from the index and are rescored exactly from the stored vectors, so ids, order and scores
+  equal the scan's. The extension is found through `JOBCRAWL_SQLITE_VEC`, the npm `optionalDependencies` package `sqlite-vec`, or common library
+  folders. A takedown (`purge`) deletes the sidecar, so no purged vector stays on disk. New narrow index `vectors_sm` on the vectors table (the
+  staleness check must not read the blobs). Numbers at 1M vectors: docs/EMBED.md. Tests: `core/tests/vec-index.test.mjs`; benchmark `bench/vec-bench.mjs`.
+
 ### Detection
 - **Detector v2 is the default** (owner decision 30 Nov 2026: v2 ties v1 on the hold-outs of rounds 2, 4 and 6): `jobcrawl detect`, `jobcrawl mcp` and
   the MCP `detect_board` / `detect_page` tools use v2 unless `--detector v1` (MCP option `detector: 'v1'`). `detect_board` answers now always carry `detector`.
@@ -77,7 +102,7 @@ moves to `user_version` 2 on first open (purge tables); older jobcrawl versions 
   behind deterministic checks and the crawl policy; proposals are never applied automatically (docs/LLM_HOOKS.md).
 - **Detection**: round 4/5 benchmarks and recall fixes; v1 stays the default until a fresh hold-out win (docs/DETECT.md).
 - **Shadow routing**: shadow + same-fetch ledger for ashby, lever, personio, teamtailor.
-- **Not yet**: npm publication (after 1.0), detector v2 as default, sqlite-vec acceleration.
+- **Not yet**: npm publication (after 1.0), detector v2 as default, sqlite-vec acceleration (the last two landed after 0.2.0, see Unreleased).
 
 ### Detail (was Unreleased)
 

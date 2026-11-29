@@ -224,7 +224,7 @@ function fromIndex(store, sc, id, opts) {
       const views = postingViews(db, results.map((r) => r.id));
       results = results.map((r) => { const v = views.get(r.id); return { ...r, title: v?.title ?? null, url: v?.url ?? null, company: v?.company ?? null, location: v?.location ?? null }; });
     }
-    const all = Number(db.prepare('SELECT COUNT(*) AS n FROM vectors WHERE stage = ?').get(stage).n);
+    const all = Number(sc.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM vec_meta WHERE stage = ?').get(stage).n);   // other models of the stage, from the index's own stamps (no scan)
     return { id: ids, stage, model: q.model, dim, dims: dim, compared: total - 1, skipped_other_model: all - total, results, accel: { used: 'sqlite-vec', candidates: kept.length } };
   });
 }

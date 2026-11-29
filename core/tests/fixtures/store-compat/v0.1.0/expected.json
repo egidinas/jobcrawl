@@ -1,0 +1,86 @@
+{
+ "made_with": "0.1.0",
+ "user_version": 1,
+ "tables": {
+  "board_cadence": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "boards": {
+   "n": 2,
+   "sha256": "ccf020257b6b26b81e24ebafa587d97dd5293cf0ba1bac267254fbbba2397ce3"
+  },
+  "bookmarks": {
+   "n": 1,
+   "sha256": "48cbd11769cde650424ea8d6c970b10a0e32f9749d3ab17f5e61f7d702d2c968"
+  },
+  "breaker_events": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "breakers": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "cooldowns": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "events": {
+   "n": 14,
+   "sha256": "c50433be60e08f71b1aae9754ca4195fe5f8904d5c593d6f4a107024be3ed917"
+  },
+  "host_slots": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "id_alias": {
+   "n": 6,
+   "sha256": "931d621fd33311e1263754eb955165f74169dedc61f67a6bb0adbc9fd1166614"
+  },
+  "ids": {
+   "n": 6,
+   "sha256": "317a68a6c24a5074a55526a377c8620405261439eb6ba2c0d63a937d32fc509b"
+  },
+  "imports": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "leases": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "posting_text": {
+   "n": 6,
+   "sha256": "ab7c836688db611ae45b3b7c0edbb86b3ffb05281858b60c62431989a8a3fa3a"
+  },
+  "postings": {
+   "n": 6,
+   "sha256": "2752a69c9b7cc1fa69b94d1bc5f95736c354cf0941dddac8213fc9e05340247b"
+  },
+  "resolved": {
+   "n": 10,
+   "sha256": "441d6f9c0be17827a7be62918956c1f51f46f55716c394983fd136f8a54ae799"
+  },
+  "resolver_derived": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "resolver_groups": {
+   "n": 6,
+   "sha256": "dc2895cce8c0b59419aad0a601174f4f1c56f1c48e00e6387418a332f0e9e5b9"
+  },
+  "resolver_members": {
+   "n": 6,
+   "sha256": "ca86260c2c0a285653868db73065bc86649607ad97e0cacd870d8716b27880d3"
+  },
+  "resolver_meta": {
+   "n": 9,
+   "sha256": "5cf4fb613806727bc8a2252bc82059e08a17e87286a4f72200a9f31696deaeee"
+  },
+  "vectors": {
+   "n": 2,
+   "sha256": "a12284c7d98cefde77f0664bd3ab7f5001ea736c0b94497ca1b2da2a76b6d0c4"
+  }
+ }
+}

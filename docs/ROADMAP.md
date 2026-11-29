@@ -36,7 +36,7 @@ path, see below), 1.0 when the criteria at the end hold. Nothing is on npm befor
 | row | what | state |
 |---|---|---|
 | 2B.1 | one Stage contract, out-of-process runner, per-stage timeouts, cache keys over upstream, pack and model versions | done |
-| 2B.2 | `embed` stage (http and persistent exec backends), vectors f32/f16/int8 with Matryoshka truncation, `similar`, MCP `similar_postings` | done (brute force in JS; `sqlite-vec` detected, not wired) |
+| 2B.2 | `embed` stage (http and persistent exec backends), vectors f32/f16/int8 with Matryoshka truncation, `similar`, MCP `similar_postings` | done; optional sqlite-vec index since 30 Nov 2026 (R4) |
 | 2B.3 | LLM hooks: localhost-default client, budgets, recorded verdicts, `extract` with verbatim evidence, `propose-config` behind deterministic checks | done |
 | 2B.4 | packs with externally pinned digests; the `atlas` pack (57 board functions, encoder preset, atlasdb outbox with lineage); atlas pack 0.1.2 with CC BY 4.0 data files | done |
 | 2B.5 | `purge`, tombstones, `compact`, retention (off by default); store `user_version` 2 | done |

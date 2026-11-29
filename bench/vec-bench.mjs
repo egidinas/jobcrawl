@@ -57,23 +57,26 @@ const idxMb = mb(statSync(join(dir, VEC_FILE)).size);
 log(`index built in ${buildS.toFixed(1)} s, ${idxMb} MB`);
 
 const qs = Array.from({ length: Q }, (_, i) => `jc1_b${String((i * 7919 + 13) % N).padStart(8, '0')}`);
-let jsMs = 0, vecMs = 0, same = 0;
-for (const q of qs) {
-  let t = Date.now();
-  const a = await similarAuto(store, q, { k: K, fields: false });
-  vecMs += Date.now() - t;
-  if (a.accel.used !== 'sqlite-vec') throw new Error(`the index was not used: ${JSON.stringify(a.accel)}`);
-  t = Date.now();
-  const b = similarPostings(store, q, { k: K, fields: false });
-  jsMs += Date.now() - t;
-  if (JSON.stringify(a.results.map((r) => r.id)) === JSON.stringify(b.results.map((r) => r.id))) same++;
-  log(`query ${q}: vec ${vecMs} ms total, js ${jsMs} ms total`);
+// the index queries first (a cold pass, then a warm pass over the same queries), then the JS scan: the scan streams the whole table and
+// would otherwise evict the index from the OS page cache between two index queries
+const timed = async (f) => { const t = Date.now(); const r = await f(); return [r, Date.now() - t]; };
+const vecRes = [];
+let vecCold = 0, vecWarm = 0, jsMs = 0, same = 0;
+for (const q of qs) { const [r, ms] = await timed(() => similarAuto(store, q, { k: K, fields: false })); vecCold += ms; vecRes.push(r); if (r.accel.used !== 'sqlite-vec') throw new Error(`the index was not used: ${JSON.stringify(r.accel)}`); }
+log(`index queries (first pass): ${(vecCold / Q).toFixed(0)} ms each`);
+for (const q of qs) vecWarm += (await timed(() => similarAuto(store, q, { k: K, fields: false })))[1];
+log(`index queries (second pass): ${(vecWarm / Q).toFixed(0)} ms each`);
+for (const [i, q] of qs.entries()) {
+  const [b, ms] = await timed(() => similarPostings(store, q, { k: K, fields: false }));
+  jsMs += ms;
+  if (JSON.stringify(vecRes[i].results.map((r) => r.id)) === JSON.stringify(b.results.map((r) => r.id))) same++;
+  log(`js scan ${q}: ${ms} ms`);
 }
 clearInterval(sample);
 peak = Math.max(peak, process.memoryUsage().rss);
 const res = { n: N, dim: DIM, dtype: DTYPE, k: K, queries: Q, node: process.version, platform: `${process.platform}-${process.arch}`, extension_source: built.extension.source,
   build_s: Number(buildS.toFixed(1)), index_mb: Number(idxMb), store_mb: Number(mb(statSync(join(dir, 'store.sqlite')).size)),
-  js_ms_per_query: Math.round(jsMs / Q), vec_ms_per_query: Math.round(vecMs / Q), speedup: Number((jsMs / vecMs).toFixed(1)), identical_top_k: `${same}/${Q}`, peak_rss_mb: Number(mb(peak)) };
+  js_ms_per_query: Math.round(jsMs / Q), vec_ms_per_query_first_pass: Math.round(vecCold / Q), vec_ms_per_query_warm: Math.round(vecWarm / Q), speedup_first_pass: Number((jsMs / vecCold).toFixed(1)), speedup_warm: Number((jsMs / vecWarm).toFixed(1)), identical_top_k: `${same}/${Q}`, peak_rss_mb: Number(mb(peak)) };
 console.log(JSON.stringify(res, null, 1));
 store.close();
 if (!process.argv.includes('--keep') && !arg('dir')) rmSync(dir, { recursive: true, force: true });

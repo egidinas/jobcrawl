@@ -70,7 +70,7 @@ Open http://localhost:8000/. The demo holds 1,051 public aerospace roles in Bava
 | piece | what it does | where | docs |
 |---|---|---|---|
 | sources | one adapter per ATS family or portal: `detect(url)` recognises a careers URL, `fetch` returns postings; a board that cannot be read throws, it never returns an empty list | `crawler/providers*.mjs` | [Supported sources](#supported-sources), [CONTRIBUTING](CONTRIBUTING.md) |
-| detector | which source reads this careers page: fingerprints and content signals, ranked candidates with evidence, proposals for custom boards (v1 is the default, v2 is behind `--detector v2`) | `core/detect/` | [docs/DETECT.md](docs/DETECT.md) |
+| detector | which source reads this careers page: fingerprints and content signals, ranked candidates with evidence, proposals for custom boards (v2 is the default since 30 Nov 2026, `--detector v1` keeps the older cascade) | `core/detect/` | [docs/DETECT.md](docs/DETECT.md) |
 | per-board store | each board has its own state and a delta log (`added`, `changed`, `departed`; idempotent replay, grace rules, leases); JSON files or one SQLite store with global event ids and consumer bookmarks | `core/delta/`, `core/state/` | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | resolver | one cross-board job over the store's events: cross-listing duplicates, admission, protected set, the 3-day sweep, `unknown`; writes the `resolved/v1` stream | `core/resolve/` | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | outputs | snapshot and feed as NDJSON, JSON Feed 1.1 or RSS 2.0, with a field allowlist (private fields are refused) | `core/outputs/` | [docs/OUTPUTS.md](docs/OUTPUTS.md) |
@@ -617,7 +617,8 @@ that belong to those sites are not included.
 | [docs/MCP.md](docs/MCP.md) | the read-only MCP server and its tools |
 | [docs/DETECT.md](docs/DETECT.md) | the detector (v1 default, v2 opt-in) and its benchmarks |
 | [docs/STAGES.md](docs/STAGES.md) | the stage contract, the runner, caching, the exec adapter |
-| [docs/EMBED.md](docs/EMBED.md) | the embed stage, backends, vector storage, `similar` |
+| [docs/EMBED.md](docs/EMBED.md) | the embed stage, backends, vector storage, `similar`, the optional sqlite-vec index |
+| [docs/SCHEMAS.md](docs/SCHEMAS.md) | the schema reference (generated from `schemas/`); which schemas are frozen |
 | [docs/PACKS.md](docs/PACKS.md) | the pack format and pinned digests |
 | [docs/ATLAS_PACK.md](docs/ATLAS_PACK.md) | the atlas pack (57 board functions, encoder preset, atlasdb outbox) |
 | [docs/LLM_HOOKS.md](docs/LLM_HOOKS.md) | LLM hooks, budgets, recorded verdicts, `propose-config`, `extract` |

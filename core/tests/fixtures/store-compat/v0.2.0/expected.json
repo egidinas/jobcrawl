@@ -1,0 +1,94 @@
+{
+ "made_with": "0.2.0",
+ "user_version": 2,
+ "tables": {
+  "board_cadence": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "boards": {
+   "n": 2,
+   "sha256": "32caf56e8b1cd012c0128bfd399760e55dba81b6ef672de4ab23aac754166bb9"
+  },
+  "bookmarks": {
+   "n": 1,
+   "sha256": "48cbd11769cde650424ea8d6c970b10a0e32f9749d3ab17f5e61f7d702d2c968"
+  },
+  "breaker_events": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "breakers": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "cooldowns": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "events": {
+   "n": 15,
+   "sha256": "c0e681fa38ea660076cee84e87282369b591a3ad2d72c4f9e923aea1c0949da7"
+  },
+  "host_slots": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "id_alias": {
+   "n": 5,
+   "sha256": "2cb136af4e6ff5efce9be6ca7fb63845688390e2b6f2e7c4330100fb0956f753"
+  },
+  "ids": {
+   "n": 5,
+   "sha256": "53860f0cd1034267f390158210d29c4cfbf1900d335c72b857dfb579dc36d4c7"
+  },
+  "imports": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "leases": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "posting_text": {
+   "n": 5,
+   "sha256": "d7cb161e51e06161368ad0cde735a6fb7b2b021bc9b19b5e947892ecfa2528c7"
+  },
+  "postings": {
+   "n": 5,
+   "sha256": "37196625a76c8614187dcbf04086aa001ec0c171a42e7cdf954438251dd00fea"
+  },
+  "purged": {
+   "n": 3,
+   "sha256": "afacb07e675bf0414b984f2bc45e9c06e3f457db03859a04a893b6f8aa4f5d61"
+  },
+  "resolved": {
+   "n": 8,
+   "sha256": "6d6a09fb58eaab5a89dc12720b16d3ded9d80a3077de25c93480baa5da4ac672"
+  },
+  "resolver_derived": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "resolver_groups": {
+   "n": 5,
+   "sha256": "e6700011174e0b1b1ae1d4b6a8ae1534fea23805bc70286099d57751205532cb"
+  },
+  "resolver_members": {
+   "n": 5,
+   "sha256": "ed981326b34e84cc7b24febf7e739576dee1b2b616424297acb16a281cf6e6a8"
+  },
+  "resolver_meta": {
+   "n": 9,
+   "sha256": "5cf4fb613806727bc8a2252bc82059e08a17e87286a4f72200a9f31696deaeee"
+  },
+  "store_meta": {
+   "n": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "vectors": {
+   "n": 2,
+   "sha256": "0bf03712331883a7f1c56fc6e7836585623f004657ac2c375c85cd9ab74e0e64"
+  }
+ }
+}

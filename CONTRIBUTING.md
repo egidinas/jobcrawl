@@ -9,7 +9,8 @@ Before a larger change, open an issue and say what you intend. Some parts are ch
 
 ## Set up and run the tests
 
-Node 22.5 or newer; Python 3.9 or newer for the pipeline tests. There is nothing to install for the crawler, the core and their tests.
+Node 22.5 or newer; Python 3.9 or newer for the pipeline tests. There is nothing to install for the crawler, the core and their tests. `npm install` fetches only the optional `sqlite-vec` binary (acceleration of
+`similar`); the tests that need it skip when it is absent.
 
 ```sh
 git clone https://github.com/egidinas/jobcrawl && cd jobcrawl
@@ -53,7 +54,9 @@ Never copy code whose licence does not allow it.
 
 * **A filter or triage change** gets a crawl test against the local server (`crawler/tests/location-filter.test.mjs` is a template).
 * **Core (`core/`)**: the new per-board path has its own tests under `core/tests/`. Schemas are in `schemas/` (`posting/v1`, `delta/v1`,
-  `routing/v1`, ...); do not change a published schema incompatibly (see the roadmap: `Source`, `posting/v1` and `delta/v1` freeze at 1.0).
+  `routing/v1`, ...); do not change a published schema incompatibly. `Source`, `posting/v1` and `delta/v1` are frozen
+  (`core/tests/contract-frozen.test.mjs`, the "Compatibility promise" in the changelog): only optional additions. After a schema edit run
+  `node scripts/gen-schema-docs.mjs --write` (docs/SCHEMAS.md is generated; a test fails while it is out of date).
 * **Stages, packs, outputs**: follow the contracts in [docs/STAGES.md](docs/STAGES.md), [docs/PACKS.md](docs/PACKS.md) and
   [docs/OUTPUTS.md](docs/OUTPUTS.md). Nothing that calls out (LLM, encoder) runs by default.
 * **Commands print and exit before any network or write work on `--help`**, and no command prompts. Keep both properties.

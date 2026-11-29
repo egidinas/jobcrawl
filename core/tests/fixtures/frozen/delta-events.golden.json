@@ -1,0 +1,227 @@
+[
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 1,
+  "run": "2026-11-10T00:00:00.000Z#0",
+  "t": "2026-11-10T00:00:00.000Z",
+  "op": "added",
+  "id": "jc1_kvrslyjjhrhie7ezmgpiatx4ixhkbvlm",
+  "posting": {
+   "@type": "JobPosting",
+   "title": "Engineer 1",
+   "url": "https://boards.greenhouse.io/acme/jobs/1",
+   "datePosted": "2026-11-02",
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "name": "Munich, Germany"
+     }
+    }
+   ],
+   "jobcrawl": {
+    "schema": "posting/v1",
+    "id": "jc1_kvrslyjjhrhie7ezmgpiatx4ixhkbvlm",
+    "board": "Acme",
+    "status": "open",
+    "first_seen": "2026-11-10T00:00:00.000Z",
+    "last_seen": "2026-11-10T00:00:00.000Z",
+    "content_hash": "21e57b707ffe2bd2"
+   }
+  }
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 2,
+  "run": "2026-11-10T00:00:00.000Z#0",
+  "t": "2026-11-10T00:00:00.000Z",
+  "op": "added",
+  "id": "jc1_w4bwbtmq4nnynufdcqnvuqw3u6h5beh6",
+  "posting": {
+   "@type": "JobPosting",
+   "title": "Engineer 2",
+   "url": "https://boards.greenhouse.io/acme/jobs/2",
+   "datePosted": "2026-11-02",
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "name": "Munich, Germany"
+     }
+    }
+   ],
+   "jobcrawl": {
+    "schema": "posting/v1",
+    "id": "jc1_w4bwbtmq4nnynufdcqnvuqw3u6h5beh6",
+    "board": "Acme",
+    "status": "open",
+    "first_seen": "2026-11-10T00:00:00.000Z",
+    "last_seen": "2026-11-10T00:00:00.000Z",
+    "content_hash": "de6f857c42e25dea"
+   }
+  }
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 3,
+  "run": "2026-11-10T00:00:00.000Z#0",
+  "t": "2026-11-10T00:00:00.000Z",
+  "op": "added",
+  "id": "jc1_uaskd7zbds2wgezppz4a56qpyekwh37c",
+  "posting": {
+   "@type": "JobPosting",
+   "title": "Engineer 3",
+   "url": "https://boards.greenhouse.io/acme/jobs/3",
+   "datePosted": "2026-11-02",
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "name": "Munich, Germany"
+     }
+    }
+   ],
+   "jobcrawl": {
+    "schema": "posting/v1",
+    "id": "jc1_uaskd7zbds2wgezppz4a56qpyekwh37c",
+    "board": "Acme",
+    "status": "open",
+    "first_seen": "2026-11-10T00:00:00.000Z",
+    "last_seen": "2026-11-10T00:00:00.000Z",
+    "content_hash": "da5ed4f2e240c36b"
+   }
+  }
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 4,
+  "run": "2026-11-10T00:00:00.000Z#0",
+  "t": "2026-11-10T00:00:00.000Z",
+  "op": "board-ok",
+  "n": 3,
+  "complete": true
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 5,
+  "run": "2026-11-10T01:00:00.000Z#1",
+  "t": "2026-11-10T01:00:00.000Z",
+  "op": "changed",
+  "id": "jc1_kvrslyjjhrhie7ezmgpiatx4ixhkbvlm",
+  "fields": [
+   "title"
+  ],
+  "posting": {
+   "@type": "JobPosting",
+   "title": "Senior Engineer 1",
+   "url": "https://boards.greenhouse.io/acme/jobs/1",
+   "datePosted": "2026-11-02",
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "name": "Munich, Germany"
+     }
+    }
+   ],
+   "jobcrawl": {
+    "schema": "posting/v1",
+    "id": "jc1_kvrslyjjhrhie7ezmgpiatx4ixhkbvlm",
+    "board": "Acme",
+    "status": "open",
+    "first_seen": "2026-11-10T00:00:00.000Z",
+    "last_seen": "2026-11-10T01:00:00.000Z",
+    "content_hash": "21e57b707ffe2bd2"
+   }
+  }
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 6,
+  "run": "2026-11-10T01:00:00.000Z#1",
+  "t": "2026-11-10T01:00:00.000Z",
+  "op": "board-ok",
+  "n": 3,
+  "complete": true
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 7,
+  "run": "2026-11-10T02:00:00.000Z#2",
+  "t": "2026-11-10T02:00:00.000Z",
+  "op": "departed",
+  "id": "jc1_uaskd7zbds2wgezppz4a56qpyekwh37c",
+  "first_seen": "2026-11-10T00:00:00.000Z",
+  "last_seen": "2026-11-10T01:00:00.000Z",
+  "misses": 1
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 8,
+  "run": "2026-11-10T02:00:00.000Z#2",
+  "t": "2026-11-10T02:00:00.000Z",
+  "op": "board-ok",
+  "n": 2,
+  "complete": true
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 9,
+  "run": "2026-11-10T03:00:00.000Z#3",
+  "t": "2026-11-10T03:00:00.000Z",
+  "op": "board-failed",
+  "cls": "HTTP",
+  "detail": "status 500"
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 10,
+  "run": "2026-11-10T04:00:00.000Z#4",
+  "t": "2026-11-10T04:00:00.000Z",
+  "op": "reappeared",
+  "id": "jc1_uaskd7zbds2wgezppz4a56qpyekwh37c",
+  "posting": {
+   "@type": "JobPosting",
+   "title": "Engineer 3",
+   "url": "https://boards.greenhouse.io/acme/jobs/3",
+   "datePosted": "2026-11-02",
+   "jobLocation": [
+    {
+     "@type": "Place",
+     "address": {
+      "name": "Munich, Germany"
+     }
+    }
+   ],
+   "jobcrawl": {
+    "schema": "posting/v1",
+    "id": "jc1_uaskd7zbds2wgezppz4a56qpyekwh37c",
+    "board": "Acme",
+    "status": "open",
+    "first_seen": "2026-11-10T00:00:00.000Z",
+    "last_seen": "2026-11-10T04:00:00.000Z",
+    "content_hash": "da5ed4f2e240c36b"
+   }
+  }
+ },
+ {
+  "schema": "delta/v1",
+  "board": "Acme",
+  "seq": 11,
+  "run": "2026-11-10T04:00:00.000Z#4",
+  "t": "2026-11-10T04:00:00.000Z",
+  "op": "board-ok",
+  "n": 3,
+  "complete": true
+ }
+]

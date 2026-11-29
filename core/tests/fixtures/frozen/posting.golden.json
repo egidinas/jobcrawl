@@ -1,0 +1,25 @@
+{
+ "@type": "JobPosting",
+ "title": "Thermal Engineer",
+ "url": "https://boards.greenhouse.io/acme/jobs/7",
+ "datePosted": "2026-11-02",
+ "jobLocation": [
+  {
+   "@type": "Place",
+   "address": {
+    "name": "Munich, Germany"
+   }
+  }
+ ],
+ "jobcrawl": {
+  "schema": "posting/v1",
+  "id": "jc1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "board": "Acme",
+  "status": "open",
+  "first_seen": "2026-11-10T00:00:00.000Z",
+  "last_seen": "2026-11-12T00:00:00.000Z",
+  "content_hash": "abcdef0123456789",
+  "excerpt": "Short text"
+ },
+ "description": "Long text"
+}
