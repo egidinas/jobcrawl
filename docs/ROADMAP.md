@@ -86,6 +86,10 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
 v2 is opt-in. Round 4 (frozen hold-out, 292 rows): two-page 0.421 against 0.395, interval [-0.025, +0.057]; the follow rule costs recall on
 Lever, Ashby, Greenhouse and Recruitee ([docs/DETECT.md](DETECT.md)).
 
+**Round 6 (fresh frozen hold-out, 215 rows, 29 Nov 2026): not met, v1 stays the default.** Two-page macro-F1 v1 0.322, v2 0.326, interval [-0.017, +0.018];
+no major provider with 10 or more rows dropped beyond noise, but the lower bound is below 0. Round 6 is spent; a switch needs a round 7 on a set built the same way
+(more rows for lever, personio, workday and successfactors are needed to test the per-provider condition).
+
 * **Work:** a new hold-out round that has not been used for tuning, labelled before any run; fix the recall loss of the follow rule first.
 * **Done when:** on that round-6 hold-out, v2's macro-F1 beats v1's with a paired-bootstrap lower bound above 0, and no provider family
   loses more than 0.02 recall. Only then is `--detector v2` the default; otherwise v1 stays and the result is recorded.

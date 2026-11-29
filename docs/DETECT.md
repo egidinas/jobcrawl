@@ -263,3 +263,31 @@ r4 dev per class (`results/r5-r4dev-perclass.tsv`), F1 v2 round 4 to round 5: le
 the r2 line is a 41-row subset and its absolute numbers are not the published 0.181 / 0.208. The r2 and r1 numbers are unchanged by the fix (both fixes act on a second page or on a tie).
 The two fixes were found on 2 rows of the dev set: expect no measurable effect on a fresh set beyond those cases.
 Tests: `core/tests/detect.test.mjs` (two new, both fail on the old code); suite 565/565.
+
+## Round 6: fresh frozen hold-out (215 rows, evaluated once; v1 stays the default)
+
+Protocol and rule in `bench/detect/split-v6.meta.json`, written **before** any page was fetched or any detector ran on the set: set frozen at `6ec36d4`
+(sha256 `91ecb1f9...fb3`, `split-v6.jsonl.sha256`), pages pinned at `ca4d8d1`. Detector evaluated: jobcrawl main `2ed95d1` (includes the round-5 fixes `d73a449`).
+
+**The set.** madenetwork.de `crawler/companies.json` at origin/main `8ab7e05f` (29 Nov 2026 21:29); metadata-only clone. No entry was added after 29 Nov 12:00, so the route
+"never in rounds 1 to 5 or development material" applies. Working board = tracked, enabled, and an open posting on the site's public feeds (69,204 postings, matched by company
+name, board host or slug). Left out: every group of rounds 1 to 5 (r4 is a dev set), 757 registrable domains named in development material (`bench/detect/burn-hosts.mjs`),
+notes that cite a detector finding. 215 rows: custom 80, teamtailor 30, ashby 29, greenhouse 24, join 14, workable 11, lever 9, recruitee 4, personio 3, workday 2, others 9.
+110 inputs are careers URLs on the employer's host, 105 are websites found by `guess-sites.mjs` (name-verified, no ATS signal read; 107 found in 1,099 requests, 44 names left undone at the budget).
+Pages: 586 polite requests (robots strict, 1.5 s apart); 208 usable rows, 148 with a follow.
+
+| set | rows | macro-F1 v1 | macro-F1 v2 | gap 95 % | wins / losses |
+|---|---|---|---|---|---|
+| **two-page (headline)** | 208 | 0.322 | 0.326 | **[-0.017, +0.018]** | 4 / 5 |
+| one page (secondary) | 208 | 0.164 | 0.171 | [0.000, +0.013] | 4 / 1 |
+
+**Rule (pre-registered):** v2 becomes the default only if the lower bound of the headline gap is above 0 and no major provider with 10 or more rows drops beyond noise.
+**Verdict: not met, v1 stays the default.** The lower bound is -0.017. Per class (`bench/detect/results/r6-perclass.tsv`): teamtailor 0.94 / 0.94, ashby 0.68 to 0.65 (-0.03,
+[-0.08, 0.00]), greenhouse 0.77 to 0.74 (-0.03, [-0.12, 0.00]); no major with 10 or more rows drops beyond noise (every upper bound is 0.00). Lever (9 rows) loses 0.10
+and workable (10) 0.07, both inside the noise. Only three of the seven majors reach 10 rows (lever 9, personio 3, workday 2, successfactors 0), so the second condition could be tested on
+three.
+
+**Reading it.** The two detectors agree on 199 of 208 rows. The careers page names the board on few rows, even after one follow: ashby 27 of 29, greenhouse 21 of 24 and join 11 of 14 stay
+`custom` for both (page tier). The follow rule still costs a little recall on ashby, greenhouse, lever and workable (templated or JS-rendered board pages), and the gain from fewer false
+positives (custom F1 0.49 to 0.51) is too small to carry the headline. Both detectors share `custom -> successfactors` (10), `custom -> recruitee`, `custom -> phenom` (4 each).
+Round 6 is spent as a hold-out now; the next switch decision needs a round 7.

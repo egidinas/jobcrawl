@@ -31,6 +31,11 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
   TTL files) are licensed CC BY 4.0, code stays MIT; `packs/atlas/LICENSE-DATA` added. New digest
   `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
 
+### Detection
+- **Detector v2, round 6** (fresh frozen hold-out, 215 rows, protocol before any page was fetched): two-page macro-F1 v1 0.322, v2 0.326, gap
+  95 % [-0.017, +0.018]. The rule (lower bound above 0, no major with 10 or more rows dropping beyond noise) is not met: **v1 stays the default**
+  (docs/DETECT.md, `bench/detect/split-v6.meta.json`).
+
 ### Compatibility notes
 - **Producer stamp**: `delta/v1` events and envelopes now carry `producer` / `jcproducer` = `@egidinas/jobcrawl@<package.json version>` (was the
   fixed literal `@egidinas/jobcrawl@0.0.0-phase0`; `0.0.0-unknown` if package.json is not beside the code). Consumers keyed on the old literal must
