@@ -27,13 +27,13 @@ export class ReplayMiss extends Error {
 export function makeReplayFetch(rows, objectsDir, { from = null, to = null, missAs = 404 } = {}) {
   const byKey = new Map();
   for (const r of rows) {
-    if (!r?.url || !r.sha256) continue;
+    if (!r?.url || !(r.sha256 || r.nobody)) continue;   // a line without a body (rawcapture: an error, a redirect, a failure) is replayed too
     if (from && r.t < from) continue;
     if (to && r.t > to) continue;
     const k = keyOf(r.method, r.url, r.req ?? '');
     (byKey.get(k) ?? byKey.set(k, { rows: [], next: 0 }).get(k)).rows.push(r);
   }
-  const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0, synthetic: 0 };
+  const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0, synthetic: 0, bodiless: 0, failures: 0 };
   const body = (sha) => {
     const f = join(objectsDir, sha.slice(0, 2), `${sha}.gz`);
     if (!existsSync(f)) return null;
@@ -52,6 +52,15 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null, miss
     }
     const r = e.rows[Math.min(e.next, e.rows.length - 1)];
     e.next++;
+    if (!r.sha256) {
+      // the cycle got this answer without a stored body: an error status, a redirect the source follows itself, a binary body (not
+      // replayable: counted as a miss), or no answer at all (a network error, thrown again like the live fetch threw)
+      if (r.status === 0) { stats.failures++; const err = new TypeError('fetch failed (replayed failure)'); err.cause = { code: r.error ?? 'error' }; throw err; }
+      if (r.status >= 200 && r.status < 300) { stats.noObject++; stats.misses++; throw new ReplayMiss(k); }
+      stats.bodiless++;
+      const h = { ...(r.ct ? { 'content-type': r.ct } : {}), ...(r.location ? { location: r.location } : {}) };
+      return new Response(null, { status: r.status, headers: h });
+    }
     const b = body(r.sha256);
     if (!b) { stats.noObject++; stats.misses++; throw new ReplayMiss(k); }
     stats.hits++;

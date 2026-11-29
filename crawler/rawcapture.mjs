@@ -7,6 +7,10 @@
 // board between two crawls costs one index line; every response gets a line in a daily index for replay:
 //   <dir>/objects/ab/<sha256>.gz          the response body as received
 //   <dir>/index/<yyyy-mm-dd>.jsonl        {t, url, method, status, ct, bytes, sha256, new, req}  (req: POST body, up to 16 KB)
+// An answer that is not stored (an error status, a redirect the caller handles itself, a binary body) and a request that failed without
+// an answer get an index line without a body (no sha256): {t, url, method, status, ct, location?, req?, nobody: true} or
+// {t, url, method, status: 0, error: <code>, nobody: true}, so a replay of the cycle meets the same 404, redirect or network error.
+// Readers that use bodies skip lines without sha256 (raw-ring.mjs, location-evidence.mjs).
 // A failure to capture never fails the crawl; it is counted and reported in the summary line.
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -14,7 +18,7 @@ import { appendFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from
 import { join } from 'node:path';
 
 const CAPTURE = /json|html|xml|text|javascript/i;
-const stats = { responses: 0, new: 0, bytes: 0, newBytes: 0, errors: 0, skipped: 0 };
+const stats = { responses: 0, new: 0, bytes: 0, newBytes: 0, errors: 0, skipped: 0, indexedOnly: 0 };
 let installed = false;
 
 export function rawCaptureStats() {
@@ -48,6 +52,16 @@ function store(dir, entry, body) {
   appendFileSync(join(dir, 'index', `${day}.jsonl`), JSON.stringify({ ...entry, bytes: body.length, sha256: sha, new: fresh }) + '\n');
 }
 
+/** An index line without a body (an answer that is not stored, or a request that failed). Never throws into the caller. */
+function indexOnly(dir, entry) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    mkdirSync(join(dir, 'index'), { recursive: true });
+    appendFileSync(join(dir, 'index', `${day}.jsonl`), JSON.stringify({ ...entry, nobody: true }) + '\n');
+    stats.indexedOnly++;
+  } catch { stats.errors++; }
+}
+
 /** Wrap globalThis.fetch so that every successful text/JSON/HTML/XML response is stored under dir. Returns false if dir is unset. */
 let captureDir = null;
 /**
@@ -68,7 +82,16 @@ export function installRawCapture(dir = process.env.JOBCRAWL_RAW_DIR) {
   mkdirSync(dir, { recursive: true });
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
-    const res = await origFetch(input, init);
+    let res;
+    try { res = await origFetch(input, init); }
+    catch (e) {
+      try {
+        const url = typeof input === 'string' ? input : input?.url ?? String(input);
+        const code = e?.cause?.code ?? e?.code ?? e?.name ?? 'error';
+        indexOnly(dir, { t: new Date().toISOString(), url, method: (init?.method || input?.method || 'GET').toUpperCase(), status: 0, error: String(code).slice(0, 60), req: requestBody(init) });
+      } catch { stats.errors++; }
+      throw e;
+    }
     try {
       const ct = res.headers.get('content-type') || '';
       if (res.ok && (CAPTURE.test(ct) || !ct)) {
@@ -77,6 +100,9 @@ export function installRawCapture(dir = process.env.JOBCRAWL_RAW_DIR) {
         store(dir, { t: new Date().toISOString(), url, method: (init?.method || input?.method || 'GET').toUpperCase(), status: res.status, ct, req: requestBody(init) }, body);
       } else {
         stats.skipped++;
+        const url = typeof input === 'string' ? input : input?.url ?? String(input);
+        const loc = res.headers.get('location');
+        indexOnly(dir, { t: new Date().toISOString(), url, method: (init?.method || input?.method || 'GET').toUpperCase(), status: res.status, ct, ...(loc ? { location: loc } : {}), req: requestBody(init) });
       }
     } catch {
       stats.errors++;
