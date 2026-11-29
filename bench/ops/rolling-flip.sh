@@ -15,6 +15,8 @@ MAX_STEP=${MAX_STEP:-400}            # boards per step; the rest come next step
 log() { echo "$(date -Is) $*" >> "$R/rolling.log"; }
 [ -f "$J/ROLLED_BACK.flag" ] && { log "paused: ROLLED_BACK.flag present ($(head -c 200 "$J/ROLLED_BACK.flag"))"; exit 0; }
 [ -f "$R/PAUSE" ] && { log "paused: $R/PAUSE"; exit 0; }
+# first run: only cycles that start from now on are judged (older logs predate any routing this script made)
+[ -f "$R/last_step_at" ] || { date +%s > "$R/last_step_at"; echo 0 > "$R/last_step"; log "started: judging cycles from now on"; }
 last=$(cat "$R/last_step" 2>/dev/null || echo 0); t0=$(cat "$R/last_step_at" 2>/dev/null || echo 0)
 touch "$R/checked.txt"
 new_boards() { python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("|".join(b for b,v in (r.get("boards") or {}).items() if v=="new"))' "$ROUTING"; }
