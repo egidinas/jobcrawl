@@ -92,11 +92,14 @@ tools; `--detector v1` stays available ([docs/DETECT.md](DETECT.md)).
 
 ### R4. `sqlite-vec` for similarity
 
-`similar` and MCP `similar_postings` are brute force in JS over streamed vectors.
+`similar` and MCP `similar_postings` use the optional `sqlite-vec` extension through a rebuildable sidecar index (`jobcrawl vec-index`), with the JS
+scan as the fallback ([docs/EMBED.md](EMBED.md), "Acceleration").
 
-* **Work:** use `sqlite-vec` when it is present (a loadable extension, optional), with the brute-force path as the fallback.
 * **Done when:** results are identical to brute force on the test corpus (same top-k), a benchmark at 1 million vectors shows the
   speedup, memory stays inside the stage runner's budget, and a missing extension changes nothing but the speed.
+* **Status:** done (30 Nov 2026). Identical top-k on a mixed-dtype corpus (`core/tests/vec-index.test.mjs`); 1M x 384 on the NUC: 14.5 s scan vs 1.5 s
+  index per query (9.6x warm, 7.5x first pass), top-10 identical on 5 of 5 queries, peak RSS 139 MB; a missing or stale index or extension falls back to
+  the scan. `sqlite-vec` is an `optionalDependencies` entry; CI installs it.
 
 ### R5. Interfaces frozen and documented
 
@@ -104,6 +107,10 @@ tools; `--detector v1` stays available ([docs/DETECT.md](DETECT.md)).
   reads a 1.0 store; CONTRIBUTING with the source note (done), the schema reference generated from `schemas/`.
 * **Done when:** a contract test pins the frozen interfaces in CI; the changelog states the compatibility promise; a store from 0.2 migrates
   to 1.0 without data loss (`user_version` upgrade test).
+* **Status:** done (30 Nov 2026). `core/tests/contract-frozen.test.mjs` pins the schemas (against committed copies), the real writers, the shape of all
+  127 sources and the exported names; [docs/SCHEMAS.md](SCHEMAS.md) is generated from `schemas/` (`scripts/gen-schema-docs.mjs`, a test keeps it
+  current); `core/tests/store-compat.test.mjs` opens committed 0.1.0 (`user_version` 1, upgraded) and 0.2.0 (`user_version` 2) stores under the
+  current code with no row lost; the CHANGELOG has the "Compatibility promise". Remaining at 1.0: re-run the store test with a 1.0 fixture.
 
 ### R6. Live crawl hardening
 

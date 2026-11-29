@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Benchmark of the sqlite-vec index against the JS scan (roadmap R4; docs/EMBED.md "Acceleration").
-//   node bench/vec-bench.mjs [--n 1000000] [--dim 384] [--dtype f16] [--queries 5] [--k 10] [--dir <scratch folder>] [--keep]
+//   node bench/vec-bench.mjs [--n 1000000] [--dim 384] [--dtype f16] [--queries 5] [--k 10] [--dir <scratch folder>] [--keep] [--reuse]
 // Builds a store of N synthetic unit vectors (clustered, seeded: the same every run), builds the vec index, then times `queries` nearest-
 // neighbour queries both ways, checks that the top-k ids are identical, and prints build time, index size, per-query times and the peak RSS
 // of this process. The scratch folder (default: a new folder under the OS temp dir) is removed at the end unless --keep.
@@ -30,7 +30,8 @@ const gauss = () => (rnd() + rnd() + rnd() + rnd() - 2) * 1.7;
 const CL = 200;                                              // 200 cluster centres so neighbours are meaningful, not a flat random cloud
 const centres = Array.from({ length: CL }, () => Float32Array.from({ length: DIM }, gauss));
 const store = await openSqliteStore(dir);
-store.withTransaction((db) => {
+const REUSE = process.argv.includes('--reuse');   // measure again on a store and index a previous run kept (--keep or --dir)
+if (!REUSE) store.withTransaction((db) => {
   db.exec(VECTOR_DDL);
   db.exec('CREATE TABLE IF NOT EXISTS resolver_groups (id TEXT PRIMARY KEY, status TEXT, rec TEXT NOT NULL) WITHOUT ROWID');
   const ins = db.prepare('INSERT INTO vectors (id, stage, cache_key, model, dim, dtype, blob, t) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
@@ -51,7 +52,7 @@ store.withTransaction((db) => {
 log(`store ready: ${N} x ${DIM} ${DTYPE}, store.sqlite ${mb(statSync(join(dir, 'store.sqlite')).size)} MB`);
 
 const tb = Date.now();
-const built = await buildVecIndex(store, { log });
+const built = await buildVecIndex(store, { log });   // with --reuse nothing has changed: a no-op sync, so the build time is the cost of a no-change update
 const buildS = (Date.now() - tb) / 1000;
 const idxMb = mb(statSync(join(dir, VEC_FILE)).size);
 log(`index built in ${buildS.toFixed(1)} s, ${idxMb} MB`);

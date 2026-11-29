@@ -110,15 +110,49 @@ jobcrawl similar --data <dir> --id <posting id> [--k 10] [--stage embed] [--dims
 ```
 
 and the read-only MCP tool `similar_postings {id, k?, stage?, dims?, status?}` (docs/MCP.md). Both read stored vectors only: no encoder is called, no
-network. The scan is brute force in JS, streamed in keyset pages of 500 rows (never all vectors in memory), keeping the best `k`; it compares only rows
+network. The scan is brute force in JS (or, with a fresh optional sqlite-vec index, see Acceleration below), streamed in keyset pages of 500 rows (never all vectors in memory), keeping the best `k`; it compares only rows
 of the same stage, model and dimension as the query posting (others are counted as `skipped_other_model`). Cost is linear in postings x dim; 10,000 x 384
 f16 postings take about half a second per query (measured by `bench/embed-rss.mjs`, Windows laptop, Node 22). An id with no vector (not embedded yet, no text, purged) is an error, not an empty list.
 Free-text queries need an encoder and are not part of this row.
 
-### Acceleration (`sqlite-vec`)
+### Acceleration (`sqlite-vec`, optional)
 
-`detectSqliteVec()` (`core/stages/similar.mjs`) reports whether the optional npm package `sqlite-vec` loads here. It is never required and **nothing
-uses it yet**: the JS scan is the only search path in this release. A later row can add a vec0 index behind that check.
+`jobcrawl similar` and the MCP tool `similar_postings` can use [sqlite-vec](https://github.com/asg017/sqlite-vec) when it is present. It is **never
+required**: without it, or with no fresh index, the JS scan above answers, and the only difference is speed.
+
+```
+jobcrawl vec-index --data <dir> [--stage embed] [--rebuild] [--status] [--json]
+jobcrawl similar   --data <dir> --id <posting id> [--accel auto|off] ...
+```
+
+* **Where the extension comes from:** `JOBCRAWL_SQLITE_VEC=<path to vec0.so / .dylib / .dll>`, else the npm package `sqlite-vec` (an
+  `optionalDependencies` entry: `npm install` fetches the prebuilt binary for the platform, a failed install changes nothing), else the usual
+  library folders (`/usr/local/lib`, `/usr/lib`, `~/.local/lib`, ...). `detectSqliteVec()` / `findSqliteVec()` report what was found.
+* **The index is a rebuildable cache beside the store** (`<data>/vec-index.sqlite`, one vec0 table per stage, model and dimension, normalised f32).
+  `store.sqlite` never loads an extension and never changes, so a store opens everywhere. `vec-index` builds it and updates it incrementally
+  (new or changed vectors written, vectors gone from the store removed). The read paths (CLI `similar`, MCP) never build or write it; the MCP server
+  stays read-only. A stale index (the store's count or newest vector time differs from the stamp taken at build time) is not used.
+* **Same answer:** the index only chooses candidates (k plus slack, widened while the status filter leaves fewer than k). They are rescored
+  exactly from the stored vectors with the scan's own cosine, so ids, order, scores and ties equal the scan's (`core/tests/vec-index.test.mjs` compares
+  both on a mixed f32/f16/int8 corpus for several queries, k and status filters). The result of the CLI and `similarAuto` carries
+  `accel: { used: 'sqlite-vec' | 'js', reason? }`.
+* **Falls back to the scan** when the extension or the index is missing, the index is stale, the query uses Matryoshka `dims`, or `--accel off`.
+* **Takedown:** `purge` deletes the sidecar (it holds copies of the vectors); rebuild with `jobcrawl vec-index`.
+* **Memory:** the process stays small (peak RSS 139 MB at 1M vectors, the index pages live in the OS cache and in SQLite's page cache).
+
+**Benchmark** (`node bench/vec-bench.mjs --n 1000000 --dim 384 --dtype f16 --queries 5 --k 10`; clustered synthetic unit vectors, 30 Nov 2026):
+
+| | JS scan | sqlite-vec index |
+|---|---|---|
+| per query, 1M x 384 (f16 in the store) | 14.5 s | 1.9 s first pass, **1.5 s** warm (7.5x to 9.6x) |
+| top-10 identical to the scan | | 5 of 5 queries |
+| peak RSS of the process | | 139 MB |
+| build from scratch / no-change update | | 64 s / 21 s |
+| size on disk | store 1,102 MB | index 1,539 MB (f32) |
+
+Machine: the NUC (Linux x64, Node 22.22, 8 cores, shared with other jobs: its load average was above 20 during the runs, so absolute times vary by
+a factor of about two between runs; the ratio is the number to read). vec0 is an exact (flat) scan, so the gain is a lower constant per vector, not a
+different complexity: the cost is still linear in the number of postings. A smaller reference run on a Windows laptop (20,000 x 64): 4.9x.
 
 ## Memory
 
