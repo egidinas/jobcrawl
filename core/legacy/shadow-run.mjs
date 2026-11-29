@@ -13,6 +13,7 @@
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync, createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { loadProfile, applyProfileFilters } from '../../crawler/profile.mjs';
 import { useRelevance } from '../../crawler/relevance.mjs';
 import { providers, resolve as resolveEntry, setCacheDir, pageDescription } from '../../crawler/providers.mjs';
@@ -87,7 +88,7 @@ function rowDiff(a, b) {
   return `fields ${cols.join('+')}`;
 }
 
-export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log }) {
+export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log, register = [] }) {
   const t0 = Date.now();
   for (const d of [pre, post]) if (!existsSync(join(d, 'meta.json'))) throw new Error(`not a snapshot (no meta.json): ${d}`);
   const preMeta = readJson(join(pre, 'meta.json'), {}), postMeta = readJson(join(post, 'meta.json'), {});
@@ -135,6 +136,14 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   prepareWork(pre, work, log);
   setCacheDir(join(work, 'page-cache'));
   setEuresRateFile(join(work, 'eures-rate.json'));
+  // site-side sources the live crawl registers on the shared providers (madenetwork.de crawler/jobcrawl.mjs: registerStartupmap), and
+  // the inputs they read from the snapshot (extra/<name>)
+  for (const r of register) {
+    const [file, fn] = r.split('#');
+    const m = await import(pathToFileURL(file).href);
+    m[fn](providers);
+  }
+  if (existsSync(join(post, 'extra', 'startupmap-feed.json'))) process.env.STARTUPMAP_FEED = join(post, 'extra', 'startupmap-feed.json');
   setEuresLane(existsSync(join(post, 'eures-lane')) ? join(post, 'eures-lane') : null);   // the crawl reads EURES from the lane's answers (snapshot copy)
   const rawRows = readIndexRows(join(post, 'raw-index.jsonl'));
   const replay = makeReplayFetch(rawRows.rows, join(raw, 'objects'));
@@ -401,7 +410,7 @@ async function main() {
   if (a.includes('--help')) { console.log('usage: node core/legacy/shadow-run.mjs (--pre <snap> --post <snap> | --auto --snaps <root>) --raw <raw> --data <scan dir> --profile <dir> --out <root> [--keep-work 2]'); return 0; }
   const ts = () => new Date().toISOString();
   const log = (m) => console.log(`${ts()} ${m}`);
-  const out = resolve(opt('out')), common = { raw: resolve(opt('raw')), data: resolve(opt('data')), profileDir: resolve(opt('profile')), out, keepWork: Number(opt('keep-work', 2)), log };
+  const out = resolve(opt('out')), common = { raw: resolve(opt('raw')), data: resolve(opt('data')), profileDir: resolve(opt('profile')), out, keepWork: Number(opt('keep-work', 2)), log, register: (opt('register') ?? '').split(',').filter(Boolean) };
   mkdirSync(join(out, 'reports'), { recursive: true });
   let pairs = [];
   if (a.includes('--auto')) {

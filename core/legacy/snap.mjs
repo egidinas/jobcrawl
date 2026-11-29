@@ -32,7 +32,7 @@ function readFrom(file, offset, { align = false } = {}) {
   } finally { closeSync(fd); }
 }
 
-export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = null, overlay = null, log = console.log, now = Date.now }) {
+export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = null, overlay = null, extra = [], log = console.log, now = Date.now }) {
   mkdirSync(out, { recursive: true });
   const stFile = join(out, 'snap-state.json');
   let st = {};
@@ -68,6 +68,14 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
   if (existsSync(lane)) {
     mkdirSync(join(dir, 'eures-lane'), { recursive: true });
     for (const f of readdirSync(lane)) if (/^[0-9a-f]{16}\.json\.gz$/.test(f)) { try { linkSync(join(lane, f), join(dir, 'eures-lane', f)); meta.lane_answers++; } catch {} }
+  }
+  // extra inputs a site-side source reads (e.g. the StartupMap lane's feed, written by rename): hard links under extra/<name>
+  meta.extra = [];
+  for (const { name, path } of extra) {
+    if (!existsSync(path)) continue;
+    mkdirSync(join(dir, 'extra'), { recursive: true });
+    try { linkSync(path, join(dir, 'extra', name)); } catch { copyFileSync(path, join(dir, 'extra', name)); }
+    meta.extra.push(name);
   }
   if (routing && existsSync(routing)) { copyFileSync(routing, join(dir, 'routing.json')); meta.copied.push('routing.json'); }
   if (companies && existsSync(companies)) { copyFileSync(companies, join(dir, 'companies.json')); meta.copied.push('companies.json'); }
@@ -139,8 +147,8 @@ export function takeSnapshot({ data, raw, routing, out, keep = 10, companies = n
 
 if (/core[\/]legacy[\/]snap\.mjs$/.test(process.argv[1] ?? '')) {
   const a = process.argv.slice(2), opt = (n, d) => (a.includes(`--${n}`) ? a[a.indexOf(`--${n}`) + 1] : d);
-  if (a.includes('--help') || !opt('data') || !opt('out')) { console.log('usage: node core/legacy/snap.mjs --data <scan dir> --raw <raw dir> --routing <routing.json> --out <snaps root> [--keep 10] [--companies <file>] [--overlay <file>]'); process.exit(a.includes('--help') ? 0 : 2); }
+  if (a.includes('--help') || !opt('data') || !opt('out')) { console.log('usage: node core/legacy/snap.mjs --data <scan dir> --raw <raw dir> --routing <routing.json> --out <snaps root> [--keep 10] [--companies <file>] [--overlay <file>] [--extra name=path,...]'); process.exit(a.includes('--help') ? 0 : 2); }
   const ts = () => new Date().toISOString();
-  try { takeSnapshot({ data: resolve(opt('data')), raw: resolve(opt('raw', '')), routing: opt('routing'), out: resolve(opt('out')), keep: Number(opt('keep', 10)), companies: opt('companies'), overlay: opt('overlay'), log: (m) => console.log(`${ts()} ${m}`) }); }
+  try { takeSnapshot({ data: resolve(opt('data')), raw: resolve(opt('raw', '')), routing: opt('routing'), out: resolve(opt('out')), keep: Number(opt('keep', 10)), companies: opt('companies'), overlay: opt('overlay'), extra: (opt('extra') ?? '').split(',').filter(Boolean).map((x) => { const [name, ...p] = x.split('='); return { name, path: p.join('=') }; }), log: (m) => console.log(`${ts()} ${m}`) }); }
   catch (e) { console.error(`${ts()} snap: FAILED ${e?.stack ?? e}`); process.exit(1); }
 }
