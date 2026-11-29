@@ -19,6 +19,7 @@ import { providers, resolve as resolveEntry, setCacheDir, pageDescription } from
 import { setEuresRateFile, setEuresLane } from '../../crawler/providers-eures.mjs';
 import { jdFileName } from '../../crawler/jdclean.mjs';
 import { boardOfCompany } from '../../crawler/admission.mjs';
+import { hostOf } from '../../crawler/resilience.mjs';
 import { readBoard } from '../run-board.mjs';
 import { loadRouting, routeFor } from '../route/router.mjs';
 import { prepareAuthority, decide as authDecide, reached as authReached, commitAuthority } from '../route/authority.mjs';
@@ -97,20 +98,31 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   useRelevance(profile.relevance);
   const cfgFile = existsSync(join(post, 'companies.json')) ? join(post, 'companies.json') : profile.companiesFile;
   const cfg = applyProfileFilters(withOverlay(JSON.parse(readFileSync(cfgFile, 'utf8')), join(post, 'companies-overlay.json'), log), profile);
-  const entries = new Map(cfg.tracked_companies.map((c) => [c.name, c]));
+  // several entries may share a name (one board name, two tenants): the crawl reads each, so every triage row is matched to the entry
+  // with its name, provider and host (crawl.mjs triage rows: provider = the resolved one, host = resilience.mjs hostOf)
+  const byName = new Map();
+  for (const c of cfg.tracked_companies) (byName.get(c.name) ?? byName.set(c.name, []).get(c.name)).push(c);
   const routingFile = existsSync(join(pre, 'routing.json')) ? join(pre, 'routing.json') : join(post, 'routing.json');
   const routing = loadRouting(routingFile);
   const tri = readIndexRows(join(post, 'triage.jsonl')).rows;
-  const lastTs = new Map();   // board -> its row of this cycle (the last one)
-  for (const r of tri) lastTs.set(r.board, r);
-  const ownNames = [];
-  for (const r of tri) {
-    if (ownNames.includes(r.board)) continue;
-    const e = entries.get(r.board);
+  const entryOf = (t) => {
+    const cand = byName.get(t.board) ?? [];
+    if (cand.length <= 1) return cand[0] ?? null;
+    return cand.find((e) => { const r = resolveEntry(e); return r && r.provider === t.provider && hostOf(e, r.slug) === t.host; })
+      ?? cand.find((e) => resolveEntry(e)?.provider === t.provider) ?? cand[0];
+  };
+  const slots = [];   // { name, entry, t, key } in the crawl's processing order
+  const ownSet = new Set();
+  for (const t of tri) {
+    const e = entryOf(t);
     if (!e) continue;
-    const pin = routing.boards && Object.hasOwn(routing.boards, r.board) && routing.boards[r.board] === 'new';
-    if (routeFor(routing, { board: r.board, provider: r.provider ?? e.provider }, {}).route === 'new' && (pin || (routing.wide_new && routing.wide_new !== 'off'))) ownNames.push(r.board);
+    const pin = routing.boards && Object.hasOwn(routing.boards, t.board) && routing.boards[t.board] === 'new';
+    if (!(routeFor(routing, { board: t.board, provider: t.provider ?? e.provider }, {}).route === 'new' && (pin || (routing.wide_new && routing.wide_new !== 'off')))) continue;
+    const n = slots.filter((x) => x.name === t.board).length;
+    slots.push({ name: t.board, entry: e, t, key: n ? `${t.board}#${n + 1}` : t.board });
+    ownSet.add(t.board);
   }
+  const ownNames = [...ownSet];
   report.boards_read = tri.length; report.boards_owned = ownNames.length;
   if (!ownNames.length) { log(`cycle ${cycle}: no board routed new was read; nothing to do`); return report; }
   const crawlStart = new Date(Math.min(...tri.map((r) => Date.parse(r.ts) - (Number(r.ms) || 0))));
@@ -133,9 +145,8 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   const companies = [], results = [];
   const parity = { same: 0, count_differs: 0, replay_failed: 0, legacy_failed: 0, both_failed: 0, skipped: 0 };
   try {
-    for (const name of ownNames) {
-      const entry = entries.get(name), t = lastTs.get(name);
-      const b = (report.boards[name] = { provider: t.provider, legacy: { cls: t.cls, jobs: t.jobs ?? null } });
+    for (const { entry, t, key } of slots) {
+      const b = (report.boards[key] = { provider: t.provider, legacy: { cls: t.cls, jobs: t.jobs ?? null } });
       companies.push(entry);
       if (t.cls === 'SKIPPED') { results.push({ entry, skipped: true, error: 'skipped: provider circuit breaker open', triage: { cls: 'SKIPPED' } }); b.input = 'skipped'; parity.skipped++; continue; }
       const run = await readBoard(entry, { timeoutMs: 120000 });
@@ -285,7 +296,19 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   }
   // per board: identical = input parity and every compared row equal
   let identicalBoards = 0;
-  for (const n of ownNames) { const b = report.boards[n]; b.row_diffs = boardDiff.get(n) ?? 0; b.identical = b.row_diffs === 0; if (b.identical) identicalBoards++; }
+  // a board is identical when the new path's own read matched the legacy answer (or both failed / the breaker skipped it) and no
+  // compared output of it differs (any diff class naming it)
+  const inClass = new Set(Object.values(report.classes).flatMap((c) => Object.keys(c.boards)));
+  const okInput = new Set(['same', 'skipped', 'both failed']);
+  for (const n of ownNames) {
+    const ks = slots.filter((x) => x.name === n).map((x) => x.key);
+    const inputOk = ks.every((k) => okInput.has(report.boards[k].input));
+    const b = report.boards[ks[0]];
+    b.row_diffs = boardDiff.get(n) ?? 0;
+    b.identical = inputOk && !inClass.has(n);
+    if (b.identical) identicalBoards++;
+  }
+  report.slots = slots.length;
   report.boards_identical = identicalBoards;
   report.ms = Date.now() - t0;
   report.work_bytes = duBytes(work);
