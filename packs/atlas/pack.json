@@ -1,10 +1,10 @@
 {
  "pack": 1,
  "name": "atlas",
- "version": "0.1.1",
+ "version": "0.1.2",
  "description": "The MADE Atlas deployment pack: the board's 57 display functions and their title model, the made-ext classification extensions, the Atlas encoder endpoint preset and the atlasdb outbox sink (docs/ATLAS_PACK.md).",
- "licence": "Code: MIT (the jobcrawl repository licence). Data files (functions, title model, made-ext): licence not declared (all rights reserved) until the owner decides.",
- "attribution": "MADE Atlas, madenetwork.de. made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0: attribution required) and NACE Rev. 2.1 (Eurostat: reuse with attribution).",
+ "licence": "Code: MIT (the jobcrawl repository licence). Data files (functions, title model, made-ext; see LICENSE-DATA): CC-BY-4.0.",
+ "attribution": "MADE Atlas, madenetwork.de contributors, CC BY 4.0 (data files). made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0: attribution required) and NACE Rev. 2.1 (Eurostat: reuse with attribution).",
  "source_url": "https://github.com/egidinas/jobcrawl/tree/main/packs/atlas",
  "built_by": "jobcrawl packs build packs/atlas; data/function-title-model.json by scripts/packs/atlas_golden.py --write-title-model",
  "stage_api": 1,
@@ -49,6 +49,11 @@
   }
  },
  "files": [
+  {
+   "path": "LICENSE-DATA",
+   "sha256": "02019486c954e9b2fb6e5d02dedc6ea6570b9a01ec00f60b3b6f4953df6e6574",
+   "bytes": 620
+  },
   {
    "path": "data/function-title-model.json",
    "sha256": "6dac383c6c12c16a24278094d099b28908ab77fe7eeca97cea6fc95a05ab8e43",

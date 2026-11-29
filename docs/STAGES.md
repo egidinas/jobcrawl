@@ -114,7 +114,7 @@ status, with rows of older versions marked. `jobcrawl stages list` loads the con
 Relative module paths and the exec `cwd` resolve against the folder of that file. A module may export the stage object or a function
 `(options) => stage`.
 
-A ref `{ "pack": "atlas@0.1.1", "stage": "board_function", "options": {...} }` takes a stage from an installed [pack](PACKS.md). It runs only when
+A ref `{ "pack": "atlas@0.1.2", "stage": "board_function", "options": {...} }` takes a stage from an installed [pack](PACKS.md). It runs only when
 the pack is pinned in the consumer's `packs.lock.json` and its installed copy verifies; otherwise it and its dependents are **refused** (left out,
 logged, CLI exit 2, cursor held) while the other stages run. The same check applies to any stage that declares `packs`.
 

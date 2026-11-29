@@ -1,7 +1,7 @@
 {
   "stages": [
-    { "pack": "atlas@0.1.1", "stage": "board_function" },
-    { "pack": "atlas@0.1.1", "stage": "embed_atlas",
+    { "pack": "atlas@0.1.2", "stage": "board_function" },
+    { "pack": "atlas@0.1.2", "stage": "embed_atlas",
       "options": { "revision": "REPLACE_WITH_THE_DEPLOYED_REVISION", "dim": 768,
                    "http": { "url": "http://127.0.0.1:8791/embed", "authEnv": "ATLAS_ENCODER_KEY" } } }
   ]

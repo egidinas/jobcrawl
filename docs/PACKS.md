@@ -7,7 +7,7 @@ refuses a stage whose pack is not installed and verified. Nothing here runs by d
 ## Format
 
 ```jsonc
-{ "pack": 1, "name": "atlas", "version": "0.1.1",
+{ "pack": 1, "name": "atlas", "version": "0.1.2",
   "description": "...", "licence": "...", "attribution": "...",          // licence and attribution are required; `packs list` shows them
   "source_url": "...", "built_by": "...", "stage_api": 1,
   "stages": {
@@ -33,7 +33,7 @@ refuses a stage whose pack is not installed and verified. Nothing here runs by d
 The pin lives with the **consumer**, never inside the pack (a pack cannot vouch for itself; review item 7):
 
 ```json
-{ "lock": 1, "packs": { "atlas@0.1.1": "sha256:a5d016e5...e13c" } }
+{ "lock": 1, "packs": { "atlas@0.1.2": "sha256:d2ccce86...e3bb" } }
 ```
 
 `packs.lock.json` beside `profile.json` (`--profile`), or beside the stages file, or `--lock <file>`. `examples/atlas/packs.lock.json` pins the
@@ -59,8 +59,8 @@ jobcrawl packs list --data <dir> (--profile <dir> | --lock <file>)
 ## Stages from packs
 
 ```json
-{ "stages": [ { "pack": "atlas@0.1.1", "stage": "board_function" },
-              { "pack": "atlas@0.1.1", "stage": "embed_atlas", "options": { "http": { "url": "http://127.0.0.1:8791/embed" } } } ] }
+{ "stages": [ { "pack": "atlas@0.1.2", "stage": "board_function" },
+              { "pack": "atlas@0.1.2", "stage": "embed_atlas", "options": { "http": { "url": "http://127.0.0.1:8791/embed" } } } ] }
 ```
 
 - **The gate.** Before any code of a pack is imported, the loader (`core/stages/load.mjs`, inside the stage worker) verifies the pack: pinned in
@@ -75,7 +75,7 @@ jobcrawl packs list --data <dir> (--profile <dir> | --lock <file>)
   dependents), nothing else. The stage id must equal the manifest key (or `options.id`).
 - **`use` presets** (a built-in stage with the pack's options, merged key by key under the ref's `options`) do **not** carry the pack in their
   key: their output is fully described by their options (model, revision, dim ...), and a new pack version must not re-embed every posting.
-- `jobcrawl stages list` shows `from atlas@0.1.1` beside a pack stage, `REFUSED <reason>` for a refused one.
+- `jobcrawl stages list` shows `from atlas@0.1.2` beside a pack stage, `REFUSED <reason>` for a refused one.
 
 The design (§3.10) said a missing pack makes a stage "skip and log; it never fails the run". This row changed that on purpose (docs/ATLAS_PACK.md):
 the run goes on (the other stages run) but the refusal is visible (exit 2, cursor held), so a missing or tampered pack is never mistaken for "no output".
@@ -108,6 +108,6 @@ jobcrawl outbox status --data <dir> --name <sink>
 - **Purge.** The outbox registers a purge hook: a takedown moves the posting's sent state into `outbox_deletes` (the hash only; no id or text
   stays). The next run rewrites this sink's files still in `--dir` without that posting's rows, then appends the delete row. Files a consumer
   already moved elsewhere are the consumer's to purge, on the delete row.
-- **Pack presets.** `--pack atlas@0.1.1 --sink atlasdb` verifies the pack and takes `stages`, `schema` and `vectors` from its `sinks.atlasdb`;
+- **Pack presets.** `--pack atlas@0.1.2 --sink atlasdb` verifies the pack and takes `stages`, `schema` and `vectors` from its `sinks.atlasdb`;
   `--name`, `--stages` and `--no-vectors` override them.
 - Tables are created on first use: the store's `user_version` stays 2.

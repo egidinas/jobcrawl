@@ -3,6 +3,12 @@
 Numbered releases start with 0.1.0 (git tag + GitHub release; not on npm before 1.0). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
+## Unreleased
+
+- **atlas pack 0.1.2: data licence** (owner decision 2026-11-29): the pack's data files (57 board functions, title-word function model, made-ext
+  TTL files) are licensed CC BY 4.0, code stays MIT; `packs/atlas/LICENSE-DATA` added. New digest
+  `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
+
 ## 0.2.0 (2026-11-29): enrichment, embeddings, packs, LLM hooks, takedown
 
 Install: `npm install github:egidinas/jobcrawl#v0.2.0` (Node 22). Everything new is opt-in; the legacy crawl is unchanged. The store

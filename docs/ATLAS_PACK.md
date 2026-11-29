@@ -8,7 +8,7 @@ atlasdb or changes madenetwork.de serving.
 
 ```
 packs/atlas/
-  pack.json                          name atlas, version 0.1.1, stages, sinks, files (sha256 each)
+  pack.json                          name atlas, version 0.1.2, stages, sinks, files (sha256 each)
   stages/board-function.mjs          the board_function stage
   data/functions.json                the 57 functions in 16 families (madenetwork.de jobcrawl-profile/functions.json, sha256 936f1232...)
   data/function-title-model.json     the title-word part of the board's function model (source function-model.json, sha256 a9812f37...)
@@ -21,7 +21,7 @@ Install (the example lock pins this repo's pack):
 cp examples/atlas/packs.lock.json  ~/jobcrawl/profile/packs.lock.json
 jobcrawl packs install packs/atlas --data ~/jobcrawl/data --profile ~/jobcrawl/profile
 jobcrawl stages run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --stages examples/atlas/stages.json
-jobcrawl outbox run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --pack atlas@0.1.1 --sink atlasdb --dir ~/jobcrawl/outbox/atlasdb
+jobcrawl outbox run --data ~/jobcrawl/data --profile ~/jobcrawl/profile --pack atlas@0.1.2 --sink atlasdb --dir ~/jobcrawl/outbox/atlasdb
 ```
 
 ## `board_function`
@@ -71,7 +71,7 @@ deployment puts it into an environment variable and names that variable in `stag
 
 ```jsonc
 // stages.json (the deployment's, beside profile.json)
-{ "pack": "atlas@0.1.1", "stage": "embed_atlas",
+{ "pack": "atlas@0.1.2", "stage": "embed_atlas",
   "options": { "revision": "<the deployed revision>", "http": { "url": "http://127.0.0.1:8791/embed", "authEnv": "ATLAS_ENCODER_KEY" } } }
 ```
 
@@ -96,9 +96,10 @@ row) decides `held_out`, and the generation cap.
 
 ## Licence
 
-Code (the stage module): MIT, the jobcrawl repository licence. The data files (`functions.json`, `function-title-model.json`, made-ext): licence
-**not declared (all rights reserved) until the owner decides**. Attribution: made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0) and NACE
-Rev. 2.1 (Eurostat, reuse with attribution).
+Code (the stage module): MIT, the jobcrawl repository licence. The data files (`functions.json`, `function-title-model.json`, made-ext TTL files):
+**CC BY 4.0** from pack version 0.1.2 (owner decision 2026-11-29), notice in `packs/atlas/LICENSE-DATA`. Attribution: "MADE Atlas, madenetwork.de
+contributors, CC BY 4.0". made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0) and NACE Rev. 2.1 (Eurostat, reuse with attribution);
+those parts keep their own terms. Versions 0.1.1 and earlier declared no data licence.
 
 ## A missing or unverified pack: refused, not skipped (design change)
 

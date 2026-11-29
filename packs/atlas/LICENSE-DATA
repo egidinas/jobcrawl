@@ -1,0 +1,11 @@
+MADE Atlas pack: data licence
+
+The data files of this pack (data/functions.json, data/function-title-model.json, data/made-ext/*.ttl) are licensed under the
+Creative Commons Attribution 4.0 International licence (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Attribution: "MADE Atlas, madenetwork.de contributors, CC BY 4.0".
+
+made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0) and NACE Rev. 2.1 (Eurostat, reuse with attribution); those parts stay
+under their own terms.
+
+The code of this pack (stages/*.mjs) is MIT, the jobcrawl repository licence (see the LICENSE file in the repository root).
