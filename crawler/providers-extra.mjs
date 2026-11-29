@@ -37,6 +37,7 @@
 // Not ported: peoplesoft (career-ops version replays PeopleSoft form postbacks with a cookie jar; ~460 lines even without comments).
 
 import { UA } from './useragent.mjs';
+import { requireMarkup } from './parse-guard.mjs';
 import { sfClassicProvider } from './providers-sfclassic.mjs';
 import { entryTimeoutMs } from './profile.mjs';
 // crawl.mjs gives one entry 35 s; paging providers stop after this budget and keep what they have.
@@ -789,6 +790,7 @@ const fhDefs = [
     boardId: (u) => okSlug(u.match(/([\w-]+)\.applicantstack\.com/i)?.[1]?.toLowerCase()),
     async page(b, n, st) {
       const html = await text(`https://${b}.applicantstack.com/x/openings${n > 1 ? `?pge=${n}` : ''}`);
+      requireMarkup(html, /applicantstack\.com\/links\//i, 'applicantstack', 'ApplicantStack page assets');
       if (!/id=["']data-table["']/.test(html)) return { jobs: [], more: false };
       const jobs = linkJobs(html, `https://${b}.applicantstack.com/`, (h) => h.match(/\/x\/detail\/([\w-]+)/)?.[1], (id) => `https://${b}.applicantstack.com/x/detail/${id}`);
       const total = Number(html.match(/tablepager[\s\S]{0,400}?\bof\s+(\d+)/)?.[1]);
@@ -802,6 +804,7 @@ const fhDefs = [
     boardId: (u) => okSlug(u.match(/([\w-]+)\.careerplug\.com/i)?.[1]?.toLowerCase()),
     async page(b, n) {
       const html = await text(`https://${b}.careerplug.com/jobs${n > 1 ? `?page=${n}` : ''}`);
+      requireMarkup(html, /id="cp-html"|careerplug\.com/i, 'careerplug', 'CareerPlug page markup');
       const jobs = linkJobs(html, `https://${b}.careerplug.com/`, (h) => { const u = new URL(h); return u.hostname === `${b}.careerplug.com` ? u.pathname.match(/^\/jobs\/(\d+)\/?$/)?.[1] : null; }, (id) => `https://${b}.careerplug.com/jobs/${id}`);
       for (const j of jobs) {   // anchor text is "<title> Location: <place> Post Date: MM-DD-YY"
         const m = j.title.match(/^(.*?)\s+Location:\s*(.*?)(?:\s+Post Date:\s*(\d{2})-(\d{2})-(\d{2}))?$/);
@@ -1402,6 +1405,7 @@ fhDefs.push(
     async page(b) {
       if (!labelOk(b)) throw new Error(`easycruit: bad tenant "${b}"`);
       const xml = await text(`https://${b}.easycruit.com/export/xml/vacancy/list.xml`, { headers: { accept: 'application/xml,text/xml,*/*' } });
+      requireMarkup(xml, /<VacancyList\b/i, 'easycruit', 'a <VacancyList> document');
       const jobs = [];
       for (const m of xml.matchAll(/<Vacancy\b([^>]*)>([\s\S]*?)<\/Vacancy>/gi)) {
         const attr = (n) => decode(m[1].match(new RegExp(`\\b${n}="([^"]*)"`, 'i'))?.[1] ?? '');
