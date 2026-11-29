@@ -22,6 +22,7 @@ test('replay: stored bodies in order, bodiless lines as captured, bare 304 skipp
       { url: 'https://x.test/gone', method: 'GET', status: 404, ct: 'text/html', nobody: true },
       { url: 'https://x.test/down', method: 'GET', status: 0, error: 'ECONNRESET', nobody: true },
       { url: 'https://x.test/cond', method: 'GET', status: 304, ct: '', nobody: true },
+      { url: 'https://x.test/dwr', method: 'POST', status: 200, ct: 'text/javascript', sha256: a, req: 'callCount=1\nscriptSessionId=AAAA123\nc0-param0=x' },
       { url: 'https://x.test/cond', method: 'GET', status: 200, ct: 'application/json', cache: 'revalidated', sha256: c },
     ];
     const rp = makeReplayFetch(rows, dir);
@@ -33,8 +34,10 @@ test('replay: stored bodies in order, bodiless lines as captured, bare 304 skipp
     assert.equal((await rp.fetch('https://x.test/gone')).status, 404);
     await assert.rejects(rp.fetch('https://x.test/down'), (e) => e.cause?.code === 'ECONNRESET');
     assert.deepEqual(await (await rp.fetch('https://x.test/cond')).json(), { cached: true }, 'the cached answer, not the bare 304');
+    assert.deepEqual(await (await rp.fetch('https://x.test/dwr', { method: 'POST', body: 'callCount=1\nscriptSessionId=BBBB999\nc0-param0=x' })).json(), { jobs: [1] }, 'a fresh DWR scriptSessionId still matches');
+    assert.equal((await rp.fetch('https://x.test/dwr', { method: 'POST', body: 'callCount=1\nscriptSessionId=CCCC\nc0-param0=y' })).status, 404, 'another body does not');
     const miss = await rp.fetch('https://x.test/never');
     assert.equal(miss.status, 404); assert.equal(miss.headers.get('x-replay'), 'miss');
-    assert.equal(rp.stats.misses, 1); assert.equal(rp.stats.bodiless, 3); assert.equal(rp.stats.failures, 1);
+    assert.equal(rp.stats.misses, 2); assert.equal(rp.stats.loose, 1); assert.equal(rp.stats.bodiless, 3); assert.equal(rp.stats.failures, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

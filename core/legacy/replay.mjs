@@ -12,6 +12,11 @@ const reqBody = (init) => {
   return s === undefined ? '[non-text body]' : s.length > 16384 ? s.slice(0, 16384) + '[...]' : s;
 };
 const keyOf = (method, url, body) => `${String(method || 'GET').toUpperCase()} ${url}\n${body ?? ''}`;
+// Request-body parts a source makes up per request (no server state behind them), so the replayed request cannot repeat them: DWR's
+// scriptSessionId (SuccessFactors classic) is a fresh random id per call. A request whose exact key the capture lacks is matched on the
+// body with these parts blanked (a second index), in capture order.
+const VOLATILE = [/(^|\n)scriptSessionId=[^\n]*/g];
+export const looseBody = (b) => VOLATILE.reduce((t, re) => t.replace(re, '$1scriptSessionId='), String(b ?? ''));
 
 export class ReplayMiss extends Error {
   constructor(key) { super(`replay miss: ${key.split('\n')[0]} (not in the cycle's raw capture; no network request made)`); this.code = 'REPLAY_MISS'; }
@@ -25,14 +30,16 @@ export class ReplayMiss extends Error {
 // cycle made and got an error for (a provider trying a second URL after a 404) is absent; a 404 lets the source take the same fallback.
 // Still no network. missAs: 'throw' fails the read instead. Both are counted (misses; synthetic).
 export function makeReplayFetch(rows, objectsDir, { from = null, to = null, missAs = 404 } = {}) {
-  const byKey = new Map();
+  const byKey = new Map(), byLoose = new Map();
   for (const r of rows) {
     if (!r?.url || !(r.sha256 || r.nobody)) continue;   // a line without a body (rawcapture: an error, a redirect, a failure) is replayed too
     if (r.nobody && r.status === 304) continue;   // the bare 304 under the conditional cache: its next line is the cached answer served for it
     if (from && r.t < from) continue;
     if (to && r.t > to) continue;
     const k = keyOf(r.method, r.url, r.req ?? '');
-    (byKey.get(k) ?? byKey.set(k, { rows: [], next: 0 }).get(k)).rows.push(r);
+    const e = byKey.get(k) ?? byKey.set(k, { rows: [], next: 0 }).get(k);
+    e.rows.push(r);
+    if (r.req) { const lk = keyOf(r.method, r.url, looseBody(r.req)); (byLoose.get(lk) ?? byLoose.set(lk, { rows: [], next: 0 }).get(lk)).rows.push(r); }
   }
   const stats = { keys: byKey.size, hits: 0, misses: 0, missed: [], noObject: 0, synthetic: 0, bodiless: 0, failures: 0 };
   const body = (sha) => {
@@ -44,7 +51,8 @@ export function makeReplayFetch(rows, objectsDir, { from = null, to = null, miss
     const url = typeof input === 'string' ? input : input?.url ?? String(input);
     const method = init?.method || input?.method || 'GET';
     const k = keyOf(method, url, reqBody(init));
-    const e = byKey.get(k);
+    let e = byKey.get(k);
+    if (!e && init?.body != null) { e = byLoose.get(keyOf(method, url, looseBody(reqBody(init)))); if (e) stats.loose = (stats.loose ?? 0) + 1; }
     if (!e) {
       stats.misses++; if (stats.missed.length < 50) stats.missed.push(`${String(method).toUpperCase()} ${url}`);
       if (missAs === 'throw') throw new ReplayMiss(k);
