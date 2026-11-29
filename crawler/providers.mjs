@@ -567,11 +567,13 @@ export const providers = {
       } catch {
         // Some tenants disable the XML feed; fall back to the server-rendered list ("Title | City, Country").
         const html = await get(`${base}/`, { json: false });
+        requireMarkup(html, /personio/i, 'personio', 'Personio page markup');
         return [...html.matchAll(/href="\/job\/(\d+)"[\s\S]*?jb-title">([^<]+)</g)].map(([, id, t]) => {
           const [title, ...loc] = decode(t).split(' | ');
           return { title, url: `${base}/job/${id}`, location: loc.join(' | '), department: '', postedAt: '' };
         });
       }
+      requireMarkup(xml, /<workzag-jobs[ >/]/, 'personio', '<workzag-jobs> feed');
       return [...xml.matchAll(/<position>([\s\S]*?)<\/position>/g)].map(([, b]) => ({
         title: tag(b, 'name'),
         url: `${base}/job/${tag(b, 'id')}`,
@@ -651,6 +653,7 @@ export const providers = {
       } catch (err) {
         if (!items) throw err;   // neither feed answered
       }
+      if (!items) requireMarkup(xml, /<rss[ >][^]*<channel[ >]/, 'teamtailor', 'RSS feed');
       return teamtailorMerge(items, xml ?? '');
     },
   },
@@ -1086,6 +1089,7 @@ export const providers = {
       const page = async (url) => {
         const res = await request(url, { headers: { 'user-agent': UA, accept: 'text/html,*/*' } });
         const html = await res.text();
+        requireMarkup(html, /[/]job_search|Jobs by Location/i, 'spacecareers', 'Space-Careers page markup');
         const jobs = parseSpaceCareers(html);
         if (!jobs.length) console.warn(`spacecareers: 0 jobs parsed from ${url} (HTTP ${res.status}, ${html.length} bytes, ${(html.match(/\/job_display\//g) ?? []).length} job_display links)`);
         return { html, jobs };
@@ -1469,6 +1473,7 @@ export const providers = {
         } catch { break; }
         if (!r.ok) break;
         const t = await r.text();
+        if (page === 0) requireMarkup(t, /umantis|[/]Vacancies[/]|HSTable/i, 'umantis', 'Umantis page markup');
 
         const tableMatch = t.match(/<table[\s\S]*?<\/table>/i);
         if (tableMatch) {
@@ -2067,6 +2072,7 @@ export const providers = {
       if (!/^web\d+\.reachmee\.com$/i.test(u.hostname) || !/\/ext\/I\d+\/\d+\/main$/i.test(u.pathname) || !u.searchParams.get('validator')) throw new Error(`reachmee: bad slug "${slug}"`);
       u.searchParams.delete('rmpage'); u.searchParams.delete('rmjob');
       const html = await get(u.href, { json: false, timeoutMs: 25000 });
+      requireMarkup(html, /reachmee|jobsTable/i, 'reachmee', 'ReachMee page markup');
       return reachmeeRows(html, u.origin);
     },
     async fetchDescription(job) {
@@ -2232,6 +2238,7 @@ export const providers = {
         try {
           html = await get(url, { json: false, timeoutMs: 15000 });
         } catch { break; }
+        if (page === 1) requireMarkup(html, /itemlist|prospective/i, 'prospective', 'Prospective page markup');
         const re = /<div class="itemlist_title"><a[^>]+onclick="window\.open\('([^']+)'[^>]*>([\s\S]*?)<\/a><\/div>[\s\S]*?<div class="itemlist_niederlassung">([\s\S]*?)<\/div>/gi;
         let m;
         let fresh = 0;
@@ -2319,6 +2326,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.tttech.com/jobs-career/jobs';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /views-(?:row|field|view)|tttech[.]com/i, 'tttech', 'TTTech page markup');
       const re = /<div class="views-row">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2526,6 +2534,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://swissto12.com/careers/';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /swissto12|elementor/i, 'swissto12', 'SWISSto12 page markup');
       const chunks = html.split(/job-Apply/i);
       const out = [], seen = new Set();
       for (let i = 1; i < chunks.length; i++) {
@@ -2622,6 +2631,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.telesat.com/careers/jobs/';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /telesat/i, 'telesat', 'Telesat page markup');
       const re = /<a[^>]+href=["'](?:\/careers\/jobs\/|https?:\/\/[^"']*telesat\.com\/careers\/jobs\/)([a-zA-Z0-9_-]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2656,6 +2666,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.theva.de/karriere/';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /theva/i, 'theva', 'THEVA page markup');
       const re = /<a[^>]+href=["'](https:\/\/www\.theva\.de\/wp-content\/uploads\/[^"']+\.pdf)["'][^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2714,6 +2725,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.qascom.com/careers/';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /qascom/i, 'qascom', 'Qascom page markup');
       const re = /<(?:h[2-4]|strong)[^>]*>([\s\S]*?)<\/(?:h[2-4]|strong)>/gi;
       let m;
       const out = [], seen = new Set();
