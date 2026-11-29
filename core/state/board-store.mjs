@@ -13,7 +13,7 @@
 // log). The state is rebuilt from state.prev.json plus the events after it (or from the whole log), the unreadable file is kept as
 // state.json.corrupt-<time>, and the rebuilt state records how it was made (state.rebuilt). Miss counters restart at 0 on a rebuild:
 // a departure can come one cadence later, never earlier.
-import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -107,6 +107,17 @@ export function openBoard(root, board, { log = () => {} } = {}) {
   return rebuilt;
 }
 
+// state.prev.json = the committed state.json as it is: a hard link to its inode (already durable: it was fsynced when written; the new
+// state below gets a new inode by tmp + rename), renamed into place, so keeping it costs no data write and no fsync of its own; the
+// directory fsync at the end of commitRun makes both renames durable (shadow hook cost per board 2026-11-29: 4 fsyncs -> 3). A file
+// system without hard links falls back to the durable copy.
+function keepPrev(stFile, prevFile, value) {
+  const tmp = `${prevFile}.${process.pid}.lnk`;
+  try { rmSync(tmp, { force: true }); linkSync(stFile, tmp); renameSync(tmp, prevFile); return; }
+  catch { try { rmSync(tmp, { force: true }); } catch {} }
+  writeDurable(prevFile, JSON.stringify(value));
+}
+
 /** Appends the run's events (fsync), keeps the previous state, then replaces the state durably. */
 export function commitRun(root, board, state, events) {
   const dir = dirOf(root, board);
@@ -118,7 +129,7 @@ export function commitRun(root, board, state, events) {
   }
   const stFile = join(dir, 'state.json');
   const cur = readState(stFile);
-  if (cur.ok) writeDurable(join(dir, 'state.prev.json'), JSON.stringify(cur.value));
+  if (cur.ok) keepPrev(stFile, join(dir, 'state.prev.json'), cur.value);
   writeDurable(stFile, JSON.stringify(state));
   fsyncDir(dir);
   return { seqFrom: events[0]?.seq ?? null, seqTo: events.at(-1)?.seq ?? null };
@@ -131,7 +142,10 @@ async function leaseDb(root) {
     const { DatabaseSync } = await import('node:sqlite');
     mkdirSync(root, { recursive: true });
     const db = new DatabaseSync(join(root, 'leases.sqlite'));
-    db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS leases (board TEXT PRIMARY KEY, token TEXT NOT NULL, owner TEXT, expires INTEGER NOT NULL);');
+    // synchronous=NORMAL under WAL: a lease write is atomic (BEGIN IMMEDIATE) but not fsynced per commit; power loss can only lose the
+    // last lease rows, whose holders died with the machine (a lost release blocks a board until its ttl, as after a crash). Saves two
+    // fsyncs per board (take + release; shadow hook 2026-11-29: ~18 ms of ~55 ms per board).
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS leases (board TEXT PRIMARY KEY, token TEXT NOT NULL, owner TEXT, expires INTEGER NOT NULL);');
     leaseDbs.set(root, db);
   }
   return leaseDbs.get(root);
