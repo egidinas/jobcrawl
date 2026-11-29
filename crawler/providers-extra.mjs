@@ -579,9 +579,10 @@ export const extraProviders = {
       const host = u.hostname.toLowerCase().replace(/\.$/, '');
       if (u.protocol !== 'https:' || !hostOk(host)) throw new Error(`eploy: need a public https careers URL (got "${slug}")`);
       // *.eploy.net tenants redirect to their branded domain; job URLs are then on the final host.
-      const res = await req(`https://${host}/live-jobs.xml`, { timeoutMs: 15000, headers: { accept: 'application/xml,text/xml,*/*' } });
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.url}`);
-      return parseEploy(await res.text(), new URL(res.url).hostname.toLowerCase());
+      const feed = `https://${host}/live-jobs.xml`;
+      const res = await req(feed, { timeoutMs: 15000, headers: { accept: 'application/xml,text/xml,*/*' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${res.url || feed}`);
+      return parseEploy(await res.text(), new URL(res.url || feed).hostname.toLowerCase());   // a replayed answer carries no url
     },
   },
 
@@ -833,6 +834,7 @@ const fhDefs = [
     async page(b) {
       if (!/^[0-9a-f]{32}$/i.test(b)) throw new Error(`paycor: clientId must be 32 hex chars, got "${b}"`);
       const html = await text(`https://recruitingbypaycor.com/career/CareerHome.action?clientId=${b}`);
+      requireMarkup(html, /paycor/i, 'paycor', 'Paycor career page markup');
       const jobs = linkJobs(html, 'https://recruitingbypaycor.com/career/', (h) => { const u = new URL(h); return /JobIntroduction\.action$/i.test(u.pathname) && (u.searchParams.get('clientId') ?? b).toLowerCase() === b.toLowerCase() ? u.searchParams.get('id') : null; }, (id) => `https://recruitingbypaycor.com/career/JobIntroduction.action?clientId=${b}&id=${id}`);
       return { jobs, more: false };
     },
@@ -844,6 +846,7 @@ const fhDefs = [
     async page(b) {
       if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(b)) throw new Error(`opencats: bad host "${b}"`);
       const html = await text(`https://${b}/index.php?m=careers&p=showAll`);
+      requireMarkup(html, /m=careers|opencats/i, 'opencats', 'OpenCATS careers links');
       const jobs = linkJobs(html, `https://${b}/`, (h) => { const u = new URL(h); return u.hostname === b && u.searchParams.get('p') === 'showJob' ? u.searchParams.get('ID') : null; }, (id) => `https://${b}/index.php?m=careers&p=showJob&ID=${id}`);
       return { jobs, more: false };
     },
@@ -854,10 +857,13 @@ const fhDefs = [
     boardId: (u) => okSlug(u.match(/([\w-]+)\.hrmdirect\.com/i)?.[1]?.toLowerCase()),
     async page(b) {
       const base = `https://${b}.hrmdirect.com/employment/`;
-      const res = await req(`${base}job-openings.php?search=true`);
-      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status} ${res.url}`); }
-      if (!/\.hrmdirect\.com$/i.test(new URL(res.url).hostname)) { await res.body?.cancel().catch(() => {}); throw new Error(`hrmdirect: board ${b} moved to ${new URL(res.url).hostname}`); }
+      const listUrl = `${base}job-openings.php?search=true`;
+      const res = await req(listUrl);
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`HTTP ${res.status} ${res.url || listUrl}`); }
+      const finalHost = new URL(res.url || listUrl).hostname;   // a replayed answer carries no url
+      if (!/\.hrmdirect\.com$/i.test(finalHost)) { await res.body?.cancel().catch(() => {}); throw new Error(`hrmdirect: board ${b} moved to ${finalHost}`); }
       const html = await res.text();
+      requireMarkup(html, /hrmdirect|job-openings?\.php/i, 'hrmdirect', 'HRM Direct job openings markup');
       const jobs = linkJobs(html, base, (h) => h.match(/job-opening\.php\?(?:[^#]*&)?req=(\d+)/i)?.[1], (id) => `${base}job-opening.php?req=${id}`);
       return { jobs, more: false };
     },
@@ -1284,6 +1290,7 @@ fhDefs.push(
       if (n === 1) st.cookie = cookiesOf(res);
       const html = await res.text();
       if (/<title>[^<]*Come Back Soon/i.test(html) && !/viewJobLink/.test(html)) throw new Error(`taleobe: ${cfg.org} answered the maintenance/login page`);
+      requireMarkup(html, /taleo/i, 'taleobe', 'Taleo career center markup');
       const jobs = parseTaleoBe(html, cfg);
       st.seen ??= new Set();
       const fresh = jobs.filter((j) => !st.seen.has(j.id));
