@@ -1,0 +1,43 @@
+name: release
+
+# Publishes @egidinas/jobcrawl to npm with provenance when a v1.* tag is pushed.
+# Needs the repository secret NPM_TOKEN (an npm automation token) and "private": false in package.json
+# (docs/RELEASING.md). Until both exist the job stops at the guard step; nothing is published.
+on:
+  push:
+    tags: ['v1.*']
+
+permissions:
+  contents: write      # GitHub release for the tag
+  id-token: write      # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Tag matches package.json and the package is publishable
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != package.json version v$v"; exit 1; }
+          [ "$(node -p "require('./package.json').private === true")" = "false" ] || { echo 'package.json still has "private": true'; exit 1; }
+          [ -n "$NPM_TOKEN" ] || { echo 'secret NPM_TOKEN is not set'; exit 1; }
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Test suite
+        run: node --test 'crawler/tests/*.test.mjs' 'core/tests/*.test.mjs'
+      - name: Pack preview
+        run: npm pack --dry-run
+      - name: Publish with provenance
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: GitHub release
+        run: gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag || echo 'release exists'
+        env:
+          GH_TOKEN: ${{ github.token }}

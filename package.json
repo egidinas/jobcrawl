@@ -52,10 +52,16 @@
     "./crawler/*": "./crawler/*",
     "./package.json": "./package.json"
   },
-  "files": ["cli/", "core/", "crawler/", "schemas/", "bench/", "LICENSE", "NOTICE.md", "README.md", "CHANGELOG.md"],
+  "files": [
+    "cli/", "core/", "crawler/", "schemas/", "docs/",
+    "!**/tests/", "!**/*.test.mjs",
+    "LICENSE", "NOTICE.md", "README.md", "SECURITY.md", "CHANGELOG.md"
+  ],
+  "publishConfig": { "access": "public", "provenance": true },
   "scripts": {
     "test": "node --test crawler/tests/*.test.mjs core/tests/*.test.mjs",
-    "test:core": "node --test core/tests/*.test.mjs"
+    "test:core": "node --test core/tests/*.test.mjs",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {}
 }
