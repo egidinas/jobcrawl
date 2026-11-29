@@ -274,6 +274,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   report.files['last-new.json'] = lnSum;
   // jd: what the own writer wrote vs the legacy file; legacy files of owned urls created this cycle that the own writer did not write
   const jdIdx = readJson(join(post, 'jd-index.json'), {});
+  const failedLegacy = readJson(join(post, 'jd-failed.json'), {}), failedOwn = readJson(join(work, 'jd-failed.json'), {});
   const fileUrl = new Map([...urls].map((u) => [jdFileName(u), u]));
   const jdSum = { own_written: jd.written.size, identical: 0, differ: 0, legacy_only: 0, rolling_backfill: 0 };
   const jdBodyOf = (t) => { const i = t.indexOf('\n- First seen:'); const e = i < 0 ? -1 : t.indexOf('\n\n', i + 1); return e < 0 ? t : t.slice(e + 2); };
@@ -294,6 +295,9 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
     if (!u || jd.written.has(f)) continue;
     const board = boardOfUrl.get(u) ?? boardOfCompany(legacyRows.get(u)?.company ?? '');
     if (!own.has(board)) continue;
+    // the legacy lazy read failed for this url in this cycle as the own one did (both jd-failed.json): the file then came from the
+    // legacy cycle's rolling backfill (delegated, a cycle step over every open row)
+    if (failedLegacy[u] && failedOwn[u] && Date.parse(report.clock.start) <= failedLegacy[u]) { jdSum.rolling_backfill++; cls('delegated: jd created by the rolling backfill', board, { file: f, url: u }); continue; }
     jdSum.legacy_only++;
     cls(`jd: legacy ${v.created ? 'created' : 'rewrote'} a file the own writer did not`, board, { file: f, url: u });
   }
