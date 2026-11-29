@@ -5,7 +5,7 @@
 // the per-board half of the legacy orchestration onto the new path, board by board.
 //
 // routing.json (routing/v1; older code ignores these keys, so the file stays valid for every deployed version):
-//   "own_boards": ["Board A", ...]   the boards the new path owns
+//   "own_boards": ["Board A", ...]   the boards the new path owns; "*" = every board pinned `new` in "boards" (also ones pinned later)
 //   "own_armed": true                the arm switch (default false: nothing is owned, the crawl is unchanged)
 // A board is owned only when ALL hold: the shadow switch is on (JOBCRAWL_SHADOW + JOBCRAWL_ROUTING, shadow-hook.mjs armed()), own_armed is
 // true, allow_new is true, no kill switch (file or JOBCRAWL_ROUTE_KILL), and the board is pinned `new` in "boards" (so its close decisions
@@ -23,7 +23,8 @@ export function ownBoards({ env = process.env, log = console.log } = {}) {
     if (!armed(env) || !existsSync(env.JOBCRAWL_ROUTING)) return null;
     const r = loadRouting(env.JOBCRAWL_ROUTING);
     if (r.own_armed !== true) return null;
-    const list = Array.isArray(r.own_boards) ? r.own_boards.filter((b) => typeof b === 'string' && b) : [];
+    let list = Array.isArray(r.own_boards) ? r.own_boards.filter((b) => typeof b === 'string' && b) : [];
+    if (list.includes('*')) list = [...new Set([...list.filter((b) => b !== '*'), ...Object.entries(r.boards ?? {}).filter(([, v]) => v === 'new').map(([k]) => k)])];
     if (!list.length) return null;
     if (killSwitchEnv(env) || r.kill_switch === true) { log(`[own] kill switch on: ${list.length} listed boards stay legacy`); return null; }
     if (!r.allow_new) { log(`[own] allow_new is false: ${list.length} listed boards stay legacy`); return null; }

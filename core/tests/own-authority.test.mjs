@@ -52,7 +52,7 @@ const crawl = (prof, data, env) => new Promise((done) => {
 });
 
 
-async function twoCycles(dir, routingObj) {
+async function twoCycles(dir, routingObj, extraEnv = {}) {
   const state = { cycle: 1, requests: 0 };
   const server = await serve(state);
   try {
@@ -70,7 +70,7 @@ async function twoCycles(dir, routingObj) {
     }));
     const routing = join(dir, 'routing.json');
     writeFileSync(routing, JSON.stringify(routingObj));
-    const env = { JOBCRAWL_RAW_DIR: '', MADE_LIFECYCLE: 'shadow', JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: routing, JOBCRAWL_SHADOW_DATA: live };
+    const env = { JOBCRAWL_RAW_DIR: '', MADE_LIFECYCLE: 'shadow', JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: routing, JOBCRAWL_SHADOW_DATA: live, ...extraEnv };
     const r1 = await crawl(prof, data, env);
     assert.equal(r1.status, 0, r1.stderr);
     state.cycle = 2;
@@ -109,13 +109,34 @@ test('own authority: unarmed is byte-identical to legacy and silent; armed write
     const unarmed = await twoCycles(join(dir, 'unarmed'), { ...ROUTE, own_boards: ['Alpha Space', 'Beta Orbital'], own_armed: false });
     const armed = await twoCycles(join(dir, 'armed'), { ...ROUTE, own_boards: ['Alpha Space', 'Beta Orbital', 'Gamma'], own_armed: true });
     const killed = await twoCycles(join(dir, 'killed'), { ...ROUTE, kill_switch: true, own_boards: ['Alpha Space', 'Beta Orbital'], own_armed: true });
+    const captured = await twoCycles(join(dir, 'captured'), ROUTE, { JOBCRAWL_RAW_DIR: join(dir, 'raw') });
     const L = outputs(legacy.data, legacy.base);
     assert.ok(L.history.split('\n').length > 10 && L.jdCount >= 8, 'the fixture produced real outputs');
     assert.deepEqual(outputs(unarmed.data, unarmed.base), L, 'unarmed = legacy');
     assert.ok(!/\[own\]/.test(unarmed.logs), 'unarmed logs nothing about own');
     assert.ok(!/\[own\] boards owned/.test(killed.logs), 'the kill switch keeps every board legacy');
     assert.deepEqual(outputs(armed.data, armed.base), L, 'armed: the same files');
+    assert.deepEqual(outputs(captured.data, captured.base), L, 'the raw capture (with its lines for 404s and failures) changes no crawl output');
+    const idx = readdirSync(join(dir, 'raw', 'index')).map((f) => readFileSync(join(dir, 'raw', 'index', f), 'utf8')).join('');
+    assert.match(idx, /"status":404,[^\n]*"nobody":true/, 'the removed job page (404) has an index line without a body');
     assert.match(armed.logs, /\[own\] boards owned 2, applied by the new path 2, closes by the new state \d+/);
     assert.match(armed.logs, /\[own\] 1 listed boards are not pinned "new"/);
+  } finally { try { rmSync(dir, { recursive: true, force: true }); } catch {} }
+});
+
+test('ownBoards: "*" owns every board pinned new; unarmed, killed or allow_new false own nothing', async () => {
+  const { ownBoards } = await import('../legacy/own-route.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'jobcrawl-own-route-'));
+  try {
+    const f = join(dir, 'routing.json');
+    const own = (r, extra = {}) => { writeFileSync(f, JSON.stringify(r)); return ownBoards({ env: { JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: f, ...extra }, log: () => {} }); };
+    const R = { ...ROUTE, boards: { A: 'new', B: 'new', C: 'legacy' } };
+    assert.deepEqual([...own({ ...R, own_boards: ['*'], own_armed: true }).boards].sort(), ['A', 'B']);
+    assert.deepEqual(own({ ...R, own_boards: ['A', 'C'], own_armed: true }).refused, ['C']);
+    assert.equal(own({ ...R, own_boards: ['*'], own_armed: false }), null);
+    assert.equal(own({ ...R, own_boards: ['*'], own_armed: true, kill_switch: true }), null);
+    assert.equal(own({ ...R, own_boards: ['*'], own_armed: true }, { JOBCRAWL_ROUTE_KILL: '1' }), null);
+    assert.equal(own({ ...R, own_boards: ['*'], own_armed: true, allow_new: false }), null);
+    assert.equal(ownBoards({ env: { JOBCRAWL_ROUTING: f }, log: () => {} }), null, 'the shadow switch off: nothing owned');
   } finally { try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
