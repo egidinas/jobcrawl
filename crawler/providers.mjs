@@ -12,6 +12,7 @@ import { genericProviders } from './providers-generic.mjs';
 import { usajobsDetect, usajobsFetch } from './providers-usajobs.mjs';
 import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
+import { requireMarkup } from './parse-guard.mjs';
 import { PolicyError, retryAfterSeconds, MAX_COOLDOWN_WAIT_MS } from './policy.mjs';
 import { entryTimeoutMs } from './profile.mjs';
 import { currentSignal } from '../core/fetch/context.mjs';
@@ -754,9 +755,9 @@ export const providers = {
       let key = String(slug).split('#')[0];
       try { const u = new URL(slug); key = `${u.origin}/${u.pathname.match(/careersite\/(\d+)/)?.[1] ?? ''}?c=${u.searchParams.get('c') || u.host.split('.')[0]}`; } catch { /* keep the raw slug */ }
       const hit = csodShared.get(key);
-      if (hit && Date.now() - hit.at < CSOD_SHARE_MS) return hit.p.then((a) => a.map((j) => ({ ...j })));
+      if (hit && hit.f === globalThis.fetch && Date.now() - hit.at < CSOD_SHARE_MS) return hit.p.then((a) => a.map((j) => ({ ...j })));
       const p = providers.csod.fetchOnce(slug, entry);
-      csodShared.set(key, { at: Date.now(), p });
+      csodShared.set(key, { at: Date.now(), p, f: globalThis.fetch });
       p.catch(() => { if (csodShared.get(key)?.p === p) csodShared.delete(key); });
       return p.then((a) => a.map((j) => ({ ...j })));
     },
@@ -779,7 +780,9 @@ export const providers = {
           body: JSON.stringify({ careerSiteId: siteId, careerSitePageId: siteId, pageNumber: page, pageSize: 25, cultureId, cultureName, searchText: '', states: [], countryCodes: [], cities: [], placeID: '', radius: null, postingsWithinDays: null, customFieldCheckboxKeys: [], customFieldDropdowns: [], customFieldRadios: [] }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status} csod search`);
-        const d = (await res.json()).data ?? {};
+        const body = await res.json();
+        if (!body || typeof body !== 'object' || !body.data || typeof body.data !== 'object') throw new Error('csod: unexpected answer (no data object in the search reply)');
+        const d = body.data;
         const rows = d.requisitions ?? [];
         let fresh = 0;
         for (const r of rows) {
@@ -1340,6 +1343,7 @@ export const providers = {
     detect: (u) => (/cailabs\.com/.test(u) ? 'cailabs' : null),
     async fetch() {
       const html = await get('https://www.cailabs.com/fr/nos-offres-demploi/', { json: false });
+      requireMarkup(html, /cailabs\.com/i, 'cailabs', 'cailabs.com page markup');
       const articles = [...html.matchAll(/<article[^>]*>([\s\S]*?)<\/article>/gi)];
       const jobs = [];
       for (const [, a] of articles) {
@@ -1705,6 +1709,7 @@ export const providers = {
     detect: (u) => (/bwi\.de/i.test(u) ? 'bwi' : null),
     async fetch() {
       const html = await get('https://www.bwi.de/karriere/stellenangebote', { json: false });
+      requireMarkup(html, /bwi\.de\//i, 'bwi', 'bwi.de page markup');
       const ldMatches = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)];
       const out = [];
       for (const m of ldMatches) {
@@ -1827,6 +1832,7 @@ export const providers = {
       for (let offset = 0, page = 0; page < RS_MAX_PAGES; offset += 6, page++) {
         const url = `${searchUrl}?jobOffset=${offset}`;
         const html = await get(url, { json: false, timeoutMs: 15000 });
+        requireMarkup(html, /avature|SearchJobs/i, 'avature', 'Avature search page markup');
         const matches = [...html.matchAll(/<a[^>]+href="([^"]*JobDetail\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)];
         if (!matches.length) { ended = true; break; }
         let fresh = 0;
@@ -2102,6 +2108,7 @@ export const providers = {
     async fetch(_slug, entry = {}) {
       const url = entry.api || 'https://careers.toptica.com/prj/lst/a181a603769c1f98ad927e7367c7aa51/GesamtlisteOffenePositionen.htm';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /cJobboard/, 'concludis', 'the concludis job board script');
       const blocks = html.split(/onclick="cJobboard\.openJob\('/);
       const out = [], seen = new Set();
       for (const b of blocks.slice(1)) {
@@ -2253,6 +2260,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.gspace.com/career';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /data-testid="richTextElement"|gspace\.com/i, 'gilmourspace', 'gspace.com page markup');
       const re = /<div[^>]*data-testid="richTextElement"[^>]*>[\s\S]*?<h1[^>]*>([\s\S]*?)<\/h1>[\s\S]*?<div[^>]*data-testid="richTextElement"[^>]*>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>[\s\S]*?<a[^>]+href="(https:\/\/external-jobboard\.myrecruitmentplus\.com\/job-details\/query\/(\d+)[^"]*)"/gi;
       let m;
       const out = [], seen = new Set();
@@ -2328,6 +2336,7 @@ export const providers = {
       const guid = slug || entry.slug;
       const url = `https://jobpage.cvwarehouse.com/?companyGuid=${guid}&lang=en-US`;
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /cvwarehouse/i, 'cvwarehouse', 'CVWarehouse job page markup');
       const re = /<a[^>]+href="([^"]*job=(\d+)&amp;q=([^"&]+)[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2366,6 +2375,7 @@ export const providers = {
       const tenant = slug || entry.slug;
       const url = tenant.startsWith('http') ? tenant : `https://${tenant}${tenant.includes('.') ? '' : '.factorial.com'}/`;
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /factorial(?:hr)?\.(?:com|co)\b/i, 'factorial', 'Factorial page markup');
       const groups = html.split(/<div data-target='job-filters\.officeGroup'>/i);
       const out = [], seen = new Set();
       for (const group of groups.slice(1)) {
@@ -2399,6 +2409,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.dsi.space/professionals/';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /dsi\.space\//i, 'dsi', 'dsi.space page markup');
       const re = /<a[^>]+href="(https:\/\/www\.dsi\.space\/joboffer\/[^"]+\/)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2456,6 +2467,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.avilus.com/career';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /avilus\.com/i, 'avilus', 'avilus.com page markup');
       const re = /<a[^>]+href="(\/careers\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2827,6 +2839,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = slug && slug.startsWith('http') ? slug : 'https://recruitment.eso.org/jobs.rss';
       const xml = await get(url, { json: false });
+      requireMarkup(xml, /<channel[\s>]/i, 'eso', 'an RSS <channel>');
       const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)];
       return items.map((m) => {
         const item = m[1];
@@ -3036,6 +3049,7 @@ export const providers = {
     detect: (u) => u.match(/jobs\.deel\.com\/(?:job-boards\/)?([\w-]+)/i)?.[1],
     async fetch(slug) {
       const html = await get(`https://jobs.deel.com/job-boards/${slug}`, { json: false });
+      requireMarkup(html, /jobs\.deel\.com/i, 'deel', 'Deel job board markup');
       const urls = [...new Set([...html.matchAll(/https:\/\/jobs\.deel\.com\/[\w-]+\/job-details\/[0-9a-f-]{36}\/overview/g)].map((m) => m[0]))].slice(0, 300);
       const out = [];
       for (let i = 0; i < urls.length; i += 5) {
