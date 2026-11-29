@@ -1,0 +1,26 @@
+{
+  "split": "bench/detect/split-v6.jsonl",
+  "round": 6,
+  "rows": 215,
+  "salt": "jcx-detect-2a5-r6",
+  "built_by": "bench/detect/build-split-v6.mjs (+ bench/detect/guess-sites.mjs for employer-website discovery, bench/detect/burn-hosts.mjs, bench/detect/fetch-open-feed.mjs)",
+  "frozen": "this file, split-v6.jsonl and its .sha256 are committed before any round-6 page is pinned or any detector is run on it; the evaluation runs once",
+  "companies_source": "egidinas/madenetwork.de crawler/companies.json at origin/main 8ab7e05f (2026-11-29 21:29 +01:00), metadata-only clone. Entries added after 2026-11-29 12:00: none (the file's last commit is 11461ea, 2026-11-29 00:15), so the second admission route applies: boards never in rounds 1-5 or development material.",
+  "working": "tracked, enabled entry whose board shows an open posting on madenetwork.de's public feeds (jobs.json and every jobs-region-*.json, fetched 2026-11-29 ~21:40 UTC, 69,204 open postings, 4,918 company names): by normalised company name or alias, or the posting address sits on the entry's careers host, or the entry's slug is a host label or one of the first two path segments of a posting address",
+  "exclusions": [
+    "every group (normalised name, employer domain) with a round-1 hold-out row or round-1 cached page, and every row of split-v2.jsonl and split-v4.jsonl (r4 is now a dev set)",
+    "every registrable domain named in development material (bench/detect/burn-hosts-v6.txt, from bench/detect/burn-hosts.mjs: core/detect, core/tests, crawler/profiler, crawler/tests, docs, bench/detect except split-v1.jsonl, README, CHANGELOG, eval script)",
+    "entries whose note cites a detector / fingerprint / stand-in finding (label may come from a detector run)",
+    "input on the vendor's own site or an ATS host (input is the employer's website or careers page, never the ATS URL)"
+  ],
+  "input_sources": {
+    "config": "careers_url already on the employer's host (110 rows)",
+    "sites": "guessed-sites-v4.jsonl (reused, 128 verified websites) plus guessed-sites-v6.jsonl (this round: 275 names processed, 107 verified, 1,099 requests, 44 names left undone when the budget of 1,100 was reached); guess-sites.mjs verifies the company name in the homepage's title / og:site_name / h1 and never looks for an ATS signal (105 rows). This visits homepages before the freeze, as round 4 did; no page is pinned or read by a detector before the freeze."
+  },
+  "caps": "<= 30 rows per ATS class, <= 80 custom (PER_ATS=30 PER_CUSTOM=80 --target 300; all 511 candidates were considered, the caps and one row per group gave 215); custom = generic readers (jsonld_direct, sitemap, paginated_list)",
+  "class_counts": {"custom": 80, "teamtailor": 30, "ashby": 29, "greenhouse": 24, "join": 14, "workable": 11, "lever": 9, "recruitee": 4, "personio": 3, "rippling": 2, "softgarden": 2, "workday": 2, "breezy": 2, "varbi": 1, "smartrecruiters": 1, "pinpoint": 1},
+  "pages": "per row the input URL and its first follow (core/detect followTarget), fetched by bench/detect/fetch-pages.mjs unchanged (one request at a time, >= 1.5 s apart, robots.txt strict, egress guard, budget 3x rows); pinned by sha1 in bench/detect/split-v6.pages.jsonl before any detector runs",
+  "headline": "two-page tier exactly as rounds 2 and 4: macro-F1 over the multi-tenant ATS classes seen in labels or predictions, custom rows as negatives; paired bootstrap 2000, seed 12345; scripts/eval-detect.mjs unchanged; per class with bench/detect/perclass-r4.mjs",
+  "decision": "v2 becomes the default detector only if (a) the lower bound of the 95 % interval of the headline gap (v2 - v1) is > 0 AND (b) no major provider (greenhouse, workday, personio, teamtailor, ashby, lever, successfactors) with >= 10 usable rows drops beyond noise (upper bound of its F1-gap interval < 0). If it passes, the default flips in core/detect with tests and a CHANGELOG line; otherwise the result is documented and v1 stays.",
+  "known_limits": "Only teamtailor, ashby and greenhouse reach 10 rows among the majors (lever 9, workday 2, personio 3, successfactors 0): (b) can only be tested on those three. Website discovery limits the ATS rows (employers whose website could not be verified are absent). Labels come from companies.json (a board that crawls), not from page evidence."
+}
