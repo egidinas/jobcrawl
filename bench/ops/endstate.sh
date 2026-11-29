@@ -11,6 +11,8 @@
 #   C  wide_new "baseline": every board with a shadow state is authoritative; eligibility (parity against the legacy lifecycle output)
 #      no longer gates it. This is the furthest the live code can go: the new path has no parser or writer of its own (it vetoes the
 #      legacy close rule on the legacy answer), so there is no legacy parser to stop. What stays legacy is printed (see the runbook).
+#      C drops the evidence gate (boards failing parity become authoritative) and saves nothing: a substitute, not before 3 Dec
+#      (ENDSTATE_RUNBOOK.md, Cautions). It needs ALLOW_C=1 besides TARGET=C.
 # Gates: after a step, GREEN_NEEDED (2) cycles that STARTED after it must be green under authority-check.mjs (wide-aware) before the next
 # step; a red cycle restores routing.before.<stage>.json, writes ENDSTATE_ROLLED_BACK.flag and stops. Preconditions for any step:
 # rolling-flip paused ($J/rolling/PAUSE: both scripts write routing.json), no ROLLED_BACK.flag / ENDSTATE_ROLLED_BACK.flag, no kill
@@ -70,6 +72,7 @@ fi
 [ -f "$S/PAUSE" ] && { log "paused: $S/PAUSE"; exit 0; }
 case "$stage" in 0) next=A;; A) next=B;; B) next=C;; C) log "done: stage C reached"; exit 0;; esac
 [ "$(order "$next")" -le "$(order "$TARGET")" ] || { log "holding at stage $stage (TARGET $TARGET)"; exit 0; }
+[ "$next" = C ] && [ "${ALLOW_C:-0}" != 1 ] && { log "holding at stage B: stage C needs ALLOW_C=1 (see the runbook cautions)"; exit 0; }
 if [ "$(order "$stage")" -ge 1 ]; then
   g=$(ls "$S"/green."$stage".* 2>/dev/null | wc -l)
   [ "$g" -ge "$GREEN_NEEDED" ] || { log "waiting: $g of $GREEN_NEEDED green cycles after stage $stage"; exit 0; }

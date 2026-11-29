@@ -22,7 +22,7 @@ orchestration needs the phase-2 per-board runner (`core/run-board.mjs`, `core/he
 
 ## Arming
 Use a user unit like jcx-rolling: `Environment=TARGET=A`, `ExecStart=/bin/bash <ops>/bench/ops/endstate.sh run`, and a 10-minute timer.
-Raise `TARGET` (A → B → C) by hand when you want the next stage. `endstate.sh plan` writes only `endstate/routing.after.<n>.json`.
+Raise `TARGET` (A → B → C) by hand when you want the next stage. Stage C also needs `ALLOW_C=1`. `endstate.sh plan` writes only `endstate/routing.after.<n>.json`.
 `endstate.sh status` shows the state.
 
 ## Stages and gates
@@ -30,7 +30,7 @@ Raise `TARGET` (A → B → C) by hand when you want the next stage. `endstate.s
 |---|---|---|---|
 | A | providers whose ledger boards are ALL eligible (at least 3 boards) → `new`; `wide_new: eligible`; `ledger: <ledger-v3.json>` | Small. Those boards are mostly `new` already through `boards`. Its purpose is to exercise the wide path live with a small blast radius, and to catch boards added later. | 2 green cycles that started after the step |
 | B | `default: new`; every provider still `shadow` → `new`; `legacy` pins (Prosper, Zoox) kept | Every eligible board is authoritative. Not eligible, no baseline, unreadable ledger: legacy rule per board, counted, still shadowed. | 2 green cycles. Then watch `low memory`, the cycle time and `[shadow] over budget` for a day before C. |
-| C | `wide_new: baseline` | Every board with a shadow state is authoritative. Eligibility (parity against the legacy lifecycle output) no longer gates it. | done. jcx-ledger may be slowed afterwards (the coordinator's call) |
+| C (substitute, see Cautions; not before 3 Dec) | `wide_new: baseline` | Every board with a shadow state is authoritative. Eligibility (parity against the legacy lifecycle output) no longer gates it. | done. jcx-ledger may be slowed afterwards (the coordinator's call) |
 
 A cycle is green under `authority-check.mjs` when none of these appear:
 - `kept open` > 0;
@@ -39,6 +39,25 @@ A cycle is green under `authority-check.mjs` when none of these appear:
 - with wide routes: no `wide routes (` part (the running code does not know `wide_new`), `provider routes refused` > 0 or `ledger unreadable` > 0.
 
 A red cycle restores `endstate/routing.before.<stage>.json`, writes `~/atlas/jcx/ENDSTATE_ROLLED_BACK.flag`, sets the stage back and stops.
+
+## Cautions (2026-11-29 numbers, read-only)
+- **Stage C is a substitute, not the asked-for cost saving.** It saves nothing, and it drops the evidence gate. Every board with a shadow
+  state becomes authoritative, including boards that fail parity, and a veto is written into the live history before the checker sees it.
+  Today every ledger board's newest verdict is `pass` (1,721 of 1,721), and `ledger-shadow` skipped 0 as ambiguous. So C would add the
+  ~4,300 shadow boards that have no ledger record yet, unjudged. Do not arm C before 3 Dec.
+- **Stage A alone stalls the migration.** It needs `rolling/PAUSE`, and with `default` still `legacy`, boards of other providers that
+  become eligible go nowhere. Go A → B promptly, or skip A (`TARGET=B` takes A and B in two gated steps).
+- **After B, `jcx-ledger.timer` is load-bearing.** If it stops, parity ages out (72 h or cadence) and the wide boards fall back to the
+  legacy rule. That is safe but silent: the checker stays green while `taken` falls towards 0. Watch `taken` in the checker JSON (`wide.taken`).
+- **The divergence alarm has had little to judge.** Over the last 37 cycles the new path agreed on 6 closes in total (`closed by the new
+  path`). A green cycle mostly means "no veto, no error", not "the new path decided a lot".
+- **Heap.** Every taken board's state is held until `commitAuthority`, after `saveHistory`, where the 28 Nov out-of-memory incidents
+  happened. Measured: about 370 boards are read per cycle, `state.json` totals about 93 MB over 6,037 boards (largest 2 MB), and the last
+  cycle had 769 MB of headroom. The per-board `low memory` fallback is counted but is not a red gate. Watch it after B.
+- **Fallbacks are counted, not logged per board.** The summary line carries `not yet eligible`, `no baseline` and `ledger unreadable`.
+  Only rows of taken boards get per-board lines (kept open, legacy fallback rows).
+- **False red.** A cycle log that ends without the crawl step running (an early FAIL) has no `[authority]` line and reads red while armed.
+  rolling-flip has the same exposure.
 
 ## Rollback
 - One stage: automatic on red, or `cp ~/atlas/jcx/endstate/routing.before.<stage>.json ~/atlas/jcx/routing.json`.
