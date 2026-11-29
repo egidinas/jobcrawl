@@ -15,6 +15,7 @@
 //
 // The pure parsers are exported so the tests run them on captured pages (crawler/tests/fixtures/research-*.html).
 import { UA } from './useragent.mjs';
+import { requireMarkup } from './parse-guard.mjs';
 
 const DELAY_MS = 400;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -134,7 +135,9 @@ export const researchProviders = {
     detect: (u) => (/^https?:\/\/(?:www\.)?desy\.de\/(?:career\/job_offers|karriere\/stellenangebote)\//i.test(u) ? u : null),
     async fetch(slug) {
       const url = slug && slug.startsWith('http') ? slug : 'https://www.desy.de/career/job_offers/index_eng.html';
-      return parseDesyList(await getText(url));
+      const html = await getText(url);
+      requireMarkup(html, /id="desy_joblist"|<td class="title"/, 'desy', 'the DESY job table');
+      return parseDesyList(html);
     },
   },
 
