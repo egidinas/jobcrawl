@@ -1029,9 +1029,12 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const queries = entry.queries && entry.queries.length ? entry.queries : ['optics', 'satellite', 'aerospace', 'cleanroom', 'photonics'];
       const seen = new Map();
+      let answered = 0, lastErr = null;
       for (const q of queries) {
         try {
           const res = await get(`https://api.mycareersfuture.gov.sg/v2/jobs?limit=50&page=0&search=${encodeURIComponent(q)}`);
+          if (!Array.isArray(res?.results)) throw new Error('mycareersfuture: unexpected answer (no results array)');
+          answered++;
           for (const j of res.results ?? []) {
             if (!seen.has(j.uuid)) {
               seen.set(j.uuid, {
@@ -1061,8 +1064,10 @@ export const providers = {
               });
             }
           }
-        } catch {}
+        } catch (e) { lastErr = e; }
       }
+      // Every query failed: the board was not read at all (a maintenance page or a changed API), which is not an empty board.
+      if (!answered) throw new Error(/unexpected answer/.test(lastErr?.message ?? '') ? lastErr.message : `mycareersfuture: unexpected answer (${lastErr?.message ?? 'no query answered'})`);
       return [...seen.values()];
     },
   },
@@ -1885,9 +1890,11 @@ export const providers = {
         let json;
         try {
           json = await get(url, { json: true, timeoutMs: 15000 });
-        } catch {
+        } catch (e) {
+          if (offset === 0) throw new Error(`oraclecloud: unexpected answer (not the requisitions JSON: ${e.message})`);
           break;
         }
+        if (offset === 0 && !Array.isArray(json?.items)) throw new Error('oraclecloud: unexpected answer (no items array)');
         const reqs = json.items?.[0]?.requisitionList || [];
         if (!reqs.length) break;
         for (const item of reqs) {
@@ -1975,6 +1982,7 @@ export const providers = {
       const s = slug || entry.slug || 'atmos-space-cargo';
       const url = `${origin}/${s}`;
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /class="jobBoard[ "]/, 'lucca', 'Lucca job board markup');
       const matches = [...html.matchAll(/<a[^>]+href="(\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
       const out = [], seen = new Set();
       for (const m of matches) {
@@ -2004,6 +2012,7 @@ export const providers = {
       for (let page = 1; page <= PAGE_CAP; page++) {
         const url = `https://${tenant}.onlyfy.jobs/en?page=${page}`;
         const html = await get(url, { json: false, timeoutMs: 15000 });
+        requireMarkup(html, /onlyfy/i, 'onlyfy', 'Onlyfy page markup');
         const m = html.match(/\\"jobsData\\":(\{(?:(?!\\"meta\\":).)*\\"meta\\":\{.*?\}\})/);
         if (!m) break;
         let parsed;
@@ -2137,6 +2146,7 @@ export const providers = {
       const tenant = slug || entry.slug;
       const url = `https://${tenant}.applytojob.com/apply/`;
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /applytojob\.com/i, 'jazzhr', 'JazzHR page markup');
       const out = [], seen = new Set();
       const re = /<li class="list-group-item[^"]*">([\s\S]*?)<\/li>/gi;
       let m;
@@ -2437,6 +2447,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://www.hps-gmbh.com/career-at-hps/';
       const html = await get(url, { json: false, timeoutMs: 15000 });
+      requireMarkup(html, /hps-gmbh\.com/i, 'hps', 'HPS site markup');
       const re = /<a[^>]+href="([^"]*\/uploads\/\d{4}\/\d{2}\/([^"]+)\.pdf)"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2540,6 +2551,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://jobs.infiniteorbits.io/jobs';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /infiniteorbits\.io/i, 'infiniteorbits', 'Infinite Orbits job board markup');
       const re = /<a[^>]+href="(https:\/\/jobs\.infiniteorbits\.io\/jobs\/([^"\/]+))"[^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2660,6 +2672,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const url = 'https://gomspace.com/open-positions/';
       const html = await get(url, { json: false, timeoutMs: 20000 });
+      requireMarkup(html, /gomspace/i, 'gomspace', 'GomSpace page markup');
       const re = /<a[^>]+href=["'](https:\/\/gomspace\.hr-on\.com\/show-job\/[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
       let m;
       const out = [], seen = new Set();
@@ -2817,6 +2830,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const budget = pageBudget(entry);
       const html = await get(`https://app.hrlab.de/en/jobs/${slug}`, { json: false });
+      requireMarkup(html, /hrlab/i, 'hrlab', 'hrlab page markup');
       const jobs = parseHrlabList(html, slug);
       let n = 0;
       for (const j of jobs) {
@@ -2949,6 +2963,7 @@ export const providers = {
       let pages = 1;
       for (let pr = 0; pr < Math.min(pages, 60); pr++) {
         const html = await get(`https://${slug}/jobs/search?ss=1&in_iframe=1&pr=${pr}`, { json: false });
+        requireMarkup(html, /icims/i, 'icims', 'iCIMS page markup');
         if (pr === 0) pages = Number(html.match(/Page \d+ of (\d+)/)?.[1] ?? 1);
         for (const card of html.split('<li class="iCIMS_JobCardItem">').slice(1)) {
           const a = card.match(/<a href="([^"]*\/jobs\/\d+\/[^"]*)"[^>]*>[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>/);
@@ -3141,6 +3156,7 @@ export const providers = {
     detect: (u) => u.match(/jobscore\.com\/(?:careers|jobs)\/([\w-]+)/i)?.[1],
     async fetch(slug) {
       const xml = await get(`https://careers.jobscore.com/jobs/${slug}/feed.atom`, { json: false });
+      requireMarkup(xml, /<feed[\s>]/i, 'jobscore', 'an Atom feed');
       return xml.split('<entry>').slice(1).map((e) => ({
         title: plain(tag(e, 'title')),
         url: decode(e.match(/<link rel="alternate" href="([^"]+)"/)?.[1] ?? '').replace(/[?&]ref=rss.*$/, ''),

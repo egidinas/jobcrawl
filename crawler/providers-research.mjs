@@ -114,6 +114,7 @@ export const researchProviders = {
       const board = slug && slug.startsWith('http') ? slug.replace(/\/$/, '') : 'https://www.mpg.de/jobboard';
       const origin = new URL(board).origin;
       const page = await getText(board);
+      requireMarkup(page, /mpg\.de/i, 'mpg', 'Max Planck job board markup');
       const more = page.match(/href="(\/jobboard\/\d+\/more_items)"/)?.[1];
       const limit = 20, maxPages = Number(entry.max_pages) > 0 ? Number(entry.max_pages) : 200;
       const out = new Map();
@@ -145,7 +146,9 @@ export const researchProviders = {
     detect: (u) => (/^https?:\/\/(?:www\.)?hzdr\.de\/db\/!JobList\b/i.test(u) ? u : null),
     async fetch(slug) {
       const url = slug && slug.startsWith('http') ? slug : 'https://www.hzdr.de/db/!JobList?pNid=490';
-      return parseHzdrList(await getText(url), url);
+      const html = await getText(url);
+      requireMarkup(html, /hzdr\.de|!JobList/i, 'hzdr', 'HZDR job list markup');
+      return parseHzdrList(html, url);
     },
   },
 };

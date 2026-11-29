@@ -11,6 +11,7 @@
 //
 // The pure pieces (jsonPath, itemsOf, fieldsOf, jobLinks, jobsFromJsonLd) are exported so the tests run them on captured documents.
 import { UA } from './useragent.mjs';
+import { requireMarkup } from './parse-guard.mjs';
 // providers.mjs imports this module and merges genericProviders at its top level; importing it back statically would be a cycle whose
 // order depends on which module is loaded first (a test importing this file first hit the TDZ), so the shared helpers load lazily.
 const core = () => import('./providers.mjs');
@@ -222,8 +223,10 @@ export const genericProviders = {
       // robots.txt, Crawl-delay, logins and opt-outs are the crawl policy's (policy.mjs, installed over fetch by the crawl)
       const { parseJobPage, loadSitemapCache, saveSitemapCache, pageBudget, markIncomplete } = await core();
       const found = new Map();   // url -> job (from the list page's JSON-LD) or null (to fetch)
+      const answers = [];
       for (const p of pages) {
         const html = await fetchText(p);
+        answers.push(html);
         for (const j of jobsFromJsonLd(html, p)) found.set(j.url, j);
         for (const u of jobLinks(html, p, pattern, entry.link_hosts, { jsonLinks: entry.json_links === true })) if (!found.has(u)) found.set(u, null);
         await sleep(300);
@@ -232,6 +235,9 @@ export const genericProviders = {
         const xml = await fetchText(entry.sitemap, { timeoutMs: 30000 });
         for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) { const u = decode(m[1]).trim(); try { const p = new URL(u); if (pattern.test(p.pathname + p.search)) found.set(u, null); } catch {} }
       }
+      // Nothing found anywhere: the list pages must still be web pages (scripts, stylesheets, links or meta tags). A bare maintenance notice
+      // is not an empty board.
+      if (!found.size) requireMarkup(answers.join(' '), /<(?:script|link|a|meta)\b/i, 'jsonld_direct', 'web page markup (script, link, a or meta tags)');
       const urls = [...found.keys()].slice(0, num(entry.max_jobs, 1000));
       // Posting pages are read once and kept for detail_ttl_hours (default 72), keyed by URL; the list decides what is live.
       const cacheKey = `jsonld_direct:${slug}`;

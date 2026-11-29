@@ -820,6 +820,7 @@ const fhDefs = [
     async page(b) {
       if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(b)) throw new Error(`hiringthing: bad host "${b}"`);
       const html = await text(`https://${b}/`);
+      requireMarkup(html, /hiringthing|applicant-tracking\.com/i, 'hiringthing', 'HiringThing page markup');
       const jobs = linkJobs(html, `https://${b}/`, (h) => { const u = new URL(h); return u.hostname === b ? u.pathname.match(/^\/job\/(\d+)/)?.[1] : null; }, (id, h) => { const u = new URL(h); return u.origin + u.pathname; });
       return { jobs, more: false };
     },
