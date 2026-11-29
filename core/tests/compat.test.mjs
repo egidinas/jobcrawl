@@ -2,7 +2,8 @@
 // routing, unknown types passed through, stage failures that never stop the pipeline.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrap, makeReader, parseSchema } from '../compat/envelope.mjs';
+import { readFileSync } from 'node:fs';
+import { wrap, makeReader, parseSchema, PRODUCER, VERSION } from '../compat/envelope.mjs';
 import { advertise, negotiate, canHandle, satisfies } from '../compat/handshake.mjs';
 import { runStage, degraded } from '../compat/graceful.mjs';
 import { mergeResult } from '../dist/merge.mjs';
@@ -12,6 +13,15 @@ import { validate } from '../schema/validate.mjs';
 
 const readerV1 = makeReader({ accept: { delta: { major: 1 } } });
 const ev = applyRun(null, { ok: true, items: [{ url: 'https://x.example/p/1', title: 'A' }] }, { board: 'B', now: new Date(0) }).events[0];
+
+test('producer stamp: the real package version from package.json, valid in delta/v1 events', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.equal(VERSION, pkg.version);
+  assert.equal(PRODUCER, `@egidinas/jobcrawl@${pkg.version}`);
+  assert.ok(!PRODUCER.includes('phase0'));
+  assert.equal(ev.producer, PRODUCER);
+  assert.deepEqual(validate(ev, 'delta-v1'), []);
+});
 
 test('envelope: CloudEvents 1.0 with schema and producer versions; validates', () => {
   const m = wrap('delta/v1', ev, { type: 'io.jobcrawl.delta.added', subject: ev.id });

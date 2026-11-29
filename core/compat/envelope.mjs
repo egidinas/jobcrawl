@@ -12,9 +12,16 @@
 //     { status: 'unsupported', reason, message } so the caller stores it and passes it on (nothing is lost; a newer consumer handles it)
 //   * additive changes stay within a major; a breaking change is a new major, served side by side, with an upcaster for old logs
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 export const SPEC = '1.0';
-export const PRODUCER = '@egidinas/jobcrawl@0.0.0-phase0';
+// The producer stamp carries the real package version (read once from package.json; a fallback when the file is not beside the code).
+function packageVersion() {
+  try { const v = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version; if (typeof v === 'string' && v) return v; } catch { /* fall through */ }
+  return '0.0.0-unknown';
+}
+export const VERSION = packageVersion();
+export const PRODUCER = `@egidinas/jobcrawl@${VERSION}`;
 export const SCHEMA_BASE = 'https://github.com/egidinas/jobcrawl/schemas/';
 
 /** "delta/v1" -> { name: 'delta', major: 1 } (null when malformed). */

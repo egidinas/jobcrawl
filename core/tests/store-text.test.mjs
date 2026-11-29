@@ -168,7 +168,9 @@ test('opt-in: applyRun and the stores with default options are byte-identical to
   const b = applyRun(a.state, RUNS[1].run, { board: 'Acme', now: new Date(RUNS[1].now) });
   const f = join(GOLD, 'applyrun-main-d50ace8.json');
   const eol = String.fromCharCode(10), cr = String.fromCharCode(13);
-  assert.equal(JSON.stringify([a, b], null, 1) + eol, readFileSync(f, 'utf8').split(cr + eol).join(eol), 'state and events of default applyRun equal the ones main produced');
+  // the golden was written when the stamp was the fixed phase-0 literal; the stamp is now the package version, so compare past it
+  const unstamp = (t) => t.replace(/"producer": "@egidinas\/jobcrawl@[^"]*"/g, '"producer": "@egidinas/jobcrawl@<version>"');
+  assert.equal(unstamp(JSON.stringify([a, b], null, 1) + eol), unstamp(readFileSync(f, 'utf8').split(cr + eol).join(eol)), 'state and events of default applyRun equal the ones main produced');
   // the stores without the option store no text either (runBoardOn with a default store)
   const sq = await openSqliteStore(tmp());
   await read(sq, T(20), items());

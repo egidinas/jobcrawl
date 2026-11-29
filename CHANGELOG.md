@@ -31,6 +31,12 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
   TTL files) are licensed CC BY 4.0, code stays MIT; `packs/atlas/LICENSE-DATA` added. New digest
   `sha256:d2ccce86b867c8381764ca95ab1c68c6d230cf0a203543af5e9ad1aeee68e3bb`; re-pin `atlas@0.1.2` in your `packs.lock.json`.
 
+### Compatibility notes
+- **Producer stamp**: `delta/v1` events and envelopes now carry `producer` / `jcproducer` = `@egidinas/jobcrawl@<package.json version>` (was the
+  fixed literal `@egidinas/jobcrawl@0.0.0-phase0`; `0.0.0-unknown` if package.json is not beside the code). Consumers keyed on the old literal must
+  accept any version (the schemas only require a string). The count of providers in README, ROADMAP and DETECT.md is checked against the registry
+  by `core/tests/doc-counts.test.mjs` (127; DETECT.md said 124).
+
 ### Docs, project files and CI
 - README rewritten (what it is, quickstart, architecture diagram, routing and strangler-fig status, a table of every doc);
   new [docs/ROADMAP.md](docs/ROADMAP.md) to 1.0, [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), issue and pull request templates.

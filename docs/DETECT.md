@@ -1,6 +1,6 @@
 # Board detection (detector v2)
 
-Which job-board source reads a careers page: an ATS (Greenhouse, Personio, Teamtailor, ... 124 sources in the registry), a
+Which job-board source reads a careers page: an ATS (Greenhouse, Personio, Teamtailor, ... 127 sources in the registry), a
 single-employer reader, or, for a custom board with no ATS, one of the generic readers (`jsonld_direct`, `sitemap`,
 `paginated_list`) with a proposed config. JOBCRAWLX row 2A.5.
 
@@ -32,7 +32,7 @@ A candidate is `{ provider, slug, confidence, kind, evidence: [{ kind, value, ur
 
 ## Fingerprints as data
 
-`core/detect/fingerprints.json`, schema `jobcrawl-detect-fingerprints-v2`, one line per source. It covers all 124 registry providers
+`core/detect/fingerprints.json`, schema `jobcrawl-detect-fingerprints-v2`, one line per source. It covers all 127 registry providers
 plus 16 platforms that have no reader yet (`provider: null`).
 
 | field | meaning |
