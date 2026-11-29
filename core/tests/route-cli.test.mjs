@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defaultRouting, routeFor, validateRouting } from '../route/router.mjs';
-import { isEligible, recordParity, loadLedger, ledgerSummary, PASSES_NEEDED } from '../route/ledger.mjs';
+import { isEligible, recordParity, loadLedger, ledgerSummary, PASSES_NEEDED, MAX_AGE_H, cadenceMaxAgeH } from '../route/ledger.mjs';
 import { isPrivateAddress, assertPublicUrl, SsrfError } from '../fetch/ssrf.mjs';
 import { validate } from '../schema/validate.mjs';
 
@@ -44,6 +44,27 @@ test('ledger: eligible after consecutive recent passes only', () => {
   assert.equal(led.boards.Stripe.route, 'shadow');
   assert.equal(led.boards.Stripe.eligible, true);
   assert.deepEqual(ledgerSummary(led), { boards: 1, legacy: 0, shadow: 1, new: 0, eligible: 1 });
+});
+
+test('ledger: cadence-aware age limit (a board read every 38-58 h can become eligible; records without max_age_h keep 72 h)', () => {
+  const now = Date.UTC(2026, 10, 29);
+  assert.equal(cadenceMaxAgeH(undefined), MAX_AGE_H);
+  assert.equal(cadenceMaxAgeH(12), MAX_AGE_H);
+  assert.equal(cadenceMaxAgeH(24), 92);
+  assert.equal(cadenceMaxAgeH(168), cadenceMaxAgeH(48));
+  assert.equal(cadenceMaxAgeH(168), 178);
+  const p = (h, max) => ({ t: new Date(now - h * 3600e3).toISOString(), verdict: 'pass', ...(max ? { max_age_h: max } : {}) });
+  assert.equal(isEligible([p(110, 178), p(55, 178), p(1, 178)], now), true, 'weekly board, 2 read gaps of 55 h');
+  assert.equal(isEligible([p(110), p(55), p(1)], now), false, 'without max_age_h: 72 h');
+  assert.equal(isEligible([p(180, 178), p(55, 178), p(1, 178)], now), false, 'beyond its own limit');
+  let led = loadLedger(null);
+  const routing = { schema: 'routing/v1', default: 'legacy', providers: { jsonld_direct: 'shadow' }, boards: {} };
+  for (const h of [110, 55, 1]) led = recordParity(led, [{ board: 'W', provider: 'jsonld_direct', verdict: 'pass', overlap: 1, max_age_h: 178 }], routing, { now: new Date(now - h * 3600e3) });
+  led = recordParity(led, [], routing, { now: new Date(now) });
+  assert.equal(led.boards.W.parity[0].max_age_h, 178);
+  assert.equal(led.boards.W.eligible, true);
+  led = recordParity(led, [{ board: 'X', provider: 'greenhouse', verdict: 'pass', overlap: 1, max_age_h: 72 }], routing, { now: new Date(now) });
+  assert.equal('max_age_h' in led.boards.X.parity[0], false, 'no field at the default');
 });
 
 test('ssrf: private, loopback, link-local, mapped and non-http targets are refused', async () => {

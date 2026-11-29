@@ -525,7 +525,10 @@ switch (cmd) {
     // crawl reads no other; a disabled duplicate used to win as the last entry: "Agility Robotics" greenhouse + disabled pinpoint was
     // recorded as pinpoint/legacy). A name with enabled entries of two providers is ambiguous: the lifecycle state keys urls by board
     // name, so its last fetch may be either entry's and same-fetch parity is undefined; such a board is skipped (counted), never recorded.
-    const providerOf = new Map(), ambiguous = new Set();
+    // The board's crawl interval sets the age limit of its parity records (ledger.mjs cadenceMaxAgeH): a board read every 48 h can
+    // never show 3 passes within 72 h.
+    const { cadenceMaxAgeH } = await import('../core/route/ledger.mjs');
+    const providerOf = new Map(), ambiguous = new Set(), maxAgeOf = new Map();
     if (opt('companies')) {
       const { resolve: resolveEntry } = await import('../crawler/providers.mjs');
       for (const e of JSON.parse(readFileSync(pathResolve(opt('companies')), 'utf8')).tracked_companies ?? []) {
@@ -533,6 +536,7 @@ switch (cmd) {
         const p = resolveEntry(e)?.provider ?? e.provider ?? null;
         if (providerOf.has(e.name) && providerOf.get(e.name) !== p) ambiguous.add(e.name);
         providerOf.set(e.name, p);
+        maxAgeOf.set(e.name, cadenceMaxAgeH(e.interval_hours));
       }
     }
     const reports = [], skipped = { no_read: 0, no_fetch: 0, gap: 0, recorded: 0, ambiguous: 0 };
@@ -549,7 +553,7 @@ switch (cmd) {
       if ((ledger.boards[board]?.last_fetch ?? 0) >= f.at) { skipped.recorded++; continue; }
       const seen = Object.entries(st.postings).filter(([, p]) => p.status === 'open' && Date.parse(p.last_seen) === readAt).map(([id, p]) => ({ id, ...p }));
       const c = compareBoard(f.urls.map((u) => ({ url: u, title: '', location: '' })), seen, { sameFetch: true, ownBoard: board, urlBoard: idx.urlBoard });
-      reports.push({ board, provider: providerOf.get(board) ?? null, ...c, legacy_fetch: new Date(f.at).toISOString() });
+      reports.push({ board, provider: providerOf.get(board) ?? null, ...c, legacy_fetch: new Date(f.at).toISOString(), max_age_h: maxAgeOf.get(board) ?? null });
       (ledger.boards[board] ??= { provider: providerOf.get(board) ?? null, route: 'legacy', since: new Date().toISOString(), parity: [] }).last_fetch = f.at;
     }
     recordParity(ledger, reports, routing);
