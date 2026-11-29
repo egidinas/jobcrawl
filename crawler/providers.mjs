@@ -696,6 +696,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const started = Date.now();
       let xml = await get(slug, { json: false, timeoutMs: 30000 });
+      requireMarkup(xml, /<urlset|<sitemapindex/i, 'sitemap', 'sitemap XML (urlset or sitemapindex)');
       let capped = 0, failedKids = 0;   // failedKids: child sitemaps that did not load: the answer is partial, nothing is marked gone for it
       if (/<sitemapindex/i.test(xml)) {   // an index: read its child sitemaps (all of them, at most SITEMAP_CHILDREN_CAP)
         const all = [...xml.matchAll(/<sitemap>\s*<loc>([^<]+)<\/loc>/g)].map((m) => decode(m[1]));
