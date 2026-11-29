@@ -1,0 +1,238 @@
+2026-11-29T22:20:44.274Z [0s] start rows=215 todo=215 budget=645 gap_ms=1500 ua_token=MADE-jobs-crawler dry_run=false
+2026-11-29T22:20:48.183Z [4s] row 1/215 6227c1df495efe9e status=200 bytes=88306 follow=200 used=3
+2026-11-29T22:20:51.390Z [7s] row 2/215 bd7ccac9500a9357 status=200 bytes=89153 follow=- used=5
+2026-11-29T22:20:54.897Z [11s] row 3/215 7b59ba9d95618252 status=200 bytes=64862 follow=200 used=8
+2026-11-29T22:20:57.974Z [14s] row 4/215 a27659aa9aded81e status=200 bytes=12467 follow=- used=10
+2026-11-29T22:21:02.558Z [18s] row 5/215 3eacfeaa118a05f3 status=200 bytes=17030 follow=200 used=13
+2026-11-29T22:21:08.478Z [24s] row 6/215 92d22acb530494a9 status=200 bytes=91396 follow=200 used=17
+2026-11-29T22:21:13.077Z [29s] row 7/215 c15b2f56ae269527 status=200 bytes=265990 follow=200 used=20
+2026-11-29T22:21:16.086Z [32s] row 8/215 f329871599dcf176 status=200 bytes=12431 follow=- used=22
+2026-11-29T22:21:21.592Z [37s] row 9/215 4ca464ed4f5eabbb status=200 bytes=64797 follow=200 used=25
+2026-11-29T22:21:26.397Z [42s] row 10/215 bcd85bc48f7f7bd3 status=200 bytes=112638 follow=200 used=28
+2026-11-29T22:21:26.398Z [42s] progress 10/215 used=28/645 {"ok":10,"follow":7,"robots":0,"error":0} rate=39.9 req/min
+2026-11-29T22:21:29.822Z [46s] row 11/215 9f162533c04b20e8 status=200 bytes=429902 follow=200 used=31
+2026-11-29T22:21:35.408Z [51s] row 12/215 ac5734643964fdfe status=200 bytes=93416 follow=200 used=34
+2026-11-29T22:21:37.596Z [53s] row 13/215 81a37977dfa40c5f status=200 bytes=13408 follow=- used=36
+2026-11-29T22:21:41.921Z [58s] row 14/215 97164d75e4ef009a status=200 bytes=80331 follow=200 used=39
+2026-11-29T22:21:46.428Z [62s] row 15/215 4f6106cfe6a8fe21 status=200 bytes=78887 follow=200 used=42
+2026-11-29T22:21:51.172Z [67s] row 16/215 af3eaaf020cbed3f status=200 bytes=55745 follow=200 used=45
+2026-11-29T22:21:53.946Z [70s] row 17/215 6f465de9358a82a1 status=200 bytes=7220 follow=- used=47
+2026-11-29T22:21:58.782Z [75s] row 18/215 6e38e2c4ab15b737 status=200 bytes=78322 follow=200 used=50
+2026-11-29T22:22:03.433Z [79s] row 19/215 aa078569e104c00e status=200 bytes=78053 follow=200 used=53
+2026-11-29T22:22:17.535Z [93s] row 20/215 3c13e90afa36ea34 status=200 bytes=143233 follow=200 used=56
+2026-11-29T22:22:17.536Z [93s] progress 20/215 used=56/645 {"ok":20,"follow":15,"robots":0,"error":0} rate=36.0 req/min
+2026-11-29T22:22:19.219Z [95s] row 21/215 6538ca959a5d44eb status=200 bytes=386164 follow=- used=58
+2026-11-29T22:22:24.048Z [100s] row 22/215 375b06f86fa666a3 status=200 bytes=66690 follow=200 used=61
+2026-11-29T22:22:28.516Z [104s] row 23/215 a21dc0d7fc9d4fa2 status=200 bytes=48803 follow=200 used=64
+2026-11-29T22:22:33.075Z [109s] row 24/215 abc883142846beee status=200 bytes=58243 follow=200 used=67
+2026-11-29T22:22:37.535Z [113s] row 25/215 c7e2e46b521ced24 status=200 bytes=91742 follow=200 used=70
+2026-11-29T22:22:40.579Z [116s] row 26/215 822921fe5b59061b status=200 bytes=68904 follow=- used=72
+2026-11-29T22:22:43.327Z [119s] row 27/215 d02415e7f24dd08e status=200 bytes=252085 follow=- used=74
+2026-11-29T22:22:48.067Z [124s] row 28/215 059b935e32b56c88 status=200 bytes=130085 follow=200 used=77
+2026-11-29T22:22:52.420Z [128s] row 29/215 02c1a43351f47daf status=200 bytes=1563922 follow=200 used=80
+2026-11-29T22:22:58.420Z [134s] row 30/215 bf186db05b7cd343 status=200 bytes=209915 follow=200 used=84
+2026-11-29T22:22:58.420Z [134s] progress 30/215 used=84/645 {"ok":30,"follow":22,"robots":0,"error":0} rate=37.6 req/min
+2026-11-29T22:23:03.163Z [139s] row 31/215 c72003feb3f26e1f status=200 bytes=222809 follow=200 used=87
+2026-11-29T22:23:07.705Z [143s] row 32/215 b23ca968ee683a28 status=200 bytes=66141 follow=200 used=90
+2026-11-29T22:23:12.206Z [148s] row 33/215 3d2d636773544552 status=200 bytes=99910 follow=200 used=93
+2026-11-29T22:23:16.707Z [152s] row 34/215 38eea758a97daeae status=200 bytes=79724 follow=200 used=96
+2026-11-29T22:23:21.295Z [157s] row 35/215 2485cfc618007055 status=200 bytes=64375 follow=200 used=99
+2026-11-29T22:23:25.519Z [161s] row 36/215 a4949badc2cdbeb5 status=200 bytes=310789 follow=200 used=102
+2026-11-29T22:23:30.464Z [166s] row 37/215 2c3f95de2d4f9124 status=200 bytes=204123 follow=200 used=105
+2026-11-29T22:23:34.862Z [171s] row 38/215 d32c3382d1b59eb2 status=200 bytes=69584 follow=200 used=108
+2026-11-29T22:23:39.285Z [175s] row 39/215 7bcd6f59793debd9 status=200 bytes=56827 follow=200 used=111
+2026-11-29T22:23:43.895Z [180s] row 40/215 c1d0520cd27aac6f status=200 bytes=60627 follow=200 used=114
+2026-11-29T22:23:43.896Z [180s] progress 40/215 used=114/645 {"ok":40,"follow":32,"robots":0,"error":0} rate=38.1 req/min
+2026-11-29T22:23:48.388Z [184s] row 41/215 c194c67a5102a4ab status=200 bytes=72073 follow=200 used=117
+2026-11-29T22:23:52.612Z [188s] row 42/215 210f985f3c636b67 status=200 bytes=63391 follow=200 used=120
+2026-11-29T22:23:57.379Z [193s] row 43/215 68c100120cca87a6 status=200 bytes=995214 follow=200 used=123
+2026-11-29T22:24:03.248Z [199s] row 44/215 a1c7ffdd8d161721 status=200 bytes=62929 follow=200 used=127
+2026-11-29T22:24:08.035Z [204s] row 45/215 d4cc8eb05f03a2db status=200 bytes=105320 follow=200 used=130
+2026-11-29T22:24:12.447Z [208s] row 46/215 289da8bb6df2f089 status=200 bytes=99507 follow=200 used=133
+2026-11-29T22:24:16.975Z [213s] row 47/215 c45d62351146f256 status=200 bytes=95776 follow=200 used=136
+2026-11-29T22:24:19.814Z [216s] row 48/215 52bf7f7fb92f6df4 status=200 bytes=75464 follow=- used=138
+2026-11-29T22:24:22.943Z [219s] row 49/215 4c64d1c9efb42bf7 status=200 bytes=315247 follow=- used=140
+2026-11-29T22:24:25.986Z [222s] row 50/215 bfe553a9c3836938 status=200 bytes=27250 follow=- used=142
+2026-11-29T22:24:25.987Z [222s] progress 50/215 used=142/645 {"ok":50,"follow":39,"robots":0,"error":0} rate=38.4 req/min
+2026-11-29T22:24:30.488Z [226s] row 51/215 7edc4fdb9c878787 status=200 bytes=66819 follow=0 robots_disallow used=145
+2026-11-29T22:24:35.063Z [231s] row 52/215 1621d2d94266cbec status=200 bytes=224933 follow=200 used=148
+2026-11-29T22:24:38.145Z [234s] row 53/215 b3bea470c9abd952 status=200 bytes=42742 follow=- used=150
+2026-11-29T22:24:41.017Z [237s] row 54/215 b9cefa4f378a4c2a status=200 bytes=52074 follow=- used=152
+2026-11-29T22:24:45.902Z [242s] row 55/215 77484242b08c5a56 status=200 bytes=104520 follow=200 used=155
+2026-11-29T22:24:50.218Z [246s] row 56/215 75e14de1aaf2621a status=200 bytes=64939 follow=200 used=158
+2026-11-29T22:24:54.867Z [251s] row 57/215 a0470c3d3eb0d465 status=200 bytes=204089 follow=200 used=161
+2026-11-29T22:24:59.402Z [255s] row 58/215 a4b1118c19f4d1b3 status=200 bytes=54615 follow=200 used=164
+2026-11-29T22:25:02.286Z [258s] row 59/215 5b1c7cbae761644a status=200 bytes=12492 follow=- used=166
+2026-11-29T22:25:07.210Z [263s] row 60/215 b896b6f26cd8ddcf status=200 bytes=105394 follow=200 used=169
+2026-11-29T22:25:07.211Z [263s] progress 60/215 used=169/645 {"ok":60,"follow":45,"robots":0,"error":0} rate=38.6 req/min
+2026-11-29T22:25:11.264Z [267s] row 61/215 09c999d08b671288 status=200 bytes=508895 follow=200 used=172
+2026-11-29T22:25:15.987Z [272s] row 62/215 d953a2a069428571 status=200 bytes=233870 follow=200 used=175
+2026-11-29T22:25:18.831Z [275s] row 63/215 6c5dfdbf3a1eefe7 status=200 bytes=168115 follow=- used=177
+2026-11-29T22:25:23.446Z [279s] row 64/215 c831f7e92ab5664f status=200 bytes=277081 follow=200 used=180
+2026-11-29T22:25:28.256Z [284s] row 65/215 8eac817c72c5a974 status=200 bytes=177972 follow=200 used=183
+2026-11-29T22:25:31.004Z [287s] row 66/215 c12479699e389e09 status=200 bytes=149042 follow=- used=185
+2026-11-29T22:25:34.206Z [290s] row 67/215 388fab32506905b1 status=200 bytes=74231 follow=- used=187
+2026-11-29T22:25:38.444Z [294s] row 68/215 ba5e66734cb79fa9 status=200 bytes=50344 follow=200 used=190
+2026-11-29T22:25:45.252Z [301s] row 69/215 0049b2c27dec0714 status=200 bytes=196702 follow=200 used=193
+2026-11-29T22:25:48.505Z [304s] row 70/215 80487e05af2b2e9f status=200 bytes=376069 follow=200 used=196
+2026-11-29T22:25:48.506Z [304s] progress 70/215 used=196/645 {"ok":70,"follow":52,"robots":0,"error":0} rate=38.7 req/min
+2026-11-29T22:25:52.972Z [309s] row 71/215 19e01807440ae905 status=200 bytes=111891 follow=200 used=199
+2026-11-29T22:25:55.991Z [312s] row 72/215 c167411c2ec955fa status=200 bytes=141638 follow=- used=201
+2026-11-29T22:26:00.491Z [316s] row 73/215 fceb869159c9ac74 status=200 bytes=32417 follow=200 used=204
+2026-11-29T22:26:03.552Z [319s] row 74/215 bec7745d3dc31373 status=404 bytes=8567 follow=- used=206
+2026-11-29T22:26:06.706Z [322s] row 75/215 d54a09f370476880 status=200 bytes=128847 follow=- used=208
+2026-11-29T22:26:11.089Z [327s] row 76/215 f85b0f3f3961622f status=200 bytes=559114 follow=200 used=211
+2026-11-29T22:26:15.969Z [332s] row 77/215 b272527c05713844 status=200 bytes=127321 follow=200 used=214
+2026-11-29T22:26:20.245Z [336s] row 78/215 724d766842d067c8 status=200 bytes=41749 follow=200 used=217
+2026-11-29T22:26:23.406Z [339s] row 79/215 87bcef2af981dfab status=200 bytes=104462 follow=- used=219
+2026-11-29T22:26:28.144Z [344s] row 80/215 fa4b9171c5864e1e status=200 bytes=437794 follow=200 used=222
+2026-11-29T22:26:28.144Z [344s] progress 80/215 used=222/645 {"ok":79,"follow":58,"robots":0,"error":1} rate=38.7 req/min
+2026-11-29T22:26:34.222Z [350s] row 81/215 45f50b25eb68ffc9 status=200 bytes=1841 follow=200 used=226
+2026-11-29T22:26:40.170Z [356s] row 82/215 c637d971e07d722b status=200 bytes=215774 follow=200 used=230
+2026-11-29T22:26:53.265Z [369s] row 83/215 9e87779457ddb4d7 status=200 bytes=133967 follow=200 used=233
+2026-11-29T22:26:58.015Z [374s] row 84/215 c653fa7f949b9990 status=200 bytes=1408178 follow=200 used=236
+2026-11-29T22:27:02.330Z [378s] row 85/215 42a7431e3e841ccb status=200 bytes=185433 follow=200 used=239
+2026-11-29T22:27:08.272Z [384s] row 86/215 53a8bae87a70246c status=200 bytes=265000 follow=200 used=243
+2026-11-29T22:27:11.445Z [387s] row 87/215 c2be3d7a4167fd16 status=200 bytes=262120 follow=- used=245
+2026-11-29T22:27:14.387Z [390s] row 88/215 5abea78eab71c3b9 status=200 bytes=45097 follow=- used=247
+2026-11-29T22:27:17.589Z [393s] row 89/215 1850cb7448ce4480 status=200 bytes=83867 follow=- used=249
+2026-11-29T22:27:21.884Z [398s] row 90/215 9e8db738e5878736 status=200 bytes=271044 follow=200 used=252
+2026-11-29T22:27:21.885Z [398s] progress 90/215 used=252/645 {"ok":89,"follow":65,"robots":0,"error":1} rate=38.0 req/min
+2026-11-29T22:27:26.500Z [402s] row 91/215 ddb5e0b1715b46bb status=200 bytes=241426 follow=200 used=255
+2026-11-29T22:27:30.867Z [407s] row 92/215 611679c6490eefa6 status=200 bytes=86907 follow=200 used=258
+2026-11-29T22:27:35.506Z [411s] row 93/215 67edf3f83c15719f status=200 bytes=50665 follow=200 used=261
+2026-11-29T22:27:38.588Z [414s] row 94/215 2b52f9013d4ca107 status=200 bytes=406004 follow=- used=263
+2026-11-29T22:27:43.369Z [419s] row 95/215 fd9f483f7b43d6f9 status=200 bytes=270096 follow=200 used=266
+2026-11-29T22:27:47.050Z [423s] row 96/215 07221746283fca10 status=200 bytes=157941 follow=- used=268
+2026-11-29T22:27:48.347Z [424s] row 97/215 3c722c711dce89b3 status=0 error=robots_disallow bytes=0 follow=- used=269
+2026-11-29T22:27:52.056Z [428s] row 98/215 0a219dcd71000197 status=200 bytes=75927 follow=200 used=272
+2026-11-29T22:27:59.975Z [436s] row 99/215 3ddd2db1a86c894b status=200 bytes=171265 follow=200 used=275
+2026-11-29T22:28:03.397Z [439s] row 100/215 e4d7c56e88beabe4 status=200 bytes=487890 follow=200 used=278
+2026-11-29T22:28:03.397Z [439s] progress 100/215 used=278/645 {"ok":98,"follow":72,"robots":1,"error":1} rate=38.0 req/min
+2026-11-29T22:28:07.697Z [443s] row 101/215 17e130fd416a6835 status=200 bytes=31234 follow=200 used=281
+2026-11-29T22:28:12.180Z [448s] row 102/215 0f04c2f33ba9b9d9 status=200 bytes=31603 follow=200 used=284
+2026-11-29T22:28:17.642Z [453s] row 103/215 6a9905080835d11e status=200 bytes=362536 follow=200 used=287
+2026-11-29T22:28:21.224Z [457s] row 104/215 bba07bd5f5eebba6 status=200 bytes=282499 follow=200 used=290
+2026-11-29T22:28:24.572Z [460s] row 105/215 1e43bc980549bc72 status=200 bytes=17760 follow=- used=292
+2026-11-29T22:28:28.831Z [465s] row 106/215 e20905719896e573 status=200 bytes=60644 follow=200 used=295
+2026-11-29T22:28:33.461Z [469s] row 107/215 35a47f273cbc026c status=200 bytes=67696 follow=200 used=298
+2026-11-29T22:28:46.956Z [483s] row 108/215 32bdc5f5901e4e97 status=200 bytes=182456 follow=200 used=301
+2026-11-29T22:28:50.915Z [487s] row 109/215 767324766a5cdbb0 status=200 bytes=16576 follow=200 used=304
+2026-11-29T22:28:55.471Z [491s] row 110/215 ff648a86e0b9b53c status=200 bytes=140681 follow=200 used=307
+2026-11-29T22:28:55.472Z [491s] progress 110/215 used=307/645 {"ok":108,"follow":81,"robots":1,"error":1} rate=37.5 req/min
+2026-11-29T22:29:01.084Z [497s] row 111/215 46ede6209036ab85 status=200 bytes=215964 follow=200 used=310
+2026-11-29T22:29:04.606Z [500s] row 112/215 e3eeb5ad18c6f83b status=200 bytes=169832 follow=200 used=313
+2026-11-29T22:29:10.791Z [507s] row 113/215 71cb6887bef49119 status=200 bytes=51108 follow=200 used=317
+2026-11-29T22:29:14.996Z [511s] row 114/215 bf6f0977a0000e9d status=200 bytes=495165 follow=200 used=320
+2026-11-29T22:29:18.038Z [514s] row 115/215 356cb5e0f31eb3e9 status=403 bytes=6024 follow=- used=322
+2026-11-29T22:29:21.094Z [517s] row 116/215 d98858910d706458 status=200 bytes=19704 follow=- used=324
+2026-11-29T22:29:24.439Z [520s] row 117/215 27104342ce3f70da status=200 bytes=12633 follow=- used=326
+2026-11-29T22:29:28.799Z [525s] row 118/215 4c80a3078abcf6e1 status=200 bytes=47950 follow=200 used=329
+2026-11-29T22:29:33.075Z [529s] row 119/215 8126839b2cd6ba66 status=200 bytes=160840 follow=200 used=332
+2026-11-29T22:29:37.593Z [533s] row 120/215 c4d51b9afb499849 status=200 bytes=116731 follow=200 used=335
+2026-11-29T22:29:37.594Z [533s] progress 120/215 used=335/645 {"ok":117,"follow":88,"robots":1,"error":2} rate=37.7 req/min
+2026-11-29T22:29:42.367Z [538s] row 121/215 cf2031c8395538b4 status=200 bytes=495286 follow=200 used=338
+2026-11-29T22:29:45.667Z [541s] row 122/215 3bc380a530ed12b8 status=200 bytes=49969 follow=- used=340
+2026-11-29T22:29:48.419Z [544s] row 123/215 1812e4b16c35f687 status=200 bytes=46466 follow=- used=342
+2026-11-29T22:29:52.968Z [549s] row 124/215 87ba6f42ce377a84 status=200 bytes=220613 follow=200 used=345
+2026-11-29T22:29:57.534Z [553s] row 125/215 fd4acf025e5c3eb5 status=200 bytes=288251 follow=200 used=348
+2026-11-29T22:30:02.132Z [558s] row 126/215 e465abf48da1a4ee status=200 bytes=114499 follow=200 used=351
+2026-11-29T22:30:05.184Z [561s] row 127/215 3b37748a5303c275 status=200 bytes=16934 follow=- used=353
+2026-11-29T22:30:09.855Z [566s] row 128/215 57d2deac701e4c0a status=200 bytes=1017458 follow=200 used=356
+2026-11-29T22:30:12.554Z [568s] row 129/215 be1c1ef0ef65f1f7 status=200 bytes=7632 follow=- used=358
+2026-11-29T22:30:15.589Z [571s] row 130/215 affe0549428eb1e4 status=404 bytes=134783 follow=- used=360
+2026-11-29T22:30:15.590Z [571s] progress 130/215 used=360/645 {"ok":126,"follow":93,"robots":1,"error":3} rate=37.8 req/min
+2026-11-29T22:30:20.695Z [576s] row 131/215 b49a48f5fc3713cd status=200 bytes=153091 follow=200 used=363
+2026-11-29T22:30:24.708Z [580s] row 132/215 3000f23eb5908e78 status=200 bytes=35481 follow=200 used=366
+2026-11-29T22:30:26.490Z [582s] row 133/215 8fddacb207e4a890 status=0 error=robots_disallow bytes=0 follow=- used=367
+2026-11-29T22:30:29.748Z [585s] row 134/215 278af2ca050a76a2 status=0 error=robots_disallow bytes=0 follow=- used=368
+2026-11-29T22:30:31.565Z [587s] row 135/215 c3217fd7bf9859a8 status=200 bytes=133816 follow=0 robots_disallow used=370
+2026-11-29T22:30:37.586Z [593s] row 136/215 5f21192ffb644772 status=200 bytes=525105 follow=200 used=374
+2026-11-29T22:30:41.869Z [598s] row 137/215 a6b94aac4a49864d status=200 bytes=426987 follow=200 used=377
+2026-11-29T22:30:46.398Z [602s] row 138/215 13b3d60407e67102 status=200 bytes=64698 follow=200 used=380
+2026-11-29T22:30:50.328Z [606s] row 139/215 fb731425f6b6d04a status=200 bytes=443910 follow=- used=382
+2026-11-29T22:30:54.139Z [610s] row 140/215 649e2acb22bb5938 status=200 bytes=1481377 follow=200 used=385
+2026-11-29T22:30:54.140Z [610s] progress 140/215 used=385/645 {"ok":134,"follow":99,"robots":3,"error":3} rate=37.9 req/min
+2026-11-29T22:30:58.619Z [614s] row 141/215 d1e04a52595c2fc4 status=200 bytes=253793 follow=200 used=388
+2026-11-29T22:31:04.508Z [620s] row 142/215 56ad5b7fdbbb05a6 status=200 bytes=55460 follow=200 used=392
+2026-11-29T22:31:07.982Z [624s] row 143/215 f71d7b22d5a3eb1e status=200 bytes=133049 follow=- used=394
+2026-11-29T22:31:12.339Z [628s] row 144/215 87dea1e64381bb5a status=200 bytes=109436 follow=200 used=397
+2026-11-29T22:31:15.227Z [631s] row 145/215 0e77b552f91d514d status=200 bytes=25223 follow=- used=399
+2026-11-29T22:31:18.366Z [634s] row 146/215 9ca369bf405078dc status=200 bytes=191489 follow=- used=401
+2026-11-29T22:31:24.295Z [640s] row 147/215 2ea40a1d0a56538b status=200 bytes=84460 follow=200 used=405
+2026-11-29T22:31:28.913Z [645s] row 148/215 3b034c97f99356fb status=200 bytes=317381 follow=200 used=408
+2026-11-29T22:31:31.795Z [648s] row 149/215 6e80418a84602e77 status=200 bytes=185003 follow=- used=410
+2026-11-29T22:31:36.359Z [652s] row 150/215 6f4ab99d4abde88b status=200 bytes=33279 follow=200 used=413
+2026-11-29T22:31:36.360Z [652s] progress 150/215 used=413/645 {"ok":144,"follow":105,"robots":3,"error":3} rate=38.0 req/min
+2026-11-29T22:31:41.416Z [657s] row 151/215 eb25ac6aa2fe04f9 status=200 bytes=200788 follow=200 used=416
+2026-11-29T22:31:45.335Z [661s] row 152/215 0192c28db718614d status=200 bytes=43414 follow=200 used=419
+2026-11-29T22:31:50.024Z [666s] row 153/215 4aaccb4eeab2e04f status=200 bytes=231688 follow=200 used=422
+2026-11-29T22:31:58.681Z [674s] row 154/215 b0669863484958b6 status=200 bytes=348371 follow=200 used=425
+2026-11-29T22:32:02.538Z [678s] row 155/215 483c2eef3b5063ef status=200 bytes=140913 follow=200 used=428
+2026-11-29T22:32:07.103Z [683s] row 156/215 4257f9818eddb73a status=200 bytes=21196 follow=200 used=431
+2026-11-29T22:32:11.458Z [687s] row 157/215 53accd24c7478881 status=200 bytes=1052063 follow=200 used=434
+2026-11-29T22:32:15.955Z [692s] row 158/215 399d5414cdd61ba2 status=200 bytes=169333 follow=200 used=437
+2026-11-29T22:32:20.904Z [697s] row 159/215 d74f72cda1eb985a status=200 bytes=148607 follow=200 used=440
+2026-11-29T22:32:25.024Z [701s] row 160/215 a63fd389c04c1e5a status=200 bytes=218877 follow=200 used=443
+2026-11-29T22:32:25.025Z [701s] progress 160/215 used=443/645 {"ok":154,"follow":115,"robots":3,"error":3} rate=37.9 req/min
+2026-11-29T22:32:29.395Z [705s] row 161/215 9a2918cbcb7f5820 status=200 bytes=985 follow=- used=445
+2026-11-29T22:32:31.639Z [707s] row 162/215 c6447403bf03e8ab status=200 bytes=49968 follow=- used=447
+2026-11-29T22:32:34.469Z [710s] row 163/215 c5191b72eae6ff7d status=200 bytes=30908 follow=- used=449
+2026-11-29T22:32:38.585Z [714s] row 164/215 83ea04fcb5cfc601 status=200 bytes=379993 follow=200 used=452
+2026-11-29T22:32:43.235Z [719s] row 165/215 73276bc783c1fd56 status=200 bytes=612910 follow=200 used=455
+2026-11-29T22:32:46.380Z [722s] row 166/215 db4909a6ae4280c0 status=200 bytes=163965 follow=- used=457
+2026-11-29T22:32:50.609Z [726s] row 167/215 0e1c952e8db00a32 status=200 bytes=126289 follow=200 used=460
+2026-11-29T22:32:52.379Z [728s] row 168/215 3aa61220ad8137be status=0 error=robots_disallow bytes=0 follow=- used=461
+2026-11-29T22:32:56.649Z [732s] row 169/215 7665ca37482ed790 status=200 bytes=584374 follow=200 used=464
+2026-11-29T22:32:59.678Z [735s] row 170/215 34de35eeeb018481 status=200 bytes=10211 follow=- used=466
+2026-11-29T22:32:59.678Z [735s] progress 170/215 used=466/645 {"ok":163,"follow":119,"robots":4,"error":3} rate=38.0 req/min
+2026-11-29T22:33:04.548Z [740s] row 171/215 eaec9feb2d9eeeaf status=200 bytes=1258132 follow=200 used=469
+2026-11-29T22:33:11.062Z [747s] row 172/215 2d3a45185df52dd8 status=200 bytes=369528 follow=200 used=472
+2026-11-29T22:33:15.619Z [751s] row 173/215 df4101183fc34180 status=200 bytes=176796 follow=200 used=475
+2026-11-29T22:33:21.454Z [757s] row 174/215 33f870cb7d52dfe6 status=200 bytes=266498 follow=200 used=478
+2026-11-29T22:33:24.980Z [761s] row 175/215 bd462c3fb0a7f732 status=200 bytes=114613 follow=200 used=481
+2026-11-29T22:33:29.252Z [765s] row 176/215 9b16843143b959c3 status=200 bytes=719110 follow=200 used=484
+2026-11-29T22:33:33.998Z [770s] row 177/215 2b1b29e715a65fc5 status=200 bytes=269958 follow=200 used=487
+2026-11-29T22:33:39.365Z [775s] row 178/215 49045742643f6380 status=200 bytes=155344 follow=200 used=490
+2026-11-29T22:33:42.658Z [778s] row 179/215 9a75cb614441a97a status=200 bytes=89494 follow=200 used=493
+2026-11-29T22:33:47.690Z [783s] row 180/215 92a46adf42bf0a49 status=200 bytes=638488 follow=200 used=496
+2026-11-29T22:33:47.691Z [783s] progress 180/215 used=496/645 {"ok":173,"follow":129,"robots":4,"error":3} rate=38.0 req/min
+2026-11-29T22:33:51.713Z [787s] row 181/215 eaff345b1f078f6a status=200 bytes=341778 follow=200 used=499
+2026-11-29T22:33:57.819Z [794s] row 182/215 a3d5cef40bcf593b status=200 bytes=141572 follow=200 used=503
+2026-11-29T22:34:02.325Z [798s] row 183/215 13433ef838a22a9d status=200 bytes=112726 follow=200 used=506
+2026-11-29T22:34:06.815Z [803s] row 184/215 efefb439e2a8f851 status=200 bytes=183059 follow=200 used=509
+2026-11-29T22:34:09.962Z [806s] row 185/215 3b67236c89796dfc status=200 bytes=878134 follow=- used=511
+2026-11-29T22:34:12.923Z [809s] row 186/215 1e1393edf6d276cd status=200 bytes=272337 follow=- used=513
+2026-11-29T22:34:17.445Z [813s] row 187/215 9835e4ad1f0162fb status=200 bytes=518357 follow=200 used=516
+2026-11-29T22:34:20.477Z [816s] row 188/215 56e0e31d265d506a status=200 bytes=221694 follow=- used=518
+2026-11-29T22:34:23.430Z [819s] row 189/215 469ba05482578b66 status=200 bytes=32049 follow=- used=520
+2026-11-29T22:34:28.038Z [824s] row 190/215 48cbb31d0390843a status=200 bytes=1363638 follow=200 used=523
+2026-11-29T22:34:28.039Z [824s] progress 190/215 used=523/645 {"ok":183,"follow":135,"robots":4,"error":3} rate=38.1 req/min
+2026-11-29T22:34:31.621Z [827s] row 191/215 a3bb74e02f943342 status=200 bytes=138155 follow=- used=525
+2026-11-29T22:34:34.106Z [830s] row 192/215 1debee3489bf1a31 status=200 bytes=1031987 follow=- used=527
+2026-11-29T22:34:38.508Z [834s] row 193/215 a4af8a078946880d status=200 bytes=513545 follow=200 used=530
+2026-11-29T22:34:43.374Z [839s] row 194/215 56eaf260feff767b status=200 bytes=102326 follow=200 used=533
+2026-11-29T22:34:46.227Z [842s] row 195/215 41c15d381bd62e07 status=200 bytes=690660 follow=- used=535
+2026-11-29T22:34:49.263Z [845s] row 196/215 764e3ea29b7f51ce status=200 bytes=328524 follow=- used=537
+2026-11-29T22:34:53.570Z [849s] row 197/215 fdf3c213fe14ffae status=200 bytes=187537 follow=200 used=540
+2026-11-29T22:34:58.130Z [854s] row 198/215 02d3f734c461f383 status=200 bytes=183337 follow=200 used=543
+2026-11-29T22:35:01.129Z [857s] row 199/215 575811a5504ce074 status=200 bytes=6363 follow=- used=545
+2026-11-29T22:35:05.665Z [861s] row 200/215 9e11b35c6c1d13c9 status=200 bytes=302349 follow=200 used=548
+2026-11-29T22:35:05.665Z [861s] progress 200/215 used=548/645 {"ok":193,"follow":140,"robots":4,"error":3} rate=38.2 req/min
+2026-11-29T22:35:10.427Z [866s] row 201/215 8ab4e9a71f29e10a status=200 bytes=235512 follow=200 used=551
+2026-11-29T22:35:13.344Z [869s] row 202/215 665af4fc4dc72e1d status=200 bytes=705313 follow=- used=553
+2026-11-29T22:35:17.789Z [874s] row 203/215 457c12e4d1e31351 status=200 bytes=64049 follow=200 used=556
+2026-11-29T22:35:30.921Z [887s] row 204/215 81ff7bc221b45a07 status=200 bytes=1279542 follow=200 used=559
+2026-11-29T22:35:33.865Z [890s] row 205/215 a1fbcb9ac1ba2aed status=200 bytes=247137 follow=- used=561
+2026-11-29T22:35:38.268Z [894s] row 206/215 e168bef10caad4af status=200 bytes=343874 follow=200 used=564
+2026-11-29T22:35:42.388Z [898s] row 207/215 ab2c504f321116cb status=200 bytes=90719 follow=- used=566
+2026-11-29T22:35:46.003Z [902s] row 208/215 5f78e2bb43a683f3 status=200 bytes=279337 follow=200 used=569
+2026-11-29T22:35:48.895Z [905s] row 209/215 2cb973fa246081d3 status=200 bytes=780750 follow=- used=571
+2026-11-29T22:35:54.003Z [910s] row 210/215 c524cc7cb87a4d8c status=200 bytes=156819 follow=200 used=574
+2026-11-29T22:35:54.003Z [910s] progress 210/215 used=574/645 {"ok":203,"follow":146,"robots":4,"error":3} rate=37.9 req/min
+2026-11-29T22:35:58.002Z [914s] row 211/215 881dee62a79dd1c8 status=200 bytes=295868 follow=200 used=577
+2026-11-29T22:36:02.438Z [918s] row 212/215 f92bb0026cd0af67 status=200 bytes=220176 follow=200 used=580
+2026-11-29T22:36:05.584Z [921s] row 213/215 9abf2c0708724fc9 status=200 bytes=37157 follow=- used=582
+2026-11-29T22:36:08.855Z [925s] row 214/215 d0db4172947b468a status=200 bytes=430114 follow=- used=584
+2026-11-29T22:36:11.517Z [927s] row 215/215 607026441b259b31 status=200 bytes=76614 follow=- used=586
+2026-11-29T22:36:11.518Z [927s] result rows_done=215 of 215 requests=586 {"ok":208,"follow":148,"robots":4,"error":3}
