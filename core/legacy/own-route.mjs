@@ -1,4 +1,8 @@
-// Output authority for the new path ("own"): the boards whose read AND outputs come from the new path in the live crawl.
+// Output authority for the new path ("own"): for these boards the live crawl takes the READ from the new path (core/run-board.mjs) and the
+// PER-BOARD STEP from core/legacy/board-processor.mjs (verdicts, row updates, admission, lifecycle lines, closes decided by the new
+// path's state). What this does NOT move: the cycle-wide writers stay in crawl.mjs for every board (saveHistory, last-new.json, job-meta,
+// the lifecycle flush, admission save, the 3-day sweep, description retention). Arming this does not retire the legacy writers; it moves
+// the per-board half of the legacy orchestration onto the new path, board by board.
 //
 // routing.json (routing/v1; older code ignores these keys, so the file stays valid for every deployed version):
 //   "own_boards": ["Board A", ...]   the boards the new path owns
