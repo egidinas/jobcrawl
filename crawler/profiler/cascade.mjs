@@ -218,7 +218,10 @@ export async function profileSite(site, env) {
           if (!r.ok || !r.html || !/html/i.test(r.type || 'html')) continue;
           const path = new URL(r.url || t).pathname;
           if ((path === '/' || path === '') && !/^(?:jobs|careers?|karriere)\./.test(hostOf(r.url || t))) continue;   // redirected home
-          if (!careersContext(r.html, r.url || t).any) continue;
+          // the page itself must say careers (title or headings): a single-page app answers every path with its home shell
+          const cc = careersContext(r.html, r.url || t);
+          if (!cc.title && !cc.section) continue;
+          if (home && r.html.length > 2000 && r.html.slice(0, 50000) === home.html.slice(0, 50000)) continue;
           landing = { url: r.url || t, requested: t, html: r.html, role: 'careers-guess' };
           pages.push(landing); fetched.add(t); fetched.add(landing.url);
           if (!ownHost(hostOf(landing.url))) domains.add(regDomain(hostOf(landing.url)));

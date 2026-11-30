@@ -143,3 +143,17 @@ test('Recruitee on the employer\'s own host: markup names the platform, the orig
   assert.ok(r);
   assert.equal(r.slug, 'https://jobs.acme-europe.com');
 });
+
+test('on-page postings: a plain "Jobs" heading, contact and shared links are not posting URLs, "no openings" in the heading', () => {
+  const html = page(`<header><h2>Jobs</h2></header><h4>We are looking for people to join our team.</h4>
+    <h4>Produktionsmitarbeiter*in Montage (m/w/d)</h4><p>Bewerbung an <a href="/contact.html">Kontakt</a></p>
+    <h4>Prüftechniker (m/w/d)</h4><p><a href="/bewerben/">Jetzt bewerben</a></p><h4>Konstrukteur (m/w/d)</h4><p><a href="/bewerben/">Jetzt bewerben</a></p>`, { nav: false });
+  const r = extractJobs(html, 'https://acme.example/jobs.html');
+  assert.equal(r.method, 'headings');
+  assert.deepEqual(r.jobs.map((j) => j.url), ['https://acme.example/jobs.html#produktionsmitarbeiter-in-montage-m-w-d',
+    'https://acme.example/jobs.html#pruftechniker-m-w-d', 'https://acme.example/jobs.html#konstrukteur-m-w-d']);
+  assert.equal(extractJobs(page('<h2>Aucun poste à pourvoir pour le moment.</h2><h3>Ingénieur mécanique (H/F)</h3>'), 'https://acme.example/recrutement').jobs.length, 0);
+  // a role heading whose only link is the contact page: no posting link list
+  const contact = page('<h1>Careers</h1><div class="c"><h3>Systems engineer, platform (OBC, AOCS)</h3><a href="/contact/">Get in touch</a></div>');
+  assert.equal(extractJobs(contact, 'https://acme.example/company/careers/', { method: 'links' }).jobs.length, 0);
+});

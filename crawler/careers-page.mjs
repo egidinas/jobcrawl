@@ -24,7 +24,7 @@ export const METHODS = ['jsonld', 'microdata', 'embedded', 'links', 'headings'];
 
 // Section headings that open a job list (DE, EN, FR, IT, ES, PT, NL, DA/NO/SV, FI, CS/SK, PL, RO, HU).
 export const OPEN_POSITIONS = new RegExp([
-  'offene (?:stellen|positionen|jobs)', 'aktuelle (?:stellen(?:angebote)?|jobs|vakanzen|ausschreibungen)', 'stellenangebote', 'stellenausschreibungen', 'jobangebote', 'wir suchen',
+  '^\\s*(?:jobs|stellen|job ?offers?|offene jobs|jobbörse|stellenbörse)\\s*$','job offers?', 'offene (?:stellen|positionen|jobs)', 'aktuelle (?:stellen(?:angebote)?|jobs|vakanzen|ausschreibungen)', 'stellenangebote', 'stellenausschreibungen', 'jobangebote', 'wir suchen',
   '(?:current|open|available) (?:openings|positions|vacancies|roles|jobs|opportunities)', 'job openings', 'vacancies', 'join our team', "we(?:'| a)re hiring", 'open roles', 'career opportunities',
   'offres d.emploi', 'postes? (?:ouverts?|à pourvoir|disponibles?)', 'nos offres', 'nous recrutons', 'rejoignez[- ]nous', 'recrutement',
   'posizioni (?:aperte|disponibili)', 'offerte di lavoro', 'lavora con noi', 'opportunità di lavoro', 'ricerchiamo', 'cerchiamo',
@@ -41,12 +41,14 @@ export const OPEN_POSITIONS = new RegExp([
 
 // Not a posting: an open application, a talent pool, an alert sign-up.
 export const SPONTANEOUS = /initiativ(?:bewerbung|e)|spontan(?:bewerbung|eous)|unsolicited|open application|candidatur[ae] spontan|spontaneous|candidature spontanée|candidatura espontánea|spontánní|spontaan|open sollicitatie|spontanansøgning|talent ?pool|job ?alert|stellenalarm/i;
-const NO_OPENINGS = /(?:derzeit|aktuell|momentan|zur zeit|zurzeit)\s+(?:haben wir\s+)?(?:leider\s+)?keine\s+(?:offenen|vakanten|freien|ausgeschriebenen)?\s*(?:stellen|positionen|vakanzen|stellenangebote|jobs)|keine (?:offenen|vakanten) stellen|(?:no|not any) (?:open |current )?(?:positions|vacancies|openings|jobs)(?: available)?(?: at the moment| currently| right now)?|don[’']t have any open (?:positions|roles)|currently no (?:open )?(?:positions|vacancies|openings)|aucune offre|nessuna posizione aperta|no hay (?:ofertas|vacantes)/i;
+const NO_OPENINGS = /(?:derzeit|aktuell|momentan|zur zeit|zurzeit)\s+(?:haben wir\s+)?(?:leider\s+)?keine\s+(?:offenen|vakanten|freien|ausgeschriebenen)?\s*(?:stellen|positionen|vakanzen|stellenangebote|jobs)|keine (?:offenen|vakanten) stellen|(?:no|not any) (?:open |current )?(?:positions|vacancies|openings|jobs)(?: available)?(?: at the moment| currently| right now)?|don[’']t have any open (?:positions|roles)|currently no (?:open )?(?:positions|vacancies|openings)|aucune offre|aucun poste|nessuna posizione aperta|no hay (?:ofertas|vacantes)/i;
 const CAREER_URL = /karriere|career|jobs?(?:[/._-]|$)|stellen|vacanc|vacature|emploi|carriere|carrera|empleo|lavora|kariera|cariere|volna-mista|pozice|stilling|werken-bij|join-?us|recrut/i;
 const CHROME = /(?:^|[\s_-])(?:nav|navbar|navigation|menu|megamenu|header|footer|breadcrumbs?|cookie|consent|sidebar|social|share|language|lang-switch|skip|offcanvas|mobile-menu)(?:$|[\s_-])/i;
 const CHROME_TAGS = new Set(['nav', 'header', 'footer', 'aside', 'form', 'select', 'button']);
 const HEADING = /^h[1-6]$/;
 const MAX_HTML = 3e6;
+const POSTING_LINK_TEXT = /mehr|more|details?|read|lire|leggi|læs|les mer|läs|lees|weiter|apply|bewerb|postuler|candida|zur stelle|zum job|view|ansehen|anzeigen|scopri|ver |ver$|zobrazit|více/i;
+const NOT_POSTING_URL = /kontakt|contact|impressum|imprint|privacy|datenschutz|legal|about|ueber-uns|über-uns|team\/?$|news|blog|cdn-cgi|email-protection|^https?:\/\/[^/]+\/?(?:[?#].*)?$/i;
 
 const clean = (s) => decode(String(s ?? '')).replace(/\s+/g, ' ').trim();
 const slugify = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
@@ -194,6 +196,7 @@ function fromLinks(html, pageUrl, ctx, own) {
   const page = canonicalUrl(pageUrl, pageUrl);
   const pageHost = hostOf(pageUrl);
   const groups = new Map();   // structural key -> { all: Set(url), jobs: Map(url -> job) }
+  const titlesOf = new Map();   // url -> the distinct titles it was found under
   walkContent(root, (n, chrome) => {
     if (n.tag !== 'a' || chrome || !n.href || /^(?:mailto:|tel:|javascript:|#)/i.test(n.href.trim())) return;
     const url = canonicalUrl(n.href, pageUrl);
@@ -207,13 +210,18 @@ function fromLinks(html, pageUrl, ctx, own) {
     const g = groups.get(key) ?? { all: new Set(), jobs: new Map() };
     g.all.add(url);
     groups.set(key, g);
+    if (NOT_POSTING_URL.test(url)) return;
     const ownText = clean(nodeText(n));
     let title = ownText;
-    if (titleScore(title) < 0.6) { const ht = headingFor(n); if (titleScore(ht) > titleScore(title)) title = ht; }
+    // a generic link ("Read more", "Apply") takes the heading it sits under; any other link text is its own title
+    if (titleScore(title) < 0.6 && (POSTING_LINK_TEXT.test(ownText) || JOB_URL_TOKENS.test(new URL(url).pathname))) { const ht = headingFor(n); if (titleScore(ht) > titleScore(title)) title = ht; }
     if (title.length > 160) return;
     if (SPONTANEOUS.test(title) || titleScore(title) < 0.6) return;
+    const seen = titlesOf.get(url) ?? new Set(); seen.add(title.toLowerCase()); titlesOf.set(url, seen);
     if (!g.jobs.has(url)) g.jobs.set(url, { title, url, location: '', department: '', postedAt: '' });
   });
+  // one URL under several different titles (a shared "apply" or form page) is no posting's own link
+  for (const g of groups.values()) for (const u of [...g.jobs.keys()]) if (titlesOf.get(u).size > 1) g.jobs.delete(u);
   let best = [];
   for (const g of groups.values()) {
     const jobs = [...g.jobs.values()];
@@ -234,7 +242,7 @@ function fromLinks(html, pageUrl, ctx, own) {
 /** Headings of the page body in document order with the text and links between them: [{ level, text, body, links }]. */
 function headingRuns(html) {
   const body = html.replace(/<(script|style|svg|noscript|template|head)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<(nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, ' ');
+    .replace(/<(nav|footer|aside|form)\b[\s\S]*?<\/\1>/gi, ' ');   // (not <header>: article and section headers carry the page's headings)
   const re = /<(h[1-6])\b[^>]*>([\s\S]*?)<\/\1>|<summary\b[^>]*>([\s\S]*?)<\/summary>|<(\w+)\b[^>]*class=["'][^"']*\b(?:accordion|toggle|elementor-tab|collapse|vc_toggle)[\w-]*(?:title|header|heading|button|trigger)\b[^"']*["'][^>]*>([\s\S]*?)<\/\4>/gi;
   const out = [];
   let last = 0, cur = null;
@@ -260,7 +268,7 @@ function fromHeadings(html, pageUrl, own) {
   for (let i = 0; i < runs.length; i++) {
     const s = runs[i];
     if (s.text.length > 80 || !OPEN_POSITIONS.test(s.text)) continue;
-    if (NO_OPENINGS.test(s.desc.slice(0, 400))) return [];
+    if (NO_OPENINGS.test(`${s.text} ${s.desc.slice(0, 400)}`)) return [];
     const jobs = [];
     let other = 0;
     for (let k = i + 1; k < runs.length; k++) {
@@ -268,13 +276,22 @@ function fromHeadings(html, pageUrl, own) {
       if (r.level <= s.level && r.level !== 6) break;   // the next section
       if (SPONTANEOUS.test(r.text)) continue;
       if (!isRoleTitle(r.text)) { other++; continue; }
-      // its own link, when the text under it has one on the site (a "more" or "apply" link); else an on-page posting
-      const link = r.links.map((l) => canonicalUrl(l.href, pageUrl)).find((u) => u && u !== page && (hostOf(u) === hostOf(pageUrl) || own(hostOf(u))) && !/\.(?:pdf|docx?)$/i.test(u));
-      const url = link || `${page}#${slugify(r.text)}`;
-      if (jobs.some((j) => j.url === url)) continue;
-      jobs.push({ title: r.text, url, location: '', department: '', postedAt: '', ...(link ? {} : { description: r.desc }) });
+      // its own link, when the text under it has one that reads like a posting link ("more", "apply", a job URL); else an on-page posting
+      const link = r.links.filter((l) => POSTING_LINK_TEXT.test(l.text) || JOB_URL_TOKENS.test(l.href)).map((l) => canonicalUrl(l.href, pageUrl))
+        .find((u) => u && u !== page && (hostOf(u) === hostOf(pageUrl) || own(hostOf(u))) && !/\.(?:pdf|docx?)$/i.test(u) && !NOT_POSTING_URL.test(u)) ?? '';
+      jobs.push({ title: r.text, link, desc: r.desc });
     }
-    if (jobs.length && jobs.length >= other) return jobs;
+    // a link shared by several postings (one "apply" or contact page for all) is nobody's own: those become on-page postings
+    const uses = new Map();
+    for (const j of jobs) if (j.link) uses.set(j.link, (uses.get(j.link) ?? 0) + 1);
+    const out = [];
+    for (const j of jobs) {
+      const link = j.link && uses.get(j.link) === 1 ? j.link : '';
+      const url = link || `${page}#${slugify(j.title)}`;
+      if (out.some((o) => o.url === url)) continue;
+      out.push({ title: j.title, url, location: '', department: '', postedAt: '', ...(link ? {} : { description: j.desc }) });
+    }
+    if (out.length && out.length >= other) return out;
   }
   return [];
 }
