@@ -339,7 +339,10 @@ function fitView() { const w = Math.round(stage.clientWidth); if (!w) return; co
   const h = full ? Math.round(stage.clientHeight) : Math.max(420, Math.min(window.innerHeight - 140, Math.round(w * 0.62)));
   setMap(w, Math.max(1, h)); cv.style.height = H + 'px'; }
 // a size change: relayout and redraw; the zoom and the centre stay
-let relaid = 0; const relayout = () => { cancelAnimationFrame(relaid); relaid = requestAnimationFrame(() => { const w0 = W, h0 = H; fitView(); if (W !== w0 || H !== h0) draw(); }); };
+// (the geography keeps its span in degrees: the panel beside the map arrives after the first draw and narrows the stage, and a deep link's
+// #v=lat,lon,deg came back 20 % closer on every load)
+let relaid = 0; const relayout = () => { cancelAnimationFrame(relaid); relaid = requestAnimationFrame(() => { const w0 = W, h0 = H, d0 = st.mode === 'geo' && GEO && geoUni() ? geoDeg() : 0; fitView();
+  if (W !== w0 || H !== h0) { if (d0 > 0) { const d1 = geoDeg(); if (d1 > 0) st.z = { ...st.z, s: Math.max(1, Math.min(maxZoom(), st.z.s * d1 / d0)) }; } draw(); } }); };
 fitView();
 // the backing store follows the screen's pixel density (k = device pixel ratio, at most 3); everything is drawn in logical units
 function sizeCanvas() { const k = Math.min(3, window.devicePixelRatio || 1), w = Math.round(W * k), h = Math.round(H * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); }
@@ -902,7 +905,7 @@ const PA_DETAIL_DEG = 11;
 // Natural Earth 10m detail (owner 2026-11-30, item 14): under NE_DEG degrees of view every country in view loads its own file once (finer outline,
 // admin-1 regions as its state level), from the site's assets folder next to this module (assets/geo/ne10m/, index.json + countries/<CC>.json; a
 // site without it keeps today's outlines). Nothing is fetched above NE_DEG, so the world view stays as light as before.
-const NE_DEG = 20, NE_BASE = new URL('geo/ne10m/', import.meta.url).href, NE_BIG = 150000;
+const NE_DEG = 25, NE_BASE = new URL('geo/ne10m/', import.meta.url).href, NE_BIG = 150000;
 const paSm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 // the view's true width in degrees of longitude (the whole canvas, not only the map box), and its MapLibre zoom on this canvas (PlaceA.viewDeg inverted)
 const geoDeg = () => { if (!geoUni()) return 360 / Math.max(1, st.z.s); const F = geoFrame(); return 360 * W / (F.p * st.z.s); };
