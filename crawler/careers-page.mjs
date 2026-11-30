@@ -47,8 +47,9 @@ const CHROME = /(?:^|[\s_-])(?:nav|navbar|navigation|menu|megamenu|header|footer
 const CHROME_TAGS = new Set(['nav', 'header', 'footer', 'aside', 'form', 'select', 'button']);
 const HEADING = /^h[1-6]$/;
 const MAX_HTML = 3e6;
+export const SHARED_HOSTING = /(?:^|\.)(?:wordpress\.com|wixsite\.com|notion\.site|github\.io|blogspot\.\w+|webflow\.io|squarespace\.com|jimdosite\.com|jimdofree\.com|weebly\.com|framer\.website|carrd\.co|gitlab\.io|netlify\.app|vercel\.app|pages\.dev)$/i;
 const POSTING_LINK_TEXT = /mehr|more|details?|read|lire|leggi|læs|les mer|läs|lees|weiter|apply|bewerb|postuler|candida|zur stelle|zum job|view|ansehen|anzeigen|scopri|ver |ver$|zobrazit|více/i;
-const NOT_POSTING_URL = /kontakt|contact|impressum|imprint|privacy|datenschutz|legal|about|ueber-uns|über-uns|team\/?$|news|blog|cdn-cgi|email-protection|^https?:\/\/[^/]+\/?(?:[?#].*)?$/i;
+const NOT_POSTING_URL = /kontakt|contact|impressum|imprint|privacy|datenschutz|legal|about|ueber-uns|über-uns|team\/?$|news|blog|cdn-cgi|email-protection|\/(?:profile|profil|people|person|personen|staff|team|mitarbeiter|ansprechpartner|employees?)\/|^https?:\/\/[^/]+\/?(?:[?#].*)?$/i;
 
 // Named entities WordPress and older CMSs write into titles (decode() covers the XML five, &nbsp; and numeric ones).
 const NAMED = { auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', ndash: '–', mdash: '—', hellip: '…', eacute: 'é', egrave: 'è',
@@ -57,6 +58,7 @@ const NAMED = { auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml
 const named = (s) => String(s).replace(/&([A-Za-z]{2,7});/g, (m, k) => (k in NAMED ? NAMED[k] : m));
 const clean = (s) => named(decode(String(s ?? ''))).replace(/\s+/g, ' ').trim();
 // Not a posting but a category of them: training, internships, students, graduates as a section link ("Ausbildung", "Apprenticeships").
+const CATEGORY_WORDS = /\b(?:internships|traineeships|apprenticeships|praktika|vacancies|job openings|opportunities|thesis collaborations?|top managers?)\b|\bapply$/i;
 const CATEGORY = /^(?:(?:unsere |our |alle |all )?(?:ausbildung(?:sberufe|splätze)?|duales studium|apprenticeships?|internships?|praktik(?:um|a)|praktikanten|studenten|students?|studierende|absolventen|graduates?|berufseinsteiger(?:innen)?|young professionals|schüler(?:innen)?|werkstudent(?:en|innen)?|trainee(?:s| ?programm?e?)?|stages|stage|tirocini|prácticas|jobs|stellen(?:angebote)?|offene stellen|karriere|careers?))$/i;
 const slugify = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 const isChrome = (n) => CHROME_TAGS.has(n.tag) || CHROME.test(`${n.cls ?? ''} ${n.id ?? ''}`);
@@ -222,7 +224,7 @@ function fromLinks(html, pageUrl, ctx, own) {
     let title = ownText;
     // a generic link ("Read more", "Apply") takes the heading it sits under; any other link text is its own title
     if (titleScore(title) < 0.6 && (POSTING_LINK_TEXT.test(ownText) || JOB_URL_TOKENS.test(new URL(url).pathname))) { const ht = headingFor(n); if (titleScore(ht) > titleScore(title)) title = ht; }
-    if (title.length > 160 || CATEGORY.test(title)) return;
+    if (title.length > 160 || CATEGORY.test(title) || CATEGORY_WORDS.test(title)) return;
     if (SPONTANEOUS.test(title) || titleScore(title) < 0.6) return;
     const seen = titlesOf.get(url) ?? new Set(); seen.add(title.toLowerCase()); titlesOf.set(url, seen);
     if (!g.jobs.has(url)) g.jobs.set(url, { title, url, location: '', department: '', postedAt: '' });
@@ -281,7 +283,7 @@ function fromHeadings(html, pageUrl, own) {
     for (let k = i + 1; k < runs.length; k++) {
       const r = runs[k];
       if (r.level <= s.level && r.level !== 6) break;   // the next section
-      if (SPONTANEOUS.test(r.text) || CATEGORY.test(r.text)) continue;
+      if (SPONTANEOUS.test(r.text) || CATEGORY.test(r.text) || CATEGORY_WORDS.test(r.text)) continue;
       if (!isRoleTitle(r.text)) { other++; continue; }
       // its own link, when the text under it has one that reads like a posting link ("more", "apply", a job URL); else an on-page posting
       const link = r.links.filter((l) => POSTING_LINK_TEXT.test(l.text) || JOB_URL_TOKENS.test(l.href)).map((l) => canonicalUrl(l.href, pageUrl))
@@ -309,8 +311,9 @@ function fromHeadings(html, pageUrl, own) {
  */
 export function extractJobs(html, pageUrl, { method = null, own = null } = {}) {
   const doc = String(html ?? '').slice(0, MAX_HTML);
-  const dom = regDomain(hostOf(pageUrl));
-  const isOwn = own ?? ((h) => regDomain(h) === dom);
+  const pageHost = hostOf(pageUrl), dom = regDomain(pageHost);
+  // on a shared host (x.wordpress.com, x.wixsite.com, x.notion.site ...) the registrable domain is the platform's: ownership is the host
+  const isOwn = own ? (h) => own(h) && (!SHARED_HOSTING.test(h) || h === pageHost) : (h) => (SHARED_HOSTING.test(h) ? h === pageHost : regDomain(h) === dom);
   const ctx = careersContext(doc, pageUrl);
   const run = {
     jsonld: () => fromJsonLd(doc, pageUrl),

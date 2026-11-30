@@ -171,3 +171,12 @@ test('"Commercial sites" is not a role; a speculative application is not a posti
   const html = page('<h1>Career</h1><div class="j"><a href="/career/jobs/speculative-application">Speculative Application (Full-time or intern)</a></div>');
   assert.equal(extractJobs(html, 'https://acme.example/career').jobs.length, 0);
 });
+
+test('shared hosting, staff directories and category titles yield no postings', () => {
+  const wp = page('<h1>Careers</h1><div class="p"><a href="https://jobs.wordpress.com/2008/08/25/php-developer/">PHP Developer (m/w/d)</a></div>');
+  assert.equal(extractJobs(wp, 'https://acme.wordpress.com/careers/').jobs.length, 0);
+  const staff = page('<h2>Kontakt Karriere</h2><ul class="people">' + ['Anna A', 'Berit B', 'Cato C'].map((n, i) => `<li><a href="/nb/profile/p${i}">${n} Seniorkonsulent</a></li>`).join('') + '</ul>');
+  assert.equal(extractJobs(staff, 'https://uni.example/nb/karriere').jobs.length, 0);
+  const cat = page('<h2>Open positions</h2><h3>Internships, traineeships and thesis collaborations</h3><p>x</p>');
+  assert.equal(extractJobs(cat, 'https://acme.example/careers/').jobs.length, 0);
+});

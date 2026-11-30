@@ -12,7 +12,7 @@
 import { providers, parseJobPage } from '../providers.mjs';
 import { jobsFromJsonLd } from '../providers-generic.mjs';
 import { getPage, BudgetError, RobotsError } from './net.mjs';
-import { extractJobs, careersContext } from '../careers-page.mjs';
+import { extractJobs, careersContext, SHARED_HOSTING } from '../careers-page.mjs';
 import { websiteCandidates, titleMatches } from '../resolve-match.mjs';
 import { identifyPlatforms, cnameOf } from './platforms.mjs';
 import {
@@ -113,8 +113,10 @@ export async function profileSite(site, env) {
   // The employer's own domain is its website's; a careers URL from a lane only counts as one when there is no website (a lane's
   // careers_page can be another company's: "inno-spec" -> headwall.com).
   const domains = new Set((website ? [website] : [careersIn, postingIn]).filter(Boolean).map((u) => regDomain(hostOf(u))));
+  const hostsOwn = new Set((website ? [website] : [careersIn, postingIn]).filter(Boolean).map((u) => hostOf(u)));
   const nameTokens = String(site.name ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !/gmbh|holding|group|gruppe|systems|technolog|solutions|international|deutschland|germany/.test(w));
-  const ownHost = (h) => domains.has(regDomain(h)) || nameTokens.some((w) => h.includes(w));
+  // a shared host's registrable domain (wordpress.com, notion.site ...) is the platform's, not the employer's: there the host itself counts
+  const ownHost = (h) => (SHARED_HOSTING.test(h) ? hostsOwn.has(h) : domains.has(regDomain(h))) || nameTokens.some((w) => h.includes(w));
   const fetched = new Set();
   const fetchPage = async (url, role) => {
     if (!url || fetched.has(url)) return pages.find((p) => p.url === url) ?? null;
@@ -149,7 +151,7 @@ export async function profileSite(site, env) {
         if (r.error === 'budget') break;
         if (r.ok && r.html && titleMatches(site.name, r.html)) { website = normUrl(r.url || `https://${cand}/`); rec.website_found = website; break; }
       }
-      if (website) domains.add(regDomain(hostOf(website)));
+      if (website) { domains.add(regDomain(hostOf(website))); hostsOwn.add(hostOf(website)); }
       steps.website = website ? `ok:found ${hostOf(website)}` : 'fail:not_found';
     }
     let landing = null;
@@ -172,7 +174,7 @@ export async function profileSite(site, env) {
       }
       if (home?.robots) { rec.reason = 'robots'; steps.landing = 'fail:robots'; return rec; }
       if (!home) { rec.reason = 'homepage_failed'; steps.landing = 'fail:homepage_failed'; return rec; }
-      domains.add(regDomain(hostOf(home.url)));   // the home page's own domain after redirects (avantiplc.com -> avanti.space)
+      domains.add(regDomain(hostOf(home.url))); hostsOwn.add(hostOf(home.url));   // the home page's own domain after redirects (avantiplc.com -> avanti.space)
       if (!rec.name || /^\[?url\]?$/i.test(rec.name) || /^[a-z0-9-]+$/.test(rec.name.replace(/^[^:]+:\s*/, ''))) {
         const sn = home.html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{2,60})["']/i)?.[1];
         if (sn) rec.name_suggested = textOf(sn);
@@ -188,7 +190,7 @@ export async function profileSite(site, env) {
         // a careers site on another domain (a group site, a careers domain) counts when it is the same company: it links back to the
         // company's domain, or its title names the company
         if (!known && !relatedPage(p, domains, site.name)) { steps.careers_link = `skip:unrelated ${h}`; pages.splice(pages.indexOf(p), 1); continue; }
-        if (!known) { domains.add(regDomain(h)); steps.careers_link = `ok:related ${h}`; }
+        if (!known) { domains.add(regDomain(h)); hostsOwn.add(h); steps.careers_link = `ok:related ${h}`; }
         landing = p;
         break;
       }
@@ -226,7 +228,7 @@ export async function profileSite(site, env) {
           if (home && r.html.length > 2000 && r.html.slice(0, 50000) === home.html.slice(0, 50000)) continue;
           landing = { url: r.url || t, requested: t, html: r.html, role: 'careers-guess' };
           pages.push(landing); fetched.add(t); fetched.add(landing.url);
-          if (!ownHost(hostOf(landing.url))) domains.add(regDomain(hostOf(landing.url)));
+          if (!ownHost(hostOf(landing.url))) { domains.add(regDomain(hostOf(landing.url))); hostsOwn.add(hostOf(landing.url)); }
           break;
         }
       }
