@@ -80,6 +80,12 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
 * **Done when:** each of the 127 providers has (a) a fixture test that includes the unreadable-board-throws case; (b) a parity verdict
   `pass` in the ledger on at least one real board (or an explicit exemption, such as an API-key source), recorded in the provider table;
   (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
+* **Status:** (a) done and (c) done (30 Nov 2026); (b) open for 43 providers. (a): all 127 providers have a fixture tape read through `core/run-board.mjs`
+  and a maintenance-page case that must fail (103 recordings, 11 of them from the live crawl's saved answers where robots.txt strict refuses the polite recorder;
+  24 synthetic with a stated reason); 62 providers returned an empty list on an unreadable answer and now throw. (c): `jobcrawl smoke` and the NUC timer
+  `jcx-provider-smoke.timer` (03:30, named-commit checkout `~/atlas/jcx/smoke-2337663`); first full run 30 Nov: 92 healthy, 35 without a board (exempt reasons in
+  `crawler/smoke-boards.json`). (b), `docs/PROVIDERS.md`: 83 providers pass in the ledger, 1 is exempt (API key), 43 have no board in the crawl list, so no live
+  comparison exists; they need a tracked board, or an owner exemption.
 
 ### R3. Detector default: v2
 
