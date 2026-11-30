@@ -16,7 +16,9 @@
 //        [--max-minutes N] [--run] [--retest] [--site-pool N (default 12; a loaded host needs 3)] [--host-delay-ms N] [--max-load L (exit 75 without work while the 1-min load average is above L)]
 //
 // Dry run is the default: without --run the tool prints its plan and exits before any request or write; `--help` prints this header.
-// --seed takes a JSON array of { name | unitName, website | companyWebsite | domain } or one name per line.
+// --seed takes a JSON array of { name | unitName, website | companyWebsite | domain, country? } or one name per line. Seed companies without
+// a website get one from the website finder (guessed hosts confirmed by the page title; --no-find-website turns it off).
+// Companies already tracked (by name with legal forms folded, by careers site, or by board provider + slug) are reported as `tracked`.
 // Without --seed the space boards are harvested (the harvest stage is specific to those boards; --seed works for any list).
 // State (positive/negative probe cache, harvest cache) is kept in <data>/ats-resolve-cache.json so reruns and later seed lists are incremental.
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -26,6 +28,7 @@ import { harvestTable } from './providers-extra.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir } from './profile.mjs';
 import { UA, setUserAgent } from './useragent.mjs';
 import { configurePolicy, policyFromProfile, installGuard } from './policy.mjs';
+import { fold, stripLegal, stripMore, sigTokens, recKey, acronym, domainOf, domainStem, verify, boardKey, trackedIndex, trackedAs, websiteCandidates, titleMatches } from './resolve-match.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
@@ -63,31 +66,11 @@ if (!RUN) {   // dry run: print the plan and stop before the harvest, the site s
   let seedN = 'none (the space boards would be harvested)';
   const sf = opt('seed');
   if (sf) { try { const t = readFileSync(sf, 'utf8'); seedN = (t.trim().startsWith('[') ? JSON.parse(t).length : t.split('\n').filter(Boolean).length) + ` entries in ${sf}`; } catch (e) { seedN = `unreadable (${e.message})`; } }
-  console.log(`ats-resolve DRY RUN (add --run to execute): profile ${profileDirFromArgs(args)}, data ${DATA}, label ${LABEL}, seed ${seedN}, tiers ${MAX_TIER}, concurrency ${CONC}, site-pool ${SITE_POOL}, host-delay ${HOST_DELAY} ms, fuzz ${flag('no-fuzz') ? 'off' : 'on'}, harvest ${flag('no-harvest') ? 'off' : 'on'}, site scan ${flag('no-site') ? 'off' : 'on'}, limit ${LIMIT || 'none'}, max-minutes ${opt('max-minutes') ?? 'none'}`);
+  console.log(`ats-resolve DRY RUN (add --run to execute): profile ${profileDirFromArgs(args)}, data ${DATA}, label ${LABEL}, seed ${seedN}, tiers ${MAX_TIER}, concurrency ${CONC}, site-pool ${SITE_POOL}, host-delay ${HOST_DELAY} ms, fuzz ${flag('no-fuzz') ? 'off' : 'on'}, harvest ${flag('no-harvest') ? 'off' : 'on'}, site scan ${flag('no-site') ? 'off' : 'on'}, website finder ${flag('no-find-website') || flag('no-site') ? 'off' : 'on'}, limit ${LIMIT || 'none'}, max-minutes ${opt('max-minutes') ?? 'none'}`);
   process.exit(0);
 }
 
-// ---------- text helpers ----------
-const fold = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss').toLowerCase();
-const LEGAL = new Set('gmbh ag se inc ltd llc bv kg mbh sa sas srl spa oy ab as plc limited corp corporation co company ug eg ev kgaa nv pte pty'.split(' '));
-const GENERIC = new Set('deutschland germany europe europa international global group holding holdings the and for von der die und of'.split(' '));
-const words = (name) => fold(name).replace(/\([^)]*\)/g, ' ').replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter(Boolean);
-const stripLegal = (name) => words(name).filter((w) => !LEGAL.has(w));
-const stripMore = (name) => stripLegal(name).filter((w) => !GENERIC.has(w) && !['systems', 'solutions', 'technologies', 'technology'].includes(w));
-const sigTokens = (name) => { const t = stripMore(name).filter((w) => w.length >= 3); return t.length ? t : stripLegal(name).filter((w) => w.length >= 3); };
-const recKey = (name) => stripLegal(name).join('');
-const acronym = (name) => stripMore(name).map((w) => w[0]).join('');
-
-function domainOf(u) {
-  if (!u) return '';
-  try { return new URL(/^https?:/i.test(u) ? u : `https://${u}`).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; }
-}
-const SLD = new Set(['co', 'com', 'org', 'ac', 'gov', 'net']);
-function domainStem(host) {
-  const l = host.split('.');
-  if (l.length < 2) return '';
-  return SLD.has(l[l.length - 2]) && l.length >= 3 ? l[l.length - 3] : l[l.length - 2];
-}
+// ---------- text, domain and board matching: crawler/resolve-match.mjs (pure, tested) ----------
 
 // ---------- HTTP with per-host-family limits and 429 back-off ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -286,45 +269,7 @@ function candidates(rec, tier) {
 }
 const d2 = (w) => w.join('-');
 
-// ---------- verification ----------
-function verify(rec, probe, slug, tier) {
-  const toks = sigTokens(rec.name);
-  // A domain is evidence only when it relates to the company's own name: a seed whose website is a parent, host or unrelated site
-  // (the slug would then come from that domain and the board would "confirm" itself) must not verify anything.
-  const flatName = toks.join('');
-  const related = (s) => {
-    const x = s.replace(/[^a-z0-9]/g, '');
-    let n = 0;
-    while (n < x.length && n < flatName.length && x[n] === flatName[n]) n++;
-    return x.length >= 4 && flatName.length >= 3 && (n >= Math.min(4, flatName.length) || flatName.includes(x) || x.includes(flatName));
-  };
-  const stems = [...rec.domains].map(domainOf).map(domainStem).filter((s) => s.length >= 4 && related(s));
-  const text = fold(`${probe.board_name} ${probe.text}`);
-  const domHit = stems.some((s) => text.includes(s));
-  let status;
-  if (probe.board_name) {
-    const bn = fold(probe.board_name);
-    const bt = toks.filter((t) => bn.includes(t)).length;
-    const bnFlat = bn.replace(/[^a-z0-9]/g, '');
-    // a board named just "HTM" for "HTM Helicopter Travel Munich": its whole name is the company's first word or initials
-    const nameOk = toks.length && (bt / toks.length >= 0.6 || bnFlat.includes(toks.join('')) || (bnFlat.length >= 3 && (bnFlat === toks[0] || bnFlat === toks.map((x) => x[0]).join(''))));
-    const domInName = stems.some((x) => bn.replace(/[^a-z0-9]/g, '').includes(x.replace(/[^a-z0-9]/g, '')));
-    status = nameOk || domInName ? 'verified' : bt === 0 ? 'name-mismatch' : 'plausible';
-  } else {
-    const tt = toks.filter((t) => text.includes(t)).length;
-    const exact = [stripLegal(rec.name).join(''), toks.join('')].includes(slug) && slug.length >= 6;
-    status = domHit ? 'verified' : (toks.length && tt === toks.length && toks.join('').length >= 6) || exact ? 'plausible' : 'name-mismatch';
-  }
-  const GENERIC_SHORT_WORDS = new Set(['air', 'orbit', 'marble', 'quantum', 'space', 'aero', 'cloud', 'data', 'tech', 'star', 'blue', 'micro', 'cyber', 'smart']);
-  const isGenericShort = (slug.length >= 3 && slug.length <= 5 && GENERIC_SHORT_WORDS.has(slug.toLowerCase())) ||
-                         (toks.length === 1 && toks[0].length <= 5 && GENERIC_SHORT_WORDS.has(toks[0].toLowerCase()));
-  if (status === 'verified' && isGenericShort && !domHit) {
-    status = (toks.length && probe.board_name && fold(probe.board_name).includes(toks[0])) ? 'plausible' : 'name-mismatch';
-  }
-  // Short or generic slugs and tier-3 guesses are only accepted when verified outright.
-  if (status === 'plausible' && (tier >= 3 || slug.length < 5)) status = 'name-mismatch';
-  return status;
-}
+// ---------- verification: verify() in resolve-match.mjs ----------
 
 // ---------- stage 1: harvest company names + apply links from the space boards ----------
 const ATS_BASE = ['greenhouse', 'ashby', 'lever', 'personio', 'smartrecruiters', 'teamtailor', 'recruitee', 'workable', 'join', 'softgarden', 'bamboohr', 'breezy', 'pinpoint', 'rippling', 'csod', 'workday', 'successfactors', 'umantis', 'avature', 'eightfold', 'oraclecloud',
@@ -425,21 +370,20 @@ function loadSeed(file) {
       const r = rec(x.name ?? x.unitName, 'seed');
       const d = domainOf(x.website ?? x.companyWebsite ?? x.domain);
       if (r && d) r.domains.add(d);
+      if (r && x.country && !r.country) r.country = String(x.country);   // a country TLD is tried first by the website finder
     }
   } else for (const l of raw.split(/\r?\n/)) if (l.trim()) rec(l.trim(), 'seed');
 }
 
 // ---------- main ----------
-const known = new Set();
-const trackedNames = new Set();
-for (const c of cfg.tracked_companies) {
-  trackedNames.add(recKey(c.name));
-  const r = resolveEntry(c);
-  if (r) known.add(`${r.provider}:${String(r.slug).toLowerCase().replace(/\.softgarden\.io$/, '')}`);
-}
+// What is tracked, by identity: names (dotted legal forms folded), boards (provider + slug) and the employers' own careers sites.
+const TRACKED = trackedIndex(cfg.tracked_companies, resolveEntry);
+const known = new Set(TRACKED.boards.keys());
+const trackedNames = new Set(TRACKED.names.keys());
+const isTracked = (r) => !!(trackedNames.size && trackedAs(TRACKED, r.name, [...r.domains]));
 
 // --retest: ignore what is already tracked, to measure how many known boards the fuzzer rediscovers.
-if (flag('retest')) { known.clear(); trackedNames.clear(); }
+if (flag('retest')) { known.clear(); trackedNames.clear(); TRACKED.names.clear(); TRACKED.sites.clear(); TRACKED.boards.clear(); }
 if (opt('seed')) loadSeed(opt('seed'));
 else if (!flag('no-harvest')) {
   const h = cache.harvest;
@@ -454,6 +398,32 @@ else if (!flag('no-harvest')) {
     cache.harvest = { at: Date.now(), records: [...records.values()].map((r) => ({ name: r.name, sources: [...r.sources], domains: [...r.domains], links: [...r.links.values()], applyHosts: [...r.applyHosts] })) };
     saveCache();
   }
+}
+
+// Stage 1a: a website for companies the seed names without one (the lists of associations and catalogues mostly do). Up to 6 guessed
+// hosts (name.tld, country TLD first), one GET each, accepted only when the page title / og:site_name carries the name's significant
+// tokens; cached per company (cache.web, 30 days, a miss included). --no-find-website turns it off.
+const WEB_TTL = 30 * 864e5;
+async function findWebsite(r) {
+  const k = recKey(r.name);
+  cache.web ??= {};
+  const c = cache.web[k];
+  if (c && Date.now() - c.at < WEB_TTL) { if (c.host) { r.domains.add(c.host); r.webFound = c.host; } return; }
+  let host = '';
+  for (const cand of websiteCandidates(r.name, r.country ?? '')) {
+    const p = await req(`https://${cand}/`);
+    if (p.status !== 200 || !p.text) continue;
+    if (titleMatches(r.name, p.text)) { host = domainOf(p.url || `https://${cand}/`) || cand; break; }
+  }
+  cache.web[k] = { at: Date.now(), host };
+  if (host) { r.domains.add(host); r.webFound = host; }
+}
+if (!flag('no-find-website') && !flag('no-site')) {
+  const need = [...records.values()].filter((r) => !r.domains.size && !r.links.size && !isTracked(r));
+  let found = 0, n = 0;
+  await pool(need, SITE_POOL, async (r) => { await findWebsite(r); if (r.webFound) found++; if (++n % 50 === 0) saveCache(); });
+  saveCache();
+  console.log(`website finder: ${need.length} companies without a website, ${found} found (title-confirmed)`);
 }
 
 // Stage 1b: the employer's own site. Its home and careers pages usually embed or link the ATS board, ~4 requests per company.
@@ -486,7 +456,7 @@ async function siteScan(r) {
   if (!found.length) cache.site[k] = [];
 }
 if (!flag('no-site')) {
-  const need = [...records.values()].filter((r) => !trackedNames.has(recKey(r.name)) && !r.links.size && r.domains.size);
+  const need = [...records.values()].filter((r) => !isTracked(r) && !r.links.size && r.domains.size);
   let gained = 0, n = 0;
   await pool(need, SITE_POOL, async (r) => { await siteScan(r); if (r.links.size) { gained++; r.viaSite = true; } if (++n % 50 === 0) saveCache(); });
   saveCache();
@@ -497,11 +467,14 @@ const out = [];
 const linkRows = [];
 const todo = [];
 let linked = 0, tracked = 0;
+const trackedRows = [];   // seed companies the companies file already has (by name, careers site or board): reported, not re-resolved
 for (const r of records.values()) {
-  if (trackedNames.has(recKey(r.name))) { tracked++; continue; }
+  const ta = trackedNames.size ? trackedAs(TRACKED, r.name, [...r.domains]) : null;
+  if (ta) { tracked++; trackedRows.push({ name: r.name, status: 'tracked', provider: '', slug: '', jobs: '', board_name: '', tier: '', sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: `already tracked as "${ta.name}" (${ta.by})`, sample: '', entry: null }); continue; }
   const best = [...r.links.values()].sort((a, b) => b.n - a.n)[0];
   if (best) {
-    if (known.has(`${best.provider}:${String(best.slug).toLowerCase()}`)) { tracked++; continue; }
+    const bk = boardKey(best.provider, best.slug);
+    if (known.has(bk)) { tracked++; trackedRows.push({ name: r.name, status: 'tracked', provider: best.provider, slug: best.slug, jobs: '', board_name: '', tier: 0, sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: `board already tracked as "${TRACKED.boards.get(bk) ?? '?'}" (provider + slug)`, sample: '', entry: null }); continue; }
     linked++;
     const o = { name: r.name, status: 'link', provider: best.provider, slug: best.slug, jobs: '', board_name: '', tier: 0, sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: r.viaSite ? 'found on the careers page' : `apply links: ${best.n}`, sample: '', entry: { name: r.name, provider: best.provider, slug: best.slug, enabled: true } };
     out.push(o); linkRows.push(o);
@@ -538,7 +511,7 @@ if (!flag('no-fuzz')) {
       for (const slug of candidates(r, tier)) for (const p of FUZZ_PROVIDERS) {
         if (tier >= 2 && TIER1_ONLY.has(p)) continue;
         const key = `${p === 'lever-eu' ? 'lever-eu' : p}:${slug}`;
-        if (known.has(`${p === 'lever-eu' ? 'lever' : p}:${slug}`)) continue;
+        if (known.has(boardKey(p, slug))) continue;
         jobs.push({ p, slug, key });
       }
       await pool(jobs, 8, async ({ p, slug, key }) => {
@@ -574,13 +547,14 @@ function row(r, f) {
     entry: f.status === 'verified' || f.status === 'plausible' ? entryFor(f.p, f.slug, r.name, f.probe) : null };
 }
 saveCache();
+if (opt('seed')) out.push(...trackedRows);   // with a seed, say which seed companies are tracked already (and as what)
 
-const order = { link: 0, verified: 1, plausible: 2, 'name-mismatch': 3, unresolved: 4 };
+const order = { link: 0, verified: 1, plausible: 2, 'name-mismatch': 3, unresolved: 4, tracked: 5 };
 out.sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
 const csv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const COLS = ['name', 'status', 'provider', 'slug', 'jobs', 'board_name', 'tier', 'sources', 'domain', 'note', 'sample'];
 writeFileSync(resolve(REVIEW, `ats_resolve_${LABEL}.csv`), [COLS.join(','), ...out.map((o) => COLS.map((c) => csv(o[c])).join(','))].join('\n'));
 writeFileSync(resolve(REVIEW, `ats_resolve_${LABEL}.json`), JSON.stringify(out, null, 1));
 const count = (s) => out.filter((o) => o.status === s).length;
-console.log(`\nresolved by link: ${count('link')} | verified by fuzz: ${count('verified')} | plausible: ${count('plausible')} | name-mismatch (rejected): ${count('name-mismatch')} | unresolved: ${count('unresolved')}`);
+console.log(`\nresolved by link: ${count('link')} | verified by fuzz: ${count('verified')} | plausible: ${count('plausible')} | name-mismatch (rejected): ${count('name-mismatch')} | unresolved: ${count('unresolved')} | already tracked: ${trackedRows.length}`);
 console.log(`${stats.requests} requests, ${stats.rate} rate-limited, ${stats.transient} inconclusive probes (not cached), network errors: ${JSON.stringify(stats.errs)}. Review ${resolve(REVIEW, `ats_resolve_${LABEL}.csv`)}, then paste the wanted "entry" objects from the .json into ${PROFILE.companiesFile}.`);
