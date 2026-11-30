@@ -33,7 +33,7 @@ function verdict(r) {
   // History rows that differ only because the two sides fetched different input (the report class carries "[input: ...]",
   // e.g. a board answered 500 rows to the legacy fetch and 496 to the own fetch moments later) are not a writer fault:
   // they are counted and logged, never a reason to disarm (30 Nov 06:37Z disarm: 4 such rows, history identical in every later cycle).
-  const inputDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && /\[input:/.test(k)).reduce((a, [, n]) => a + Number(n || 0), 0);
+  const inputDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && /\[input:/.test(k)).reduce((a, [, v]) => a + Number((v && typeof v === 'object' ? v.n : v) || 0), 0);   // report classes are { n, boards, examples }; summary classes are plain counts
   const writerDiff = Math.max(0, diff - inputDiff);
   const why = [];
   if (!owned) why.push('no owned board read');
