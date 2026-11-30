@@ -90,3 +90,9 @@ test('parity counts as listed only the rows of the last read day of the board (s
   const c = compareBoard(legacy, Object.entries(r.state.postings).filter(([, p]) => p.status === 'open').map(([id, p]) => ({ id, ...p })));
   assert.equal(c.verdict, 'pass');
 });
+
+test('normaliseItem collapses whitespace runs in title and location like the legacy writer (no raw tab can reach the TSV history)', () => {
+  const n = normaliseItem({ url: 'https://x/1', title: '•\tManaging  Director,\nHealthcare ', location: ' New York\t NY ' });
+  assert.equal(n.title, '• Managing Director, Healthcare');
+  assert.equal(n.location, 'New York NY');
+});

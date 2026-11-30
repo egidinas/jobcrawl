@@ -54,12 +54,15 @@ export function isComplete(run, maxJobs = null) {
 
 /**
  * The one normalised record of a posting, used by the live read AND by the baseline import (core/route/baseline.mjs), so both produce
- * the same fields: trimmed title and location, the date part of the posting date, a short hash of the description (null when unknown).
+ * the same fields: whitespace-collapsed title and location, the date part of the posting date, a short hash of the description (null when unknown).
  */
+// Whitespace runs (tabs, newlines, non-breaking spaces) collapse to one space, as the legacy writer does: a raw tab inside a
+// title once differed from legacy and would break the tab-separated history (30 Nov, an FTI Consulting Workday title "•	Managing…").
+const ws = (v) => String(v ?? '').replace(/[\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/g, ' ').replace(/^ | $/g, '');   // not \s: it also matches U+FEFF, an invisible character stripped later
 export const normaliseItem = (it) => ({
   url: String(it.url ?? ''),
-  title: String(it.title ?? '').trim(),
-  location: String(it.location ?? '').trim(),
+  title: ws(it.title),
+  location: ws(it.location),
   posted: String(it.postedAt ?? it.posted ?? '').trim().slice(0, 10),
   dh: it.description ? sha256(String(it.description)).slice(0, 16) : (it.dh ?? null),
 });
