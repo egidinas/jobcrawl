@@ -12,7 +12,10 @@ import { loadProfile, ProfileError } from '../profile.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const tmp = () => mkdtempSync(join(tmpdir(), 'jobcrawl-jdclean-'));
-const TODAY = '2026-10-26';
+// The real day: the --jd-cleanup-only test runs the crawl in a child process, which counts its ages from the real clock. A fixed day
+// here made that test fail once the real date was more than 90 days past it (the 30-day-old role would have been removed).
+// Every other test passes TODAY in, and no row sits within a day of a limit, so a midnight between module load and the child is harmless.
+const TODAY = new Date().toISOString().slice(0, 10);
 const ago = (n) => new Date(Date.parse(TODAY) - n * 864e5).toISOString().slice(0, 10);
 
 // The fixture of the spec: an open role 200 days old (kept), a gone role 100 days old (removed), a gone role 30 days old (kept),
