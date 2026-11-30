@@ -902,7 +902,7 @@ const PA_DETAIL_DEG = 11;
 // Natural Earth 10m detail (owner 2026-11-30, item 14): under NE_DEG degrees of view every country in view loads its own file once (finer outline,
 // admin-1 regions as its state level), from the site's assets folder next to this module (assets/geo/ne10m/, index.json + countries/<CC>.json; a
 // site without it keeps today's outlines). Nothing is fetched above NE_DEG, so the world view stays as light as before.
-const NE_DEG = 25, NE_BASE = new URL('geo/ne10m/', import.meta.url).href, NE_BIG = 150000;
+const NE_DEG = 20, NE_BASE = new URL('geo/ne10m/', import.meta.url).href, NE_BIG = 150000;
 const paSm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 // the view's true width in degrees of longitude (the whole canvas, not only the map box), and its MapLibre zoom on this canvas (PlaceA.viewDeg inverted)
 const geoDeg = () => { if (!geoUni()) return 360 / Math.max(1, st.z.s); const F = geoFrame(); return 360 * W / (F.p * st.z.s); };
