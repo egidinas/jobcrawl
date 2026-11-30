@@ -157,6 +157,27 @@ scan as the fallback ([docs/EMBED.md](EMBED.md), "Acceleration").
 5. [SECURITY.md](../SECURITY.md) reviewed against the code; the egress guard on in the live crawl.
 6. [CHANGELOG.md](../CHANGELOG.md) has the 1.0 entry with the migration notes.
 
+## After 1.0: board discovery (from the board-discovery benchmark v1)
+
+Benchmark of 2026-11-30: 160 companies from European space-industry lists, ground truth checked by hand (madenetwork.de ESA ecosystem
+sweep; rows in the Jobsearch repository, `Research/eval/board_discovery_bench_v1/`). The tools were right on all 6 boards they reported,
+but found only 6 of 47 real boards on their own (0.13). Classes 1 and 2 of the misses (website missing from the list, 20; already tracked
+under a name variant, 7) and the generic-slug rule are on main (`crawler/resolve-match.mjs`). Still open, with the counts from the 41 missed boards:
+
+* **D1. Careers on a group or other domain (7).** A subsidiary's jobs live on the parent's careers site, or the ATS host is not linked from the
+  pages the site scan reads. Work: the ats-resolve site scan follows off-domain career links one more hop; the profiler accepts a link group on a
+  related domain (owner or redirect chain) instead of `domain_mismatch` / `link_group_held`. Expected: 3 to 5 of the 7.
+* **D2. Own-site job list not recognised (7).** WordPress and Wix pages with 1 to 5 job links. Work: a lower item threshold in the profiler's
+  DOM step for small sites, job-word anchors in German, Italian, French, Czech and Spanish (`stellenangebote`, `posizioni aperte`,
+  `offres d'emploi`, `volná místa`, `ofertas de empleo`), the browser step for JS-only pages. Expected: 4 to 6 of the 7, few roles each.
+* **D3. Home page unreachable for the tools (2).** TLS errors, `www` only, redirect loops across hosts. Work: retry over http and with or without
+  `www`, follow cross-host redirects once. Expected: small.
+* **D4. A correct careers-page link rejected by the integrating gate (1 in the sample, 6 in the full sweep).** Hash slugs (Paycom, Paycor) and
+  names with long legal suffixes. Work: accept a careers-page link when the probed board's own name matches the company, not only the slug;
+  more legal forms in `resolve-match.mjs`. Expected: about 6 boards per 3,000 companies.
+* **D5. Throughput.** Workable answers 429 to a few parallel probes and stalled whole runs; fuzzing found a board for about 2 % of companies at
+  about 24 requests each. Work: Workable in its own slow lane; skip providers whose slug guess is a common word.
+
 ## Not planned
 
 Hosted service, MCP over HTTP, a PyPI wrapper, a container image, bundled anti-blocking measures. Third parties can plug into the
