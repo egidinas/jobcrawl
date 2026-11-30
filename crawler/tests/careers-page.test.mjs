@@ -164,3 +164,10 @@ test('a category link (Ausbildung, Apprenticeships) is not a posting; named enti
   const ent = page('<h2>Offene Stellen</h2><h3>Vertriebsmitarbeiter im Au&szlig;endienst (m/w/d)</h3><p>x</p>');
   assert.equal(extractJobs(ent, 'https://acme.example/karriere/').jobs[0].title, 'Vertriebsmitarbeiter im Außendienst (m/w/d)');
 });
+
+test('"Commercial sites" is not a role; a speculative application is not a posting', () => {
+  assert.equal(isRoleTitle('Commercial sites'), false);
+  assert.equal(isRoleTitle('COMMERCIALE - JUNIOR'), true);
+  const html = page('<h1>Career</h1><div class="j"><a href="/career/jobs/speculative-application">Speculative Application (Full-time or intern)</a></div>');
+  assert.equal(extractJobs(html, 'https://acme.example/career').jobs.length, 0);
+});

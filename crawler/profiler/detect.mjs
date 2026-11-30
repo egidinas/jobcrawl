@@ -32,7 +32,7 @@ const GENDER = /\((?:[mwfdxhvžkn]\s*[/|,]\s*){1,3}[mwfdxhvžkn]\)|\b[mwf]\/[mwf
 // Portuguese, Dutch, Danish/Norwegian/Swedish, Finnish, Czech/Slovak, Polish, Romanian, Hungarian.
 const TITLE_WORDS_INTL = new RegExp(`(?:^|[^\\p{L}])(?:${[
   'ingénieur', 'technicien', 'développeu', 'developpeu', 'chef de projet', "chef d'équipe", 'chargée? d', 'responsable', 'stagiaire', 'alternan', 'apprenti',
-  'comptable', 'directeur', 'directrice', 'opérat', 'soudeu', 'usineu', 'tourneu', 'fraiseu', 'conducteur', 'commerciale?', 'juriste', 'chercheu', 'doctorant',
+  'comptable', 'directeur', 'directrice', 'opérat', 'soudeu', 'usineu', 'tourneu', 'fraiseu', 'conducteur', 'commerciale', 'juriste', 'chercheu', 'doctorant',
   'ingegner', 'tecnic[oa]', 'sviluppator', 'addett[oa]', 'impiegat[oa]', 'operai[oa]', 'stagist', 'tirocin', 'progettist', 'programmator', 'magazzinier', 'saldator',
   'manutentor', 'ricercator', 'responsabile',
   'ingenier[oa]', 'técnic[oa]', 'desarrollador', 'becari[oa]', 'prácticas', 'jefe de', 'jefa de', 'operari[oa]', 'programador', 'administrativ[oa]', 'investigador',

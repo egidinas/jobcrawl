@@ -170,7 +170,7 @@ function splice() {
     }
     const h = hostsOf(e);
     // a shared ATS host (boards.greenhouse.io) is not a duplicate; the board slug is. A company domain already tracked is.
-    const ats = e.provider !== 'paginated_list' && e.provider !== 'jsonld_direct' && e.provider !== 'sitemap';
+    const ats = !['paginated_list', 'jsonld_direct', 'sitemap', 'careers_page'].includes(e.provider);
     if (ats ? cfg.tracked_companies.some((c) => c.provider === e.provider && c.slug === e.slug) : h.some((x) => hosts.has(x) || doms.has(regDomain(x)))) { skip('host_tracked', r); continue; }
     const sample = decode((r.samples ?? []).slice(0, 3).map((s) => s.title).join(' | '));
     const entry = { name: e.name, careers_url: e.careers_url, provider: e.provider, ...(e.slug ? { slug: e.slug } : {}) };

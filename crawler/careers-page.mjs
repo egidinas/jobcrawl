@@ -40,7 +40,7 @@ export const OPEN_POSITIONS = new RegExp([
 ].join('|'), 'i');
 
 // Not a posting: an open application, a talent pool, an alert sign-up.
-export const SPONTANEOUS = /initiativ(?:bewerbung|e)|spontan(?:bewerbung|eous)|unsolicited|open application|candidatur[ae] spontan|spontaneous|candidature spontanée|candidatura espontánea|spontánní|spontaan|open sollicitatie|spontanansøgning|talent ?pool|job ?alert|stellenalarm/i;
+export const SPONTANEOUS = /initiativ(?:bewerbung|e)|spontan(?:bewerbung|eous)|unsolicited|open application|speculative application|candidature libre|general application|candidatur[ae] spontan|spontaneous|candidature spontanée|candidatura espontánea|spontánní|spontaan|open sollicitatie|spontanansøgning|talent ?pool|job ?alert|stellenalarm/i;
 const NO_OPENINGS = /(?:derzeit|aktuell|momentan|zur zeit|zurzeit)\s+(?:haben wir\s+)?(?:leider\s+)?keine\s+(?:offenen|vakanten|freien|ausgeschriebenen)?\s*(?:stellen|positionen|vakanzen|stellenangebote|jobs)|keine (?:offenen|vakanten) stellen|(?:no|not any) (?:open |current )?(?:positions|vacancies|openings|jobs)(?: available)?(?: at the moment| currently| right now)?|don[’']t have any open (?:positions|roles)|currently no (?:open )?(?:positions|vacancies|openings)|aucune offre|aucun poste|nessuna posizione aperta|no hay (?:ofertas|vacantes)/i;
 const CAREER_URL = /karriere|career|jobs?(?:[/._-]|$)|stellen|vacanc|vacature|emploi|carriere|carrera|empleo|lavora|kariera|cariere|volna-mista|pozice|stilling|werken-bij|join-?us|recrut/i;
 const CHROME = /(?:^|[\s_-])(?:nav|navbar|navigation|menu|megamenu|header|footer|breadcrumbs?|cookie|consent|sidebar|social|share|language|lang-switch|skip|offcanvas|mobile-menu)(?:$|[\s_-])/i;
