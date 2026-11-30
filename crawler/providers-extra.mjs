@@ -846,8 +846,8 @@ const fhDefs = [
     async page(b) {
       if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/i.test(b)) throw new Error(`opencats: bad host "${b}"`);
       const html = await text(`https://${b}/index.php?m=careers&p=showAll`);
-      requireMarkup(html, /m=careers|opencats/i, 'opencats', 'OpenCATS careers links');
       const jobs = linkJobs(html, `https://${b}/`, (h) => { const u = new URL(h); return u.hostname === b && u.searchParams.get('p') === 'showJob' ? u.searchParams.get('ID') : null; }, (id) => `https://${b}/index.php?m=careers&p=showJob&ID=${id}`);
+      if (!jobs.length) requireMarkup(html, /m=careers|opencats/i, 'opencats', 'OpenCATS careers links');   // empty and not an OpenCATS page: unreadable
       return { jobs, more: false };
     },
   },
@@ -863,8 +863,8 @@ const fhDefs = [
       const finalHost = new URL(res.url || listUrl).hostname;   // a replayed answer carries no url
       if (!/\.hrmdirect\.com$/i.test(finalHost)) { await res.body?.cancel().catch(() => {}); throw new Error(`hrmdirect: board ${b} moved to ${finalHost}`); }
       const html = await res.text();
-      requireMarkup(html, /hrmdirect|job-openings?\.php/i, 'hrmdirect', 'HRM Direct job openings markup');
       const jobs = linkJobs(html, base, (h) => h.match(/job-opening\.php\?(?:[^#]*&)?req=(\d+)/i)?.[1], (id) => `${base}job-opening.php?req=${id}`);
+      if (!jobs.length) requireMarkup(html, /hrmdirect|job-openings?\.php/i, 'hrmdirect', 'HRM Direct job openings markup');   // empty and not an HRM Direct page: unreadable
       return { jobs, more: false };
     },
   },
