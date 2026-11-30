@@ -240,6 +240,7 @@ export function init(api) {
     const gen = api.neGen ? api.neGen() : 0; if (S.gen !== gen) { S.gen = gen; cityOfRoles(); coCcOf(); S.rec = null; }   // the Natural Earth detail moved points or changed their country
     if (!S.rec || S.key !== api.selKey()) { S.key = api.selKey(); S.rec = recount(); }
     const R = S.rec, lv = level(deg), boxes = [], drawn = []; let pillSum = 0, hidden = 0; S.level = lv; S.tier = tierOf(deg);
+    const co = !!(api.viewMode && api.viewMode() === 'co'); S.view = co ? 'co' : 'areas';   // the companies view: the canvas draws the company dots; no hubs, pills or pins (the header and the list stay)
     for (const e of pool.values()) e._used = false;
     const fits = (x, y, w, h) => x >= 4 && y >= 4 && x + w <= Wd - 4 && y + h <= Hd - 4 && !boxes.some((b) => x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]);
     const mark = (x, y, w, h) => boxes.push([x - 2, y - 2, x + w + 2, y + h + 2]);
@@ -253,7 +254,7 @@ export function init(api) {
     items.sort((a, b) => b.n - a.n);
     // pins first (they sit on their site), then the pills that still fit; a pill hidden for room stays in the list
     const pins = [];
-    if (lv === 'pin') for (const p of S.pins) { const n = R.co.get(p.slug) || 0; if (!n && S.hn) continue; pins.push({ p, n }); }
+    if (lv === 'pin' && !co) for (const p of S.pins) { const n = R.co.get(p.slug) || 0; if (!n && S.hn) continue; pins.push({ p, n }); }
     pins.sort((a, b) => (b.n > 0) - (a.n > 0) || b.n - a.n);
     const pinSize = S.logos ? 36 : 14;
     // pins that would overlap become one count bubble (companies), which splits when the view zooms in
@@ -266,9 +267,9 @@ export function init(api) {
       const { p, n } = c.m[0], x = c.x, y = c.y, X = x - pinSize / 2, Y = y - pinSize / 2; if (!fits(X, Y, pinSize, pinSize)) { hidden++; continue; } mark(X, Y, pinSize, pinSize);
       const e = el('p:' + p.slug, 'gp-pin' + (S.logos ? '' : ' gp-dot') + (n ? '' : ' gp-off') + (S.pin === p.slug ? ' gp-sel' : '')); e.setAttribute('aria-label', `${p.name}${n ? ' · ' + n : ''}`); e.title = p.name + (n ? ` · ${n} ${api.pick(n === 1 ? 'open role' : 'open roles', n === 1 ? 'offene Stelle' : 'offene Stellen')}` : ` · ${api.pick('no open roles', 'keine offenen Stellen')}`);
       put(e, X, Y, S.logos ? api.coLogo(p.slug, p.name) + (n ? `<span class="gp-n">${n}</span>` : '') : ''); e._pin = { p, n }; e.onclick = () => openCard(p, n, x, y); drawn.push({ kind: 'pin', slug: p.slug, n }); }
-    if (lv !== 'country') hubStat = drawHubs(HR, rg, deg, Wd, Hd, fits, mark, (k, cls) => el(k, cls));
+    if (lv !== 'country' && !co) hubStat = drawHubs(HR, rg, deg, Wd, Hd, fits, mark, (k, cls) => el(k, cls));
     hidden += hubStat.hidden || 0;
-    for (const it of items) { const [x, y] = api.project(it.lon, it.lat, it.cc), w = 26 + it.name.length * 6.6 + String(it.n).length * 8 + (it.cc ? 22 : 0), h = it.cc ? 26 : 24; let X = x - w / 2, Y = y - h / 2, ok = fits(X, Y, w, h);
+    for (const it of co ? [] : items) { const [x, y] = api.project(it.lon, it.lat, it.cc), w = 26 + it.name.length * 6.6 + String(it.n).length * 8 + (it.cc ? 22 : 0), h = it.cc ? 26 : 24; let X = x - w / 2, Y = y - h / 2, ok = fits(X, Y, w, h);
       if (!ok && lv === 'pin') for (const [ox, oy] of [[0, -h - 22], [0, h + 22], [-w / 2 - 22, 0], [w / 2 + 22, 0]]) { if (fits(X + ox, Y + oy, w, h)) { X += ox; Y += oy; ok = true; break; } }   // beside the pins on its site
       if (!ok) { hidden++; continue; } mark(X, Y, w, h); pillSum += it.n;
       const e = el(it.k, it.cls); e.setAttribute('aria-label', `${it.name}, ${fmt(it.n, de())} ${api.pick('open roles', 'offene Stellen')}`);
@@ -328,6 +329,7 @@ export function init(api) {
     const hb = S.hub || {}, nl = (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country').length;
     $f.textContent = api.pick(`${f(nl)} labelled ${lv === 'country' ? 'countries' : 'hubs'}${hb.dots ? `, ${f(hb.dots)} smaller hubs as unlabelled dots (hover or focus for the name)` : ''}${S.hidden ? `, ${f(S.hidden)} more kept off the map for room (all are in the list)` : ''}. Circle area = open roles. Pins mark verified exact sites only and show a company's open roles in all; every other employer stays in its hub's number.`,
       `${f(nl)} ${lv === 'country' ? 'Länder' : 'Knoten'} beschriftet${hb.dots ? `, ${f(hb.dots)} kleinere Knoten als Punkte ohne Beschriftung (Name per Hover oder Fokus)` : ''}${S.hidden ? `, ${f(S.hidden)} weitere aus Platzgründen nur in der Liste` : ''}. Kreisfläche = offene Stellen. Pins zeigen nur geprüfte genaue Standorte und alle offenen Stellen der Firma; jeder andere Arbeitgeber steht in der Zahl seines Knotens.`);
+    if (S.view === 'co') $f.textContent = api.pick('Companies view: each dot on the map is a company location (headquarters or branch) in the colour chosen under Colour; overlapping dots are one circle with their number, which splits as you zoom in. The list counts open roles by place.', 'Firmenansicht: jeder Punkt auf der Karte ist ein Firmenstandort (Sitz oder Niederlassung) in der unter Farbe gewählten Farbe; überlappende Punkte sind ein Kreis mit ihrer Zahl, der beim Hineinzoomen zerfällt. Die Liste zählt offene Stellen nach Ort.');
     if (mq.matches) panel.style.height = api.H() + 'px'; else { const sc = stage.querySelector('.atlas-scrub:not([hidden])'); panel.style.bottom = (sc ? sc.offsetHeight : 0) + 'px'; }
   }
 
@@ -355,9 +357,9 @@ export function init(api) {
   // ---- the address: #v=lat,lon,deg&f=<chips>&hn=0&logos=0&pin=<slug>
   const chips = () => [...document.querySelectorAll('#atlas-fields button[aria-pressed="true"]')].map((b) => b.dataset.f).filter(Boolean);
   function syncHash() { if (!S.hashApplied || S.ht) return; S.ht = setTimeout(() => { S.ht = 0; const c = api.center(), q = [`v=${c[1].toFixed(3)},${c[0].toFixed(3)},${(+api.deg().toPrecision(3))}`]; const fs = chips(); for (const x of fs) q.push('f=' + encodeURIComponent(x));
-      if (!S.hn) q.push('hn=0'); if (!S.logos) q.push('logos=0'); if (S.pin) q.push('pin=' + encodeURIComponent(S.pin)); const h = '#' + q.join('&');
+      if (S.view === 'co') q.push('m=co'); if (!S.hn) q.push('hn=0'); if (!S.logos) q.push('logos=0'); if (S.pin) q.push('pin=' + encodeURIComponent(S.pin)); const h = '#' + q.join('&');
       if (h !== S.lastHash && h !== location.hash) { S.lastHash = h; try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* the address stays */ } } }, 300); }
-  function applyHash() { S.hashApplied = true; const h = location.hash.slice(1); if (!/(^|&)v=/.test(h)) return; S.lastHash = '#' + h; if (S.card && !/(^|&)pin=/.test(h)) closeCard(); const P = new URLSearchParams(h), v = (P.get('v') || '').split(',').map(Number);
+  function applyHash() { S.hashApplied = true; const h = location.hash.slice(1); if (api.setViewMode) api.setViewMode(/(^|&)m=co(&|$)/.test(h) ? 'co' : 'areas'); if (!/(^|&)v=/.test(h)) return; S.lastHash = '#' + h; if (S.card && !/(^|&)pin=/.test(h)) closeCard(); const P = new URLSearchParams(h), v = (P.get('v') || '').split(',').map(Number);
     if (P.get('hn') === '0') S.hn = false; if (P.get('logos') === '0') S.logos = false; sync();
     const wantF = new Set(P.getAll('f').map((x) => x.toLowerCase())); let clicked = 0;
     document.querySelectorAll('#atlas-fields button[data-f]').forEach((b) => { if (wantF.has(b.dataset.f.toLowerCase()) !== (b.getAttribute('aria-pressed') === 'true')) { b.click(); clicked++; } });
@@ -369,7 +371,7 @@ export function init(api) {
   const api2 = { tick(on) { S.on = !!on; layer.hidden = !on; panel.hidden = !on; wrap.classList.toggle('gp-off', !on); if (on) { if (!S.hashApplied) { applyHash(); } schedule(); } },
     state() { const rg = S.region || {}; return { level: S.level, deg: S.deg, region: rg.name, set: rg.set, employers: rg.e, roles: rg.n, tier: S.tier, hubCircles: true, hubs: S.hub ? { outDots: S.hub.outDots || 0, labels: S.hub.labels, dots: S.hub.dots, sum: S.hub.sum, inView: S.hub.inView, overCap: S.hub.over } : null, hubSum: S.hubSum, cross: S.cross, regions: (S.drawn || []).filter((d) => d.kind === 'region').length, dots: (S.drawn || []).filter((d) => d.kind === 'dot').length, labels: (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country').length, pills: (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country'), pins: (S.drawn || []).filter((d) => d.kind === 'pin'), pillSum: S.pillSum, hidden: S.hidden, listSum: S.listSum, listN: S.listN, parts: S.parts,
       world: S.rec ? { roles: S.rec.world.n, employers: S.rec.world.e.size, located: S.rec.located, none: S.rec.none, countrySum: [...S.rec.cc.values()].reduce((t, o) => t + o.n, 0), citySum: [...S.rec.city].reduce((t, n) => t + n, 0) } : null,
-      hiringNow: S.hn, logos: S.logos, card: S.card ? S.card.p.slug : null, pinsLoaded: S.pins.length, pinsDropped: S.pinsDropped || [], pinsAll: S.pinsAll, pinsWhy: S.pinsWhy || [], clusters: (S.drawn || []).filter((d) => d.kind === 'cluster').length, ms: Math.round(performance.now() - S.t0), renders: S.renders }; },
+      hiringNow: S.hn, logos: S.logos, view: S.view, card: S.card ? S.card.p.slug : null, pinsLoaded: S.pins.length, pinsDropped: S.pinsDropped || [], pinsAll: S.pinsAll, pinsWhy: S.pinsWhy || [], clusters: (S.drawn || []).filter((d) => d.kind === 'cluster').length, ms: Math.round(performance.now() - S.t0), renders: S.renders }; },
     fly: api.fly, openPin(slug) { const p = S.pins.find((x) => x.slug === slug); if (p) openCard(p, (S.rec || (S.rec = recount())).co.get(slug) || 0); },
     toggleHiring(v) { S.hn = !!v; sync(); schedule(); } };
   return api2;

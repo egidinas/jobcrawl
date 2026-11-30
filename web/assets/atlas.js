@@ -24,6 +24,9 @@ function coLogo(slug, name) {
   return `<span class="atlas-co-logo" aria-hidden="true"><img src="assets/company/${esc(slug)}.png" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;const s=this.parentElement;s.className='atlas-co-logo mono';s.style.setProperty('--h','${hue}');s.textContent='${esc(letters).replace(/'/g, '')}'"></span>`;
 }
 const cfg = await loadConfig();
+// the geography's view (owner 2026-11-30, item 15): 'areas' (the shading and the hubs, default) or 'co' (one dot per company location); #...&m=co in
+// the address, read here so the first paint is already the chosen view
+const GEO_VIEW0 = /(^#|&)m=co(&|$)/.test(location.hash) ? 'co' : 'areas';
 PF.setPersonas(cfg.personas);
 const K = PF.keys();
 const mount = document.getElementById('atlas-mount'); if (!mount) throw new Error('no #atlas-mount');
@@ -116,7 +119,7 @@ mount.innerHTML = `<div class="atlas-bar">
 </div>
 <details class="atlas-fieldbox" id="atlas-fieldbox" open><summary id="atlas-fields-sum"></summary><div class="atlas-fields" id="atlas-fields" role="group"></div></details>
 <div class="atlas-grid"><div>
-<div class="atlas-stage"><canvas id="atlas-cv" width="900" height="640"></canvas><div class="atlas-zoom"><button type="button" id="atlas-zin" aria-label="zoom in">+</button><button type="button" id="atlas-zout" aria-label="zoom out">−</button><button type="button" id="atlas-zreset" aria-label="whole map">⟲</button><button type="button" id="atlas-fs" aria-label="${esc(pick('Full screen', 'Vollbild'))}" title="${esc(pick('Full screen', 'Vollbild'))}">⛶</button><button type="button" id="atlas-save-img" aria-label="${esc(pick('Save as image', 'Als Bild speichern'))}" title="${esc(pick('Save as image', 'Als Bild speichern'))}">⤓</button></div><div class="atlas-scrub" id="atlas-scrub" hidden><button type="button" id="atlas-play" aria-label="${esc(pick('Play', 'Abspielen'))}" title="${esc(pick('Play through time', 'Durch die Zeit abspielen'))}">▶</button><input type="range" id="atlas-time" min="0" max="0" value="0" aria-label="${esc(pick('Time', 'Zeitpunkt'))}"><span class="tl-label" id="atlas-tlabel"></span><label><input type="checkbox" id="atlas-heat"> ${L('Hot and cold spots', 'Wo es wächst und schrumpft')}</label></div>${cfg.geomap ? `<div class="atlas-scrub" id="atlas-geo" hidden><span>${L('Distortion', 'Verzerrung')}</span><span class="atlas-seg" id="atlas-morph" role="group" aria-label="${esc(pick('Distortion by roles', 'Verzerrung nach Stellen'))}"><button type="button" data-t="0" aria-pressed="false" title="${esc(pick('The true map', 'Die echte Karte'))}">${L('Off', 'Aus')}</button><button type="button" data-t="0.5" aria-pressed="true" title="${esc(pick('Areas follow the roles in part: the unequal spread, with the shapes kept recognisable', 'Flächen folgen den Stellen zum Teil: die ungleiche Verteilung, die Formen bleiben erkennbar'))}">${L('Moderate', 'Mäßig')}</button><button type="button" data-t="1" aria-pressed="false" title="${esc(pick('Every area sized by its share of the roles', 'Jede Fläche nach ihrem Anteil an den Stellen'))}">${L('Full', 'Voll')}</button></span><span>${L('Branches', 'Standorte')}</span><span class="atlas-seg" id="atlas-branches" role="group"><button type="button" data-b="now" aria-pressed="true" title="${esc(pick('Where roles are open now', 'Wo Stellen offen sind'))}">${L('Open now', 'Offen')}</button><button type="button" data-b="file" aria-pressed="true" title="${esc(pick('Locations on file, also where nothing is open', 'Hinterlegte Standorte, auch ohne offene Stelle'))}">${L('On file', 'Hinterlegt')}</button><button type="button" data-b="past" aria-pressed="false" title="${esc(pick('Where the company had roles before', 'Wo das Unternehmen früher Stellen hatte'))}">${L('Past roles', 'Frühere')}</button></span><input type="range" id="atlas-morph-t" min="0" max="1" step="0.005" value="0.5" aria-label="${esc(pick('Distortion, from the true map to areas by roles', 'Verzerrung, von der echten Karte bis zu Flächen nach Stellen'))}"></div>` : ''}</div>
+<div class="atlas-stage"><canvas id="atlas-cv" width="900" height="640"></canvas><div class="atlas-zoom"><button type="button" id="atlas-zin" aria-label="zoom in">+</button><button type="button" id="atlas-zout" aria-label="zoom out">−</button><button type="button" id="atlas-zreset" aria-label="whole map">⟲</button><button type="button" id="atlas-fs" aria-label="${esc(pick('Full screen', 'Vollbild'))}" title="${esc(pick('Full screen', 'Vollbild'))}">⛶</button><button type="button" id="atlas-save-img" aria-label="${esc(pick('Save as image', 'Als Bild speichern'))}" title="${esc(pick('Save as image', 'Als Bild speichern'))}">⤓</button></div><div class="atlas-scrub" id="atlas-scrub" hidden><button type="button" id="atlas-play" aria-label="${esc(pick('Play', 'Abspielen'))}" title="${esc(pick('Play through time', 'Durch die Zeit abspielen'))}">▶</button><input type="range" id="atlas-time" min="0" max="0" value="0" aria-label="${esc(pick('Time', 'Zeitpunkt'))}"><span class="tl-label" id="atlas-tlabel"></span><label><input type="checkbox" id="atlas-heat"> ${L('Hot and cold spots', 'Wo es wächst und schrumpft')}</label></div>${cfg.geomap ? `<div class="atlas-scrub" id="atlas-geo" hidden><span>${L('Show', 'Zeige')}</span><span class="atlas-seg" id="atlas-gview" role="group" aria-label="${esc(pick('Map view', 'Kartenansicht'))}"><button type="button" data-v="areas" aria-pressed="${GEO_VIEW0 !== 'co'}" title="${esc(pick('Areas shaded by open roles, with the hubs', 'Flächen nach offenen Stellen, mit den Zentren'))}">${L('Areas', 'Flächen')}</button><button type="button" data-v="co" aria-pressed="${GEO_VIEW0 === 'co'}" title="${esc(pick('One dot per company location, in the colour chosen under Colour', 'Ein Punkt je Firmenstandort, in der unter Farbe gewählten Farbe'))}">${L('Companies', 'Firmen')}</button></span><span>${L('Distortion', 'Verzerrung')}</span><span class="atlas-seg" id="atlas-morph" role="group" aria-label="${esc(pick('Distortion by roles', 'Verzerrung nach Stellen'))}"><button type="button" data-t="0" aria-pressed="false" title="${esc(pick('The true map', 'Die echte Karte'))}">${L('Off', 'Aus')}</button><button type="button" data-t="0.5" aria-pressed="true" title="${esc(pick('Areas follow the roles in part: the unequal spread, with the shapes kept recognisable', 'Flächen folgen den Stellen zum Teil: die ungleiche Verteilung, die Formen bleiben erkennbar'))}">${L('Moderate', 'Mäßig')}</button><button type="button" data-t="1" aria-pressed="false" title="${esc(pick('Every area sized by its share of the roles', 'Jede Fläche nach ihrem Anteil an den Stellen'))}">${L('Full', 'Voll')}</button></span><span>${L('Branches', 'Standorte')}</span><span class="atlas-seg" id="atlas-branches" role="group"><button type="button" data-b="now" aria-pressed="true" title="${esc(pick('Where roles are open now', 'Wo Stellen offen sind'))}">${L('Open now', 'Offen')}</button><button type="button" data-b="file" aria-pressed="true" title="${esc(pick('Locations on file, also where nothing is open', 'Hinterlegte Standorte, auch ohne offene Stelle'))}">${L('On file', 'Hinterlegt')}</button><button type="button" data-b="past" aria-pressed="false" title="${esc(pick('Where the company had roles before', 'Wo das Unternehmen früher Stellen hatte'))}">${L('Past roles', 'Frühere')}</button></span><input type="range" id="atlas-morph-t" min="0" max="1" step="0.005" value="0.5" aria-label="${esc(pick('Distortion, from the true map to areas by roles', 'Verzerrung, von der echten Karte bis zu Flächen nach Stellen'))}"></div>` : ''}</div>
 <p class="atlas-note atlas-strip" id="atlas-strip" hidden></p><p class="atlas-note" id="atlas-status">${L('Loading the roles…', 'Lade die Stellen …')}</p>
 <details class="atlas-shape${SHAPE ? '' : ' shape-off'}" id="atlas-shape">${SHAPE ? `<summary><strong>${L('Shape the map to you', 'Die Karte auf Sie zuschneiden')}</strong> <span class="atlas-note">${L('optional: a few statements, your CV, and the roles and companies you mark below', 'optional: ein paar Aussagen, Ihr CV und die Stellen und Firmen, die Sie unten markieren')}</span></summary>` : `<summary><strong>${L('Display options', 'Anzeigeoptionen')}</strong></summary>`}
 <div class="shape-body"><div class="personas" id="atlas-personas"></div><div class="prefs" id="atlas-prefs"></div>
@@ -796,7 +799,7 @@ function paintMap(ctx, P, o) {
 // open roles and the companies, each at its true position (t = 0) or at its cartogram position (t = 1, by roles: an area's size follows
 // its roles). The shapes' box at t is fitted to the map box (aspect kept, centred); every entity then takes the map units of the other views.
 let GEO = null, geoLoading = null;
-const geo = { t: 0.5, to: 0.5, mod: true, raf: 0, morph: false, lays: new Map(), data: new Map(), loading: new Map(), active: '', fade: null, fly: 0, dr: null };   // t: 0 the true map, 0.5 the moderate map, 1 by roles; mod: the file has the moderate map; morph: an animation runs (no labels meanwhile), heading to `to`
+const geo = { view: GEO_VIEW0, t: 0.5, to: 0.5, mod: true, raf: 0, morph: false, lays: new Map(), data: new Map(), loading: new Map(), active: '', fade: null, fly: 0, dr: null };   // t: 0 the true map, 0.5 the moderate map, 1 by roles; mod: the file has the moderate map; morph: an animation runs (no labels meanwhile), heading to `to`
 // geography pills and pins (atlas-geo-pills.js, loaded after the first geography draw): while on, the canvas leaves out its own area names, clusters and
 // company dots (the pills, pins, header and list name them). On when config.json says geo_pills: true, or on the internal (preview) build; ?pills=1 and
 // ?pills=0 decide for one visit. Off, or a module that does not load, keeps the classic labels.
@@ -1099,8 +1102,9 @@ function paintGeo(ctx, P, o) {
   if (deg < NE_DEG) neWant();
   if (PA.ready) for (const s of Lg.shapes) s.roles = shapeN(s);   // the counts of the place file (the cartogram keeps geomap's)
   // the areas fade to PlaceA's floor as the clusters take over (MapLibre zoom 7.5 to 8.5 on this canvas); clusters only on the true map
-  const clOn = !PILLS.on && PA.ready && trueMap && zc >= Acfg.clusterFrom, clW = clOn ? Math.max(0, Math.min(1, (zc - Acfg.clusterFrom) / (Acfg.clusterFull - Acfg.clusterFrom))) : 0, areaA = clOn ? Acfg.areaFloor + (1 - Acfg.areaFloor) * paSm(Acfg.clusterFull - zc) : 1;
-  const A0 = (T.glow ? 0.82 : 1) * areaA, fade = geo.fade && geoUni() ? Math.min(1, (performance.now() - geo.fade.t0) / 360) : 1, wOf = (sid) => GEO.scopes[sid].box[2] - GEO.scopes[sid].box[0];
+  const clOn = !PILLS.on && geo.view !== 'co' && PA.ready && trueMap && zc >= Acfg.clusterFrom, clW = clOn ? Math.max(0, Math.min(1, (zc - Acfg.clusterFrom) / (Acfg.clusterFull - Acfg.clusterFrom))) : 0, areaA = clOn ? Acfg.areaFloor + (1 - Acfg.areaFloor) * paSm(Acfg.clusterFull - zc) : 1;
+  const coMode = geo.view === 'co' && geoUni(); if (coMode) geoColAuto(Lg);
+  const A0 = (T.glow ? 0.82 : 1) * areaA * (coMode ? 0.4 : 1), fade = geo.fade && geoUni() ? Math.min(1, (performance.now() - geo.fade.t0) / 360) : 1, wOf = (sid) => GEO.scopes[sid].box[2] - GEO.scopes[sid].box[0];
   const vw = geoUni() ? geoView() : null, covers = !!(vw && Lg.box && vw.x - vw.w / 2 >= Lg.box[0] && vw.x + vw.w / 2 <= Lg.box[2] && vw.y - vw.w * H / W / 2 >= Lg.box[1] && vw.y + vw.w * H / W / 2 <= Lg.box[3]);
   const below = !geoUni() || covers ? [] : geo.t < 0.02 ? geoLevels().filter((sid) => sid !== Lg.sid && geo.data.has(sid) && (!Lg.box || wOf(sid) > Lg.box[2] - Lg.box[0])).reverse() : [];   // none when the level covers the view
   if (geoUni() && geo.fade && geo.fade.from !== Lg.sid && geo.data.has(geo.fade.from) && !below.includes(geo.fade.from)) below.push(geo.fade.from);
@@ -1155,14 +1159,19 @@ function paintGeo(ctx, P, o) {
   const clusters = clOn ? paClusters(zc) : [], one = (p) => !p.properties.cluster;   // up to zoom 11 every group of two or more roles is a cluster (one site included, as MapLibre's); beyond, the companies' dots
   const cRad = (n) => (n < 3 ? 9 : n < 10 ? 12 : n < 30 ? 15 : n < 100 ? 19 : n < 300 ? 24 : n < 1000 ? 30 : 36);
   PA.circles = clusters.filter((p) => !one(p)).map((p) => { const lon = p.geometry.coordinates[0], la = p.geometry.coordinates[1], r0 = la * Math.PI / 180, [X, Y] = paXY((lon + 180) / 360, (1 - Math.log(Math.tan(r0) + 1 / Math.cos(r0)) / Math.PI) / 2); return { x: X, y: Y, r: cRad(p.properties.point_count), n: p.properties.point_count }; });
-    const dotsOn = !PA.ready || !geoUni() || clOn, covered = (X0, Y0) => PA.circles.some((c) => (c.x - X0) ** 2 + (c.y - Y0) ** 2 <= (c.r + 2) ** 2);
+    const dotsOn = !PA.ready || !geoUni() || clOn || coMode, covered = (X0, Y0) => PA.circles.some((c) => (c.x - X0) ** 2 + (c.y - Y0) ** 2 <= (c.r + 2) ** 2);
   Lg.ents.forEach((e, k) => { e.ox = e.oy = 0; e.grp = null; e.noHit = false; if (e.place || !vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (!inBox(X0, Y0)) return;
     const linkedK = lw && lw[k] > 0; if (!linkedK && (!dotsOn || (clOn && covered(X0, Y0)))) { e.noHit = true; return; } nCo++;
     const key = dotsOn ? e.spot || k : k; let g = stacks.get(key); if (!g) stacks.set(key, g = []); g.push(k); });
   const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < 2.2;
   const hh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const G0 = [...stacks.values()].map((ks) => { const e = Lg.ents[ks[0]]; return { x: sx(e.x), y: sy(e.y), ks }; }).sort((p, q) => q.ks.length - p.ks.length);
-  const grps = []; if (SPLIT || !dotsOn) grps.push(...G0); else for (const g of G0) { const m = grps.find((q) => Math.abs(q.x - g.x) < 7 && Math.abs(q.y - g.y) < 7); if (m) m.ks.push(...g.ks); else grps.push({ x: g.x, y: g.y, ks: [...g.ks] }); }
+  // spots closer than MG px are one group (7 px; the companies view 12 px, so overlapping dots become one sized circle with their number); a grid of
+  // MG-px cells keeps it linear (thousands of companies)
+  const grps = [], MG = coMode ? 12 : 7; if (SPLIT || !dotsOn) grps.push(...G0); else { const cell = new Map(), ck = (x, y) => Math.floor(x / MG) + ',' + Math.floor(y / MG);
+    for (const g of G0) { let m = null; const cx0 = Math.floor(g.x / MG), cy0 = Math.floor(g.y / MG);
+      for (let dx = -1; dx <= 1 && !m; dx++) for (let dy = -1; dy <= 1 && !m; dy++) for (const q of cell.get((cx0 + dx) + ',' + (cy0 + dy)) || []) if (Math.abs(q.x - g.x) < MG && Math.abs(q.y - g.y) < MG) { m = q; break; }
+      if (m) m.ks.push(...g.ks); else { const q = { x: g.x, y: g.y, ks: [...g.ks] }; grps.push(q); const k2 = ck(g.x, g.y); (cell.get(k2) || cell.set(k2, []).get(k2)).push(q); } } }
   const plOf = new Map(); Lg.coAt.forEach((arr, pi) => arr.forEach((j) => plOf.set(j, pi)));
   const novas = [];
   const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2;
@@ -1185,10 +1194,12 @@ function paintGeo(ctx, P, o) {
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
     else { ctx.strokeStyle = b.col; ctx.lineWidth = 1.3; ctx.stroke(b.p); } }
   // the place points: a glow, the core in the colour of its leading company's type, the count inside once it is big enough
-  for (const G of novas) { const col = coTypeCol(Lg.ents[G.ks[0]]), r = Math.min(15, (3 + 1.4 * Math.sqrt(Math.max(1, G.tot))) * zd * 0.8), R = r * 2.6, gd = ctx.createRadialGradient(G.x, G.y, 0, G.x, G.y, R);
-    gd.addColorStop(0, col); gd.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.42; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(G.x, G.y, R, 0, 7); ctx.fill();
+  // the companies view: a group is sized by its companies (area ~ number), in the colour most of them have, with that number in it
+  const majCol = (G) => { const n = new Map(); let best = null, bn = 0; for (const k of G.ks) { const c = coTypeCol(Lg.ents[k]), v = (n.get(c) || 0) + 1; n.set(c, v); if (v > bn) { bn = v; best = c; } } return best; };
+  for (const G of novas) { const col = coMode ? majCol(G) : coTypeCol(Lg.ents[G.ks[0]]), r = coMode ? Math.min(22, 4 + 2.1 * Math.sqrt(G.ks.length)) : Math.min(15, (3 + 1.4 * Math.sqrt(Math.max(1, G.tot))) * zd * 0.8), R = r * 2.6, gd = coMode ? null : ctx.createRadialGradient(G.x, G.y, 0, G.x, G.y, R);
+    if (!coMode) { gd.addColorStop(0, col); gd.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.42; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(G.x, G.y, R, 0, 7); ctx.fill(); }   // the companies view: no glow (hundreds of groups)
     ctx.globalAlpha = 0.96; ctx.fillStyle = col; ctx.strokeStyle = bg; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(G.x, G.y, r, 0, 7); ctx.fill(); ctx.stroke();
-    if (screen && (G.tot >= 10 || G.ks.length >= 4)) { const t = String(G.tot || G.ks.length); ctx.save(); ctx.globalAlpha = 0.95; ctx.font = `700 ${Math.round(Math.max(9, Math.min(12, r * 0.95)))}px 'Hanken Grotesk', sans-serif`; ctx.textAlign = r >= 7 ? 'center' : 'left'; ctx.textBaseline = 'middle';
+    if (screen && (coMode ? G.ks.length >= 2 : G.tot >= 10 || G.ks.length >= 4)) { const t = String(coMode ? G.ks.length : G.tot || G.ks.length); ctx.save(); ctx.globalAlpha = 0.95; ctx.font = `700 ${Math.round(Math.max(9, Math.min(12, r * 0.95)))}px 'Hanken Grotesk', sans-serif`; ctx.textAlign = r >= 7 ? 'center' : 'left'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.fillStyle = r >= 7 ? '#fff' : ink; const tx = r >= 7 ? G.x : G.x + r + 3; ctx.strokeText(t, tx, G.y); ctx.fillText(t, tx, G.y); ctx.restore(); } }
   // the clusters, over the names (as map-proto, where MapLibre draws them over the area canvas)
   const drawClusters = () => { if (!PA.circles.length) return; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1211,7 +1222,7 @@ function paintGeo(ctx, P, o) {
   // the frame is kept for the view tween, except on the one zoomable map (it flies live; a copy of the canvas every frame slows the zoom)
   if (o.keep && !geoUni()) { const kf = base || (base = { c: document.createElement('canvas') }); kf.c.width = ctx.canvas.width; kf.c.height = ctx.canvas.height; kf.c.getContext('2d').drawImage(ctx.canvas, 0, 0); kf.z = { ...st.z }; }
   const counts = { areas: 0, places: pl.length, companies: nCo, lens: 0, fresh: 0, clusters: PA.circles.length, tier: paTier(deg), deg, dotsOn, clOn };
-  if (!light && PA.ready && geoUni()) { if (!PILLS.on) paNames(ctx, Lg, { deg, zc, areaA, screen, counts, trueMap }); }
+  if (!light && PA.ready && geoUni() && !coMode) { if (!PILLS.on) paNames(ctx, Lg, { deg, zc, areaA, screen, counts, trueMap }); }
   else if (!light) {
     const boxes = screen ? [[W - 56, 0, W, 180]] : [], lr = st.size * BW, lcx = sx(st.lens.x), lcy = sy(st.lens.y), inl = (e) => lr > 0 && (sx(e.x) - lcx) ** 2 + (sy(e.y) - lcy) ** 2 <= lr * lr, OPP = screen ? 8 * ts : 0;
     // label scale: a small map (a phone) gets smaller tags
@@ -1238,7 +1249,7 @@ function paintGeo(ctx, P, o) {
     // the areas are named, each once, at the level the view calls for: the continents on a world map, the countries on a continent, then the shapes the scope is
     // drawn in (states, districts). A name sits inside its area (in the middle of its shapes, weighted by their roles, else inside the one with most roles), with the number of companies in it
     // under it; an area too small on screen for its name has none. The companies are only their dots (their names come with the lens and the cards).
-    const level = geoLevel(Lg), ccOfId = (id) => String(id).slice(0, 2);
+    const level = geoLevel(Lg), ccOfId = (id) => String(id).slice(0, 2), lvOk = !coMode || level !== 'shape';
     const gkey = (s) => (level === 'continent' ? (CONTINENT[ccOfId(s.id)] ? 'k:' + CONTINENT[ccOfId(s.id)] : '') : level === 'country' ? 'c:' + ccOfId(s.id) : 's:' + s.id);
     const groups = new Map();
     for (const s of Lg.shapes) { if (!s.pr.length) continue; const key = gkey(s); if (!key) continue; let g = groups.get(key);
@@ -1252,7 +1263,7 @@ function paintGeo(ctx, P, o) {
     const tm = ctx.getTransform(), inGroup = (g, x, y) => g.shapes.some((sh) => ctx.isPointInPath(sh.path, tm.a * x + tm.e, tm.d * y + tm.f, 'evenodd'));   // the point is in device pixels
     const capA = Math.round((many ? 80 : 40) * ks);
     ctx.letterSpacing = (0.9 * tsl) + 'px';
-    for (const g of [...groups.values()].filter((x) => x.roles > 0 || x.cos > 0).sort((a, b) => b.roles - a.roles || b.cos - a.cos)) { if (counts.areas >= capA) break;
+    for (const g of [...groups.values()].filter((x) => lvOk && (coMode ? x.cos > 0 : x.roles > 0 || x.cos > 0)).sort((a, b) => (coMode ? b.cos - a.cos : b.roles - a.roles || b.cos - a.cos))) { if (counts.areas >= capA) break;
       const fs = Math.round(9 + Math.min(2, Math.log10(1 + g.roles + g.cos) * 0.7)), nm = nameOfGroup(g);   // small, like the page's text: 9 to 11 px
       const lines = wrapText(nm.toUpperCase(), 18, 2).map((t) => ({ t, fs, face: '600', alpha: 0.82, color: T.areaInk || ink }));
       if (g.cos) lines.push({ t: g.cos.toLocaleString() + ' ' + (g.cos === 1 ? pick('company', 'Firma') : pick('companies', 'Firmen')), fs: 8, face: '500', alpha: 0.7, color: T.subInk || ink });
@@ -1337,7 +1348,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
   let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2, x = an[0] + (p[0] - an[0]) * mid, y = an[1] + (p[1] - an[1]) * mid; if (inRings(s.mr, x, y)) lo = mid; else hi = mid; }
   lo *= 0.85; return [an[0] + (p[0] - an[0]) * lo, an[1] + (p[1] - an[1]) * lo]; }   // a step back from the outline, so it stays inside when drawn (rounded to pixels)
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
-const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
+const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
   project: (lon, lat, cc) => geoProject(lon, lat, cc),   // cc: the country the point belongs to (keeps it on that country's land under a distortion)
   center: () => { const v = geoView(); return [v.x * 360 - 180, 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * v.y)))]; },
   fly: (lon, lat, deg, instant) => { const F = geoFrame(), r = lat * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2, z1 = { s: Math.min(maxZoom(), 360 * W / (F.p * deg)), cx: 0.5 + (wx - F.mx) * F.p / BW, cy: 0.5 + (wy - F.my) * F.p / BH };
@@ -1355,7 +1366,7 @@ function renderGeoArea(pool) { const Lg = lay(), s = lensOn() ? geoShapeAt(Lg, s
 function geoStatus(res, P) { const Lg = P.Ly, c = res.counts;
   if (!Lg.shapes.length && !Lg.ents.length) return L('There is no geography for this area in the file.', 'Für diesen Bereich gibt es in der Datei keine Geografie.');
   const link = lnk && lnk.to === 'geo' ? L(' The link lights companies only: the data does not place roles in cities.', ' Die Verknüpfung hebt nur Firmen hervor: die Daten ordnen Stellen keinen Städten zu.') : '';
-  if (PA.ready && geoUni()) {
+  if (PA.ready && geoUni() && geo.view !== 'co') {
     const legend = paLegend(c.tier, c.clOn) + (c.dotsOn && c.companies ? geoLegend(Lg) : '');
     return legend + L(`Areas are shaded by their open roles per 1,000 km² on one scale for every country and level (shown above): the brighter, the more; grey, none. The hue marks the country; roles known only by their country are spread evenly over it. A name carries its count; "+N country-only" counts the roles that name only a country (a figure on the country, never a point). Zoom in for states and counties; from city level the roles gather into clusters with their number, and a company is a dot where no cluster covers it${c.dotsOn ? ` (${c.companies.toLocaleString()} shown, in the colour of its company type)` : ''}. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
       `Flächen sind nach ihren offenen Stellen je 1.000 km² auf einer Skala für alle Länder und Ebenen schattiert (oben gezeigt): je heller, desto mehr; grau: keine. Der Farbton kennzeichnet das Land; Stellen nur mit Land sind gleichmäßig darüber verteilt. Ein Name trägt seine Zahl; „+N nur Land“ zählt die Stellen, die nur ein Land nennen (eine Zahl am Land, nie ein Punkt). Für Bundesländer und Kreise hineinzoomen; ab Stadtebene sammeln sich die Stellen in Gruppen mit ihrer Zahl, und eine Firma ist ein Punkt, wo keine Gruppe sie verdeckt${c.dotsOn ? ` (${c.companies.toLocaleString('de-DE')} gezeigt, in der Farbe ihres Unternehmenstyps)` : ''}. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link
@@ -1363,6 +1374,13 @@ function geoStatus(res, P) { const Lg = P.Ly, c = res.counts;
   return geoLegend(Lg) + '<br>' + L(`${c.companies.toLocaleString()} companies shown. Areas are named at the level of the view (continents, countries, states, districts) with the companies in them; zoom in for finer areas. A company is a dot at its headquarters and at each branch, in the colour of its company type: filled with open roles (larger with more), a ring without. Grey areas have no open role. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
     `${c.companies.toLocaleString('de-DE')} Firmen gezeigt. Flächen sind auf der Ebene der Ansicht benannt (Kontinente, Länder, Bundesländer, Kreise), mit den Firmen darin; für feinere Flächen hineinzoomen. Eine Firma ist ein Punkt an ihrem Sitz und an jedem Standort, in der Farbe ihres Unternehmenstyps: gefüllt mit offenen Stellen (größer mit mehr), ein Ring ohne. Graue Flächen haben keine offene Stelle. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link; }
 function geoBar() { const el = $('atlas-geo'); if (el) el.hidden = st.mode !== 'geo'; }
+// the companies view colours by company type, unless no company on the map has one yet (the type field of company-types.json is still empty): then by
+// domain, once, while the Colour control is untouched
+function geoColAuto(Lg) { if (geo.colAuto || !CT || !CT.ids || !Lg.ents.length) return; geo.colAuto = true; const sel = $('atlas-cocol'); if (!sel || sel.value !== 'type' || geo.colTouched) return;
+  if (!Lg.ents.some((e) => !e.place && CT.ids[e.slug] && CT.ids[e.slug][0])) { sel.value = 'domain'; syncPills(); } }
+// switch the geography's view (the buttons, the pills module's address): areas or companies
+function geoSetView(v) { v = v === 'co' ? 'co' : 'areas'; if (geo.view === v) return; geo.view = v; hidePop();
+  document.querySelectorAll('#atlas-gview button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); if (st.mode === 'geo') { draw(); resample(); } }
 function geoStop() { if (geo.raf) cancelAnimationFrame(geo.raf); geo.raf = 0; geo.morph = false; }
 function geoSetT(t) { geo.t = Math.max(0, Math.min(1, t)); geoMarks(); draw(); }
 function geoMarks() { const sl = $('atlas-morph-t'); if (sl) sl.value = String(geo.t);
@@ -1387,7 +1405,7 @@ function fitGeo() { if (geoUni() && !geoTouched) { const hv = geoHashView(); if 
 
 function draw() {
   syncPills();
-  if ($('atlas-cocol-ctl')) $('atlas-cocol-ctl').hidden = st.mode !== 'geo' || !CT;
+  if ($('atlas-cocol-ctl')) $('atlas-cocol-ctl').hidden = st.mode !== 'geo' || !CT || (PILLS.on && geo.view !== 'co');   // the colour of the company dots: with the pills only in the companies view
   sizeCanvas();
   if (anim && anim.setting) { prepare(THEMES[themeFor()]); return; }   // a change of view is setting the view: its frames come from the bitmaps (see viewChange)
   if (anim && anim.light) { tweenDraw(); return; }
@@ -2244,7 +2262,7 @@ const endPtr = (e) => { touches.delete(e.pointerId); if (pinch) { if (touches.si
   if (!drag) return; const [px, py] = ptr(e), tap = drag.moved < 5, k = tap ? hitAt(px, py) : -1, kind = drag.kind; drag = null;
   if (k >= 0 && st.mode === 'geo' && lay().ents[k].grp) { const vd = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s); zoomTo(st.z.s * Math.max(2, vd / 1.9), px, py); return; }   // a place point: zoom in until it splits
   const e0 = k >= 0 ? lay().ents[k] : null; if (k >= 0 && !e0) { draw(); return; }
-  if (k >= 0) { const id = e0.id; if (hk.own) { emit('tap', { id, mode: st.mode }); return; } showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus); the lens stays where it is
+  if (k >= 0) { const id = e0.id; if (hk.own && st.mode !== 'geo') { emit('tap', { id, mode: st.mode }); return; } showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus; the geography's company dots always their card); the lens stays where it is
   if (tap) emit('tap', { id: null, mode: st.mode });
   if (tap) hidePop();
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
@@ -2317,6 +2335,7 @@ mount.addEventListener('click', (e) => {
   else if (b.id === 'atlas-shuffle') resample();
   else if (b.id === 'atlas-play') tlPlay();
   else if (b.closest('#atlas-morph')) geoPlay(+b.dataset.t);
+  else if (b.closest('#atlas-gview')) geoSetView(b.dataset.v);
   else if (b.closest('#atlas-branches')) viewChange(() => { const k = b.dataset.b; if (st.branches.has(k)) st.branches.delete(k); else st.branches.add(k); b.setAttribute('aria-pressed', String(st.branches.has(k))); resample(); });
   else if (b.classList.contains('hd')) { const li = b.closest('li'), id = li.dataset.id, on = li.classList.toggle('open'); b.setAttribute('aria-expanded', String(on)); if (on) st.open.add(id); else st.open.delete(id); fillRole(li); }
   else if (b.classList.contains('atlas-pop-x')) { hidePop(); draw(); }
@@ -2365,7 +2384,7 @@ $('atlas-scope').addEventListener('change', (e) => { if (st.mode === 'geo' && ge
   resample(); }); });
 const lensHead = () => { $('atlas-in').textContent = lensOn() ? pick('In the lens', 'In der Lupe') : pick('In view', 'Im Blick'); };
 $('atlas-size').addEventListener('change', (e) => { st.size = +e.target.value; lensHead(); resample(); });
-$('atlas-cocol').addEventListener('change', () => draw());   // the geography's company colours: type, domain or hiring
+$('atlas-cocol').addEventListener('change', () => { geo.colTouched = true; draw(); });   // the geography's company colours: type, domain or hiring
 if (cfg.geomap) { const sl = $('atlas-morph-t'); sl.addEventListener('input', (e) => { geoStop(); geoSetT(+e.target.value); }); sl.addEventListener('pointerdown', () => geoStop()); }
 if (TL) { $('atlas-time').addEventListener('input', (e) => { tlStop(); setScrub(+e.target.value); }); ['pointerdown', 'keydown'].forEach((ev) => $('atlas-time').addEventListener(ev, () => tlStop())); }
 window.addEventListener('storage', () => { ratings = loadRatings(); prefVals = getJ(K.prefs, {}); cvEmb = getJ(K.cv, null); renderPersonas(); renderPrefs(); renderCv(); computeTaste(); draw(); });
@@ -2416,7 +2435,7 @@ if (CAM) window.jobcrawlPlace = { camera: ({ lon, lat, deg }) => { cancelAnimati
     return { sel: D.nSel, cnt: { ...D.cnt }, coOnlyDE: D.coOnly.DE || 0, inView: paInView(), deg: geoDeg(), zoom: paZoom(geoDeg()), tier: paTier(geoDeg()), detail: PA.detail, missing: D.missing, surface: PA.pv.surface, built: PA.pv.built,
       compare: PA.pv.compare || null, bavaria: u('state', 'DE2'), oberbayern: null, munich: u('county', 'DE212'), munichLand: u('county', 'DE21H'), germany: u('country', 'DE'), singapore: u('country', 'SG'), sgCountryOnly: D.coOnly.SG || 0, clusters: PA.circles.length, labels: PA.lastLabels || [],
       deCountiesInScope: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))), deCountiesMissing: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))).filter((id) => PA.detail && !PA.n.has('county:' + id)) }; } };
-window.jobcrawlAtlas = { renderImage, setView, ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), pa: () => PA, geoLay: () => lay(),
+window.jobcrawlAtlas = { renderImage, setView, ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), pa: () => PA, geoLay: () => lay(), shown: (k) => !!vis[k], hitAt: (x, y) => hitAt(x, y),
   ne: () => (PA.ready ? { loaded: [...(PA.M.GEO.neLoaded || [])], drawn: [...PA.ne], log: PA.neLog, stats: PA.D.neStats || null, regions: (PA.M.GEO.regions || []).length, gen: PA.neGen } : null), pills: () => (PILLS.mod ? PILLS.mod.state() : null), pillsApi: () => PILLS.mod, geo: { t: () => geo.t, set: (t) => { geoStop(); geoSetT(t); }, play: (to) => geoPlay(to), loaded: () => !!GEO }, link: () => (lnk ? { from: lnk.from, to: lnk.to, n: lnk.n, lit: lnk.lit, maxShare: lnk.maxShare, sim: !!lnk.sim, picked: !!lnk.picked, empty: lnk.empty, top: lnk.top } : null), lastRender: () => lastRender, view: () => ({ W, H, BW, BH, z: { ...st.z } }),
   lens: () => ({ x: st.lens.x, y: st.lens.y, size: st.size }), inLens: () => inLens(), pointAt: (k) => { const e = lay().ents[k]; return e ? [sx(e.x), sy(e.y)] : null; },
   timeline: () => (TL ? { steps: TL.steps.length, kind: TL.kind, idx: scrub.idx, tm: scrub.tm, end: TL.end, records: TLN } : null), scrubTo: (i) => { tlStop(); setScrub(i); }, play: () => tlPlay(), heatMean: (c) => heatMeanOf(c), heatOn: (on) => { $('atlas-heat').checked = !!on; draw(); }, layer: () => { const Ly = lay(); return { n: Ly.ents.length, embers: Ly.ents.filter((e) => e.ember).length }; }, heatCells: () => { if (!lastHeat) return null; let mx = 0, big = 0, pos = 0, neg = 0; for (const v of lastHeat.sc) { const m = Math.abs(v); if (m > mx) mx = m; if (m >= 0.05) { big++; if (v > 0) pos++; else neg++; } } return { cells: lastHeat.sc.length, max: +mx.toFixed(3), warm: pos, cool: neg }; } };
