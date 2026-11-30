@@ -1,4 +1,4 @@
-// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 91af191ff8 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
+// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit c018fe762b (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
 // Places base for the transitions page, in the look of the site's geography page (atlas-geography.html, neon theme): flat OKLCH area fills
 // ranked by posting density (deep blue = few, magenta, amber = many), thin borders, rivers, names with counts. Drawn on a 2D canvas behind
 // the transparent MapLibre canvas with the map's own projection. Painting and tokens follow paintGeo / geoLayer in
@@ -330,12 +330,12 @@ const PlaceData = (function () {
     return { ownMoved: moved, ownForeign: foreign };
   }
   // the Natural Earth detail decides (geobase loadCountryDetail -> GEO.neCc): a located posting whose own position lies in a loaded country's outline
-  // belongs to that country (a row with no country gets one; one that declares the neighbour moves over only from 2 km inside) and is drawn at its own position again
+  // is drawn at its own position again (its country stays the one the place file gives: no fill, no move across a border)
   // (snapOwn moved points that the coarse outline left at sea, e.g. Penang or Woodlands). D.neStats: the totals over all loaded countries.
   function applyCountryDetail(D, GEO) {
     if (!GEO.neCc || !D.lon0) return null; const was = D.ccWas || (D.ccWas = new Map()); let restored = 0;
     for (let i = 0; i < D.N; i++) { const c = GEO.neCc[i]; if (!c || D.cat[i] !== 1) continue;
-      if (D.cc[i] !== c) { if (!was.has(i)) was.set(i, D.cc[i]); D.cc[i] = c; }
+      // the country stays the posting's own (owner 30 Nov, one-count rule: a total must not change when a detail file loads); only the position is restored
       if (D.lon[i] !== D.lon0[i] || D.lat[i] !== D.lat0[i]) { D.lon[i] = D.lon0[i]; D.lat[i] = D.lat0[i]; restored++; } }
     const o = { changed: 0, filled: 0, restored: (D.neStats ? D.neStats.restored : 0) + restored, pairs: {} };
     for (const [i, w] of was) { if (w === D.cc[i]) continue; if (w) o.changed++; else o.filled++; const k = (w || '-') + '>' + D.cc[i]; o.pairs[k] = (o.pairs[k] || 0) + 1; }
