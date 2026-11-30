@@ -28,7 +28,7 @@ import { harvestTable } from './providers-extra.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir } from './profile.mjs';
 import { UA, setUserAgent } from './useragent.mjs';
 import { configurePolicy, policyFromProfile, installGuard } from './policy.mjs';
-import { fold, stripLegal, stripMore, sigTokens, recKey, acronym, domainOf, domainStem, verify, boardKey, trackedIndex, trackedAs, websiteCandidates, titleMatches } from './resolve-match.mjs';
+import { fold, words, LEGAL, GENERIC, stripLegal, stripMore, sigTokens, recKey, acronym, domainOf, domainStem, verify, boardKey, trackedIndex, trackedAs, websiteCandidates, titleMatches } from './resolve-match.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
