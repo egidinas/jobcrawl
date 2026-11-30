@@ -17,7 +17,7 @@ export const FIXTURE_ENV = { usajobs: { USAJOBS_KEY: 'fixture-key', USAJOBS_EMAI
 
 /** The fixture's kind from its tape: 'tape' (recorded from a public board), or 'synthetic' with the reason no live recording exists
  *  (tape.exempt: robots.txt disallows the endpoint, a WAF or login wall, an API key, or no public board with postings was found). */
-export const fixtureKind = (tape) => (tape.synthetic ? { kind: 'synthetic', why: tape.exempt ?? '' } : { kind: 'tape', why: '' });
+export const fixtureKind = (tape) => (tape.synthetic ? { kind: 'synthetic', why: tape.exempt ?? '' } : { kind: 'tape', why: tape.recorded_from === 'raw-capture' ? 'saved answers of the live crawl' : '' });
 
 export const fixturePath = (id) => join(FIXTURE_DIR, `${id}.json.gz`);
 export const hasFixture = (id) => existsSync(fixturePath(id));

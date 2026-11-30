@@ -1154,7 +1154,7 @@ export const providers = {
     async fetch(slug, entry = {}) {
       const queries = entry.queries && entry.queries.length ? entry.queries : ['laser', 'optical', 'photonics', 'cleanroom', 'test'];
       const seen = new Map();
-      let answered = 0;   // queries that answered with the expected JSON array (an empty one is a genuine empty board)
+      let answered = 0, last = null;   // queries that answered with the expected JSON array (an empty one is a genuine empty board)
       for (const q of queries) {
         try {
           const res = await get(`https://jobs-in-photonics.com/wp-json/wp/v2/jobs?search=${encodeURIComponent(q)}&per_page=30`);
@@ -1199,9 +1199,9 @@ export const providers = {
               });
             }
           }
-        } catch {}
+        } catch (e) { last = e; }
       }
-      if (!answered) throw new Error('jobsinphotonics: unexpected answer (no query returned the job list)');
+      if (!answered) throw last instanceof PolicyError ? last : new Error('jobsinphotonics: unexpected answer (no query returned the job list)');
       return [...seen.values()];
     },
   },
@@ -1395,7 +1395,7 @@ export const providers = {
     async fetch(slug = '338', entry = {}) {
       const queries = entry.queries && entry.queries.length ? entry.queries : ['optical', 'laser', 'spacecraft', 'payload', 'cleanroom', 'thermal', 'cryogenic', 'satellite'];
       const seen = new Map();
-      let answered = 0;   // queries that returned the expected job list (an empty one is a genuine empty board)
+      let answered = 0, last = null;   // queries that returned the expected job list (an empty one is a genuine empty board)
       for (const q of queries) {
         try {
           const res = await fetch(`https://api.getro.com/api/v2/collections/${slug}/search/jobs`, {
@@ -1427,9 +1427,9 @@ export const providers = {
               });
             }
           }
-        } catch {}
+        } catch (e) { last = e; }
       }
-      if (!answered) throw new Error('spacecapital: unexpected answer (no query returned the job list)');
+      if (!answered) throw last instanceof PolicyError ? last : new Error('spacecapital: unexpected answer (no query returned the job list)');
       return [...seen.values()];
     },
     async fetchDescription(job) {

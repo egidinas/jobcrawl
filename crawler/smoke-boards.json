@@ -412,8 +412,8 @@
   },
   "hireclick": {
    "board": {
-    "name": "Drive",
-    "careers_url": "https://drive.hireclick.com/jobboard/",
+    "name": "30hop",
+    "careers_url": "https://30hop.hireclick.com/jobboard/",
     "provider": "hireclick"
    }
   },

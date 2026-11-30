@@ -82,8 +82,7 @@ export async function runSmoke({ boards, out, only = null, read = readBoard, now
     if (!spec?.board) {
       const reason = spec?.exempt ?? 'no board in the smoke list';
       rows[id] = { skipped: true, reason };
-      status.providers[id] = { ...(status.providers[id] ?? {}), status: status.providers[id]?.status ?? 'no-board', reason };
-      log(`[${n}/${list.length}] ${id}: skipped (${reason})`);
+      status.providers[id] = { ...(status.providers[id] ?? {}), status: 'no-board', reason };   // a board removed from the list stops counting
       continue;
     }
     let row;

@@ -77,7 +77,7 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
 ### Provider coverage and smoke (R2)
 - **Fixtures for all 127 providers** (`crawler/tests/fixtures/providers/<id>.json.gz`, tapes of one public board each, recorded by `scripts/record_provider_fixtures.mjs`:
   robots.txt strict, the crawler's User-Agent, about one request a second, no credentials; trimmed to a few postings) read through `core/run-board.mjs`
-  with no network (`crawler/tests/provider-fixtures.test.mjs`). 92 are recordings; 35 are synthetic with an explicit reason (robots.txt disallows the
+  with no network (`crawler/tests/provider-fixtures.test.mjs`). 103 are recordings (11 of them from the live crawl's saved answers, `scripts/tape_from_raw.mjs`); 24 are synthetic with an explicit reason (robots.txt disallows the
   endpoint, WAF or login wall, API key, no board with postings). `scripts/provider_coverage.mjs` lists the gaps.
 - **An unreadable board throws**: the same test serves a 200 HTML maintenance page for every request; the read must fail. 62 providers returned an empty
   list as success and now check the platform's markup first (`crawler/parse-guard.mjs`); a genuine empty board still reads `[]`.
