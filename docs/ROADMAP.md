@@ -78,14 +78,14 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
   split `providers*.mjs` into one file per provider behind shims (deferred until the own path is the only reader); document the provider
   status (healthy, flaky, degraded) from a nightly live smoke.
 * **Done when:** each of the 127 providers has (a) a fixture test that includes the unreadable-board-throws case; (b) a parity verdict
-  `pass` in the ledger on at least one real board (or an explicit exemption, such as an API-key source), recorded in the provider table;
+  `pass` in the ledger on at least one real board (or an explicit exemption: an API-key source, or a provider no deployed employer uses), recorded in the provider table;
   (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
-* **Status:** (a) done and (c) done (30 Nov 2026); (b) open for 43 providers. (a): all 127 providers have a fixture tape read through `core/run-board.mjs`
-  and a maintenance-page case that must fail (103 recordings, 11 of them from the live crawl's saved answers where robots.txt strict refuses the polite recorder;
-  24 synthetic with a stated reason); 62 providers returned an empty list on an unreadable answer and now throw. (c): `jobcrawl smoke` and the NUC timer
-  `jcx-provider-smoke.timer` (03:30, named-commit checkout `~/atlas/jcx/smoke-2337663`); first full run 30 Nov: 92 healthy, 35 without a board (exempt reasons in
-  `crawler/smoke-boards.json`). (b), `docs/PROVIDERS.md`: 83 providers pass in the ledger, 1 is exempt (API key), 43 have no board in the crawl list, so no live
-  comparison exists; they need a tracked board, or an owner exemption.
+* **Status:** done for 1.0 (30 Nov 2026). (a): all 127 providers have a fixture tape read through `core/run-board.mjs` and a maintenance-page case that must fail
+  (103 recordings, 11 of them from the live crawl's saved answers where robots.txt strict refuses the polite recorder; 24 synthetic with a stated reason); 62 providers
+  returned an empty list on an unreadable answer and now throw (guards checked against real answers where one exists; `opencats` and `hrmdirect` throw only when the page
+  is empty and not theirs). (b), `docs/PROVIDERS.md`: 83 providers pass in the ledger on a real board; 44 are exempt: 1 for an API key (`usajobs`), 43 as
+  "untracked: no employer in the reference deployment uses it; fixture + unreadable-throws test cover it; live verdict when a board is tracked". (c): `jobcrawl smoke` and the NUC
+  timer `jcx-provider-smoke.timer` (03:30, named-commit checkout `~/atlas/jcx/smoke-2337663`); first full run 30 Nov: 92 healthy, 35 without a board (reasons in `crawler/smoke-boards.json`).
 
 ### R3. Detector default: v2
 

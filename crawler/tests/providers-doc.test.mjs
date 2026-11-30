@@ -12,6 +12,6 @@ test('the verdict: exempt for an API key, untracked for no board, pass when one 
   const ledger = { providers: { a: { boards: 3, pass: 2, notpass: 0 }, b: { boards: 1, pass: 0, notpass: 1 } } };
   assert.equal(verdictOf('a', ledger).word, 'pass');
   assert.equal(verdictOf('b', ledger).word, 'open');
-  assert.equal(verdictOf('zzz', ledger).word, 'untracked');
+  assert.equal(verdictOf('zzz', ledger).kind, 'untracked');
   assert.equal(verdictOf('usajobs', ledger).word, 'exempt');
 });
