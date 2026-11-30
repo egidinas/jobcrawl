@@ -27,7 +27,7 @@
     { "id": "avature", "provider": "avature", "hosts": ["\\.avature\\.net$"], "cname": ["avature"], "markup": ["avature\\.net", "/careers/JobDetail/"], "slug": "origin" },
     { "id": "csod", "provider": "csod", "hosts": ["\\.csod\\.com$"], "cname": ["csod"], "markup": [], "slug": null },
     { "id": "join", "provider": "join", "hosts": ["^join\\.com$"], "cname": [], "markup": ["join\\.com/companies/"], "slug": null },
-    { "id": "recruitee", "provider": "recruitee", "hosts": ["\\.recruitee\\.com$"], "cname": ["recruitee"], "markup": ["recruitee-careers", "d10zminp1cyta8\\.cloudfront"], "slug": null },
+    { "id": "recruitee", "provider": "recruitee", "hosts": ["\\.recruitee\\.com$"], "cname": ["recruitee"], "markup": ["recruitee-careers", "d10zminp1cyta8\\.cloudfront", "recruiteecdn\\.com/image", "recruitee\\.customIntegrationsApi"], "slug": "origin" },
     { "id": "teamtailor", "provider": "teamtailor", "hosts": ["\\.teamtailor\\.com$"], "cname": ["teamtailor"], "markup": ["teamtailor-cdn\\.com", "assets\\.teamtailor"], "slug": "origin" },
     { "id": "odoo", "provider": "odoo", "hosts": ["\\.odoo\\.com$"], "cname": ["odoo"], "markup": ["o_website_hr_recruitment", "website_hr_recruitment"], "slug": null },
     { "id": "bamboohr", "provider": "bamboohr", "hosts": ["\\.bamboohr\\.com$"], "cname": ["bamboohr"], "markup": [], "slug": null },

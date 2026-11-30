@@ -2,6 +2,8 @@
 //   1 ats      a known ATS board the pages point at (every provider's detect() over the page URLs and markup)
 //   2 jsonld   schema.org JobPosting JSON-LD on the list page or on its posting pages (jsonld_direct), a job sitemap (sitemap), a job RSS feed
 //   4 dom      the page's repeated link group, read with regexes (paginated_list html) - on the raw HTTP HTML, as the crawl will see it
+//   4b page    the careers page read structurally every cycle (careers_page, crawler/careers-page.mjs): JSON-LD, microdata, embedded
+//              JSON, posting links titled by their headings, on-page postings under an open-positions heading; lists of 1-2 roles too
 //   3 xhr      (browser) the JSON response the rendered page loads its jobs from, replayed without the browser (paginated_list json)
 //   5 llm      (local model) which links are postings, turned into a step-4 configuration
 // Steps 4 runs before 3 because it needs no browser and the crawl can only use what plain HTTP returns; the method names keep the
@@ -10,6 +12,8 @@
 import { providers, parseJobPage } from '../providers.mjs';
 import { jobsFromJsonLd } from '../providers-generic.mjs';
 import { getPage, BudgetError, RobotsError } from './net.mjs';
+import { extractJobs, careersContext } from '../careers-page.mjs';
+import { websiteCandidates, titleMatches } from '../resolve-match.mjs';
 import { identifyPlatforms, cnameOf } from './platforms.mjs';
 import {
   atsFingerprints, careerLinks, listLinks, feedLinks, linkGroups, htmlListConfig, pagination, jobArrays, pagingParam, sitemapLocs,
@@ -17,7 +21,48 @@ import {
 } from './detect.mjs';
 
 const JOBPOSTING = /["']@type["']\s*:\s*\[?\s*["']JobPosting["']|itemtype=["']https?:\/\/schema\.org\/JobPosting["']/i;
-const GUESS = { DE: ['/karriere', '/jobs'], AT: ['/karriere', '/jobs'], CH: ['/karriere', '/jobs'], GER: ['/karriere', '/jobs'], FR: ['/carrieres'], NL: ['/vacatures'], SE: ['/lediga-jobb'] };
+const DISCOVERY_EXTRA = 8;   // requests on top of the site budget for discovery (website finder, home retry, related domains, guesses)
+const ROLE_ORDER = ['list', 'careers', 'careers-guess', 'posting-parent', 'list-llm', 'home'];
+// Common careers paths by language (from the country, else the top-level domain), then the international ones; at most 6 are tried.
+const GUESS_BY_LANG = {
+  de: ['/karriere', '/jobs', '/stellenangebote', '/karriere/stellenangebote', '/career'], fr: ['/carrieres', '/recrutement', '/fr/carrieres', '/emplois'],
+  it: ['/lavora-con-noi', '/carriere', '/it/lavora-con-noi'], es: ['/trabaja-con-nosotros', '/empleo', '/es/trabaja-con-nosotros'], pt: ['/carreiras'],
+  nl: ['/vacatures', '/werken-bij'], da: ['/karriere', '/job', '/ledige-stillinger'], sv: ['/karriar', '/lediga-jobb', '/jobb'], fi: ['/rekry', '/ura', '/tyopaikat'],
+  cs: ['/kariera', '/volna-mista'], pl: ['/kariera', '/praca'], ro: ['/cariere'], hu: ['/karrier', '/allasajanlatok'],
+};
+const LANG_OF = { DE: 'de', AT: 'de', CH: 'de', GER: 'de', LI: 'de', FR: 'fr', BE: 'fr', LU: 'fr', IT: 'it', ES: 'es', PT: 'pt', NL: 'nl', DK: 'da', NO: 'da', SE: 'sv',
+  FI: 'fi', CZ: 'cs', SK: 'cs', PL: 'pl', RO: 'ro', HU: 'hu' };
+export function guessPaths(country = '', homeUrl = '') {
+  const tld = hostOf(homeUrl).split('.').pop().toUpperCase();
+  const lang = LANG_OF[String(country).toUpperCase()] ?? LANG_OF[tld] ?? '';
+  return [...new Set([...(GUESS_BY_LANG[lang] ?? []), '/careers', '/jobs', '/career', '/join-us', '/en/careers', '/karriere'])].slice(0, 6);
+}
+/** jobs. / careers. (and karriere. on German-language domains) of the home page's registrable domain. */
+export function guessSubdomains(homeUrl) {
+  const d = regDomain(hostOf(homeUrl));
+  if (!d) return [];
+  return ['jobs', 'careers', ...(/\.(?:de|at|ch)$/.test(d) ? ['karriere'] : [])].map((s) => `https://${s}.${d}/`);
+}
+/** The other forms of an unreachable home page: with/without www, then http. */
+export function homeAlternatives(url) {
+  let u; try { u = new URL(url); } catch { return []; }
+  const alt = new URL(u.href); alt.host = u.host.startsWith('www.') ? u.host.slice(4) : `www.${u.host}`;
+  const http = new URL(u.href); http.protocol = 'http:';
+  return [alt.href, http.href].filter((x) => x !== u.href);
+}
+/** The careers page among a sitemap's URLs: the shortest path whose last segment is a careers word. */
+export function careersFromLocs(locs) {
+  const re = /^(?:karriere|careers?|jobs?|stellen(?:angebote)?|offene-stellen|join-?us|work-with-us|vacatures|carrieres|recrutement|lavora-con-noi|carriere|trabaja-con-nosotros|empleo|kariera|volna-mista|cariere|karrier|ledige-stillinger|werken-bij|vacancies|open-positions)$/i;
+  const hits = locs.map((u) => { try { return new URL(u); } catch { return null; } }).filter(Boolean)
+    .filter((u) => { const segs = u.pathname.split('/').filter(Boolean); return segs.length && segs.length <= 3 && re.test(segs[segs.length - 1].replace(/\.html?$/, '')); });
+  hits.sort((a, b) => a.pathname.length - b.pathname.length);
+  return hits[0]?.href ?? '';
+}
+/** A page on another domain is the same company's when it links to one of the company's domains or its title names the company. */
+export function relatedPage(p, domains, name) {
+  for (const m of String(p.html).matchAll(/href=["'](https?:\/\/[^"'/]+)/gi)) if (domains.has(regDomain(hostOf(m[1])))) return true;
+  return Boolean(name) && titleMatches(name, p.html);
+}
 const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`${what} timed out after ${ms} ms`)), ms))]);
 const normUrl = (u) => { if (!u) return ''; const s = /^https?:\/\//i.test(u) ? u : `https://${u}`; try { const x = new URL(s); x.hash = ''; return x.href; } catch { return ''; } };
 const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -32,6 +77,7 @@ export async function verifyEntry(entry, { minJobLike = 3, minItems = 1, timeout
   const probe = JSON.parse(JSON.stringify(entry));
   if (probe.list) probe.list.max_pages = Math.min(probe.list.max_pages ?? 1, 2);
   if (probe.provider === 'jsonld_direct' || probe.provider === 'sitemap') probe.max_jobs = 3;
+  if (probe.provider === 'careers_page') probe.max_pages = 2;
   const p = providers[probe.provider];
   if (!p) return { ok: false, error: `no provider ${probe.provider}` };
   try {
@@ -60,7 +106,8 @@ export async function profileSite(site, env) {
     started: new Date().toISOString(), steps: {}, method: null, verified: false, entry: null, items: 0, samples: [], reason: '', requests: 0, browser_requests: 0 };
   const steps = rec.steps;
   const pages = [];          // { url, html, role }
-  const website = normUrl(site.website), careersIn = normUrl(site.careers_url), postingIn = normUrl(site.posting_url);
+  let website = normUrl(site.website);
+  const careersIn = normUrl(site.careers_url), postingIn = normUrl(site.posting_url);
   // The employer's own domain is its website's; a careers URL from a lane only counts as one when there is no website (a lane's
   // careers_page can be another company's: "inno-spec" -> headwall.com).
   const domains = new Set((website ? [website] : [careersIn, postingIn]).filter(Boolean).map((u) => regDomain(hostOf(u))));
@@ -88,6 +135,21 @@ export async function profileSite(site, env) {
 
   try {
     // ---------- 0. the careers page (and the job list it links to) ----------
+    // Discovery does not give up after the first miss (owner 2026-11-30): a website found from the name, the home page over www/http,
+    // careers links onto a related domain, the sitemap's careers page, more common paths and careers subdomains. These requests come on
+    // top of the site budget (DISCOVERY_EXTRA, granted once), so the reading steps keep theirs.
+    let extra = false;
+    const more = () => { if (!extra) { extra = true; ctx.budget += DISCOVERY_EXTRA; } };
+    if (!website && !careersIn && !postingIn && site.name && env.findWebsite !== false) {
+      more();
+      for (const cand of websiteCandidates(site.name, site.country ?? '', 4)) {
+        const r = await getPage(`https://${cand}/`);
+        if (r.error === 'budget') break;
+        if (r.ok && r.html && titleMatches(site.name, r.html)) { website = normUrl(r.url || `https://${cand}/`); rec.website_found = website; break; }
+      }
+      if (website) domains.add(regDomain(hostOf(website)));
+      steps.website = website ? `ok:found ${hostOf(website)}` : 'fail:not_found';
+    }
     let landing = null;
     if (careersIn && (ownHost(hostOf(careersIn)) || atsFingerprints('', careersIn).length)) landing = await fetchPage(careersIn, 'careers');
     else if (careersIn) steps.careers_in = `skip:other_domain ${hostOf(careersIn)}`;
@@ -99,24 +161,68 @@ export async function profileSite(site, env) {
     }
     let home = null;
     if (!landing && (website || postingIn)) {
-      home = await fetchPage(website || new URL(postingIn).origin + '/', 'home');
+      const first = website || new URL(postingIn).origin + '/';
+      home = await fetchPage(first, 'home');
+      if (!home) {
+        // unreachable as given: the other www form, then plain http (TLS errors, www-only hosts, broken redirects)
+        more();
+        for (const alt of homeAlternatives(first)) { home = await fetchPage(alt, 'home'); if (home) { steps.home_retry = `ok:${alt}`; break; } }
+      }
       if (home?.robots) { rec.reason = 'robots'; steps.landing = 'fail:robots'; return rec; }
       if (!home) { rec.reason = 'homepage_failed'; steps.landing = 'fail:homepage_failed'; return rec; }
+      domains.add(regDomain(hostOf(home.url)));   // the home page's own domain after redirects (avantiplc.com -> avanti.space)
       if (!rec.name || /^\[?url\]?$/i.test(rec.name) || /^[a-z0-9-]+$/.test(rec.name.replace(/^[^:]+:\s*/, ''))) {
         const sn = home.html.match(/<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']{2,60})["']/i)?.[1];
         if (sn) rec.name_suggested = textOf(sn);
       }
       // the home page itself may already be the answer (an embedded ATS, JSON-LD postings): checked below like any page
       const links = careerLinks(home.html, home.url).filter((l) => l.score >= 2);
-      for (const l of links.slice(0, 2)) {
-        if (!ownHost(hostOf(l.url)) && !atsFingerprints('', l.url).length) continue;
-        landing = await fetchPage(l.url, 'careers');
-        if (landing && !landing.robots) break;
+      for (const l of links.slice(0, 3)) {
+        const h = hostOf(l.url);
+        const known = ownHost(h) || atsFingerprints('', l.url).length;
+        if (!known) more();
+        const p = await fetchPage(l.url, 'careers');
+        if (!p || p.robots) continue;
+        // a careers site on another domain (a group site, a careers domain) counts when it is the same company: it links back to the
+        // company's domain, or its title names the company
+        if (!known && !relatedPage(p, domains, site.name)) { steps.careers_link = `skip:unrelated ${h}`; pages.splice(pages.indexOf(p), 1); continue; }
+        if (!known) { domains.add(regDomain(h)); steps.careers_link = `ok:related ${h}`; }
+        landing = p;
+        break;
       }
-      if (!landing || landing.robots) {
-        for (const g of (GUESS[site.country] ?? ['/careers', '/karriere']).slice(0, 1)) {
-          landing = await fetchPage(new URL(g, home.url).href, 'careers-guess');
-          if (landing && !landing.robots) break;
+      if (!landing) {
+        // the sitemap's careers page, then common paths, then careers subdomains (each answer must be a careers page, not the home page)
+        more();
+        const origin = new URL(home.url).origin;
+        const tries = [];
+        try {
+          const rb = await env.net.robotsFor(origin);
+          const sm = robotsSitemaps(rb.txt).filter((u) => ownHost(hostOf(u)))[0] ?? `${origin}/sitemap.xml`;
+          const r = await getPage(sm);
+          if (r.ok && r.html) {
+            let { isIndex, locs } = sitemapLocs(r.html);
+            if (isIndex) {
+              const kid = locs.find((u) => /page|post|seite/i.test(u)) ?? locs[0];
+              const k = kid ? await getPage(kid) : null;
+              locs = k?.ok ? sitemapLocs(k.html).locs : [];
+            }
+            const c = careersFromLocs(locs.filter((u) => ownHost(hostOf(u))));
+            if (c) tries.push(c);
+          }
+        } catch (e) { if (e instanceof BudgetError) throw e; }
+        tries.push(...guessPaths(site.country, home.url).map((g) => new URL(g, home.url).href), ...guessSubdomains(home.url));
+        for (const t of [...new Set(tries)]) {
+          if (ctx.requests >= ctx.budget - 3) break;
+          const r = await getPage(t);
+          if (r.error === 'budget') break;
+          if (!r.ok || !r.html || !/html/i.test(r.type || 'html')) continue;
+          const path = new URL(r.url || t).pathname;
+          if ((path === '/' || path === '') && !/^(?:jobs|careers?|karriere)\./.test(hostOf(r.url || t))) continue;   // redirected home
+          if (!careersContext(r.html, r.url || t).any) continue;
+          landing = { url: r.url || t, requested: t, html: r.html, role: 'careers-guess' };
+          pages.push(landing); fetched.add(t); fetched.add(landing.url);
+          if (!ownHost(hostOf(landing.url))) domains.add(regDomain(hostOf(landing.url)));
+          break;
         }
       }
     }
@@ -266,6 +372,26 @@ export async function profileSite(site, env) {
       if (v.ok) return finish('dom', entry, v, v.n);
     }
     if (!domGroups.length) steps.dom = allGroups.length ? `fail:groups_not_job_like (best ${allGroups[0].titles.slice(0, 2).join(' | ').slice(0, 80)})` : 'fail:no_link_group';
+
+    // ---------- 4b. own-site careers page read structurally every cycle (careers_page: JSON-LD, microdata, embedded JSON, posting links
+    // under their headings, on-page postings under an open-positions heading); small lists of 1-2 roles included ----------
+    if (want('page')) {
+      const cands = pages.filter((p) => !/sitemap|posting|rss/.test(p.role)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+      for (const p of cands) {
+        const ex = extractJobs(p.html, p.url, { own: (h) => ownHost(h) });
+        if (!ex.jobs.length) continue;
+        // a home page is a list only with a careers section on it (an open-positions heading), never by its links alone
+        if (p.role === 'home' && !ex.context.section && !['jsonld', 'microdata'].includes(ex.method)) continue;
+        const entry = { name: site.name, careers_url: p.url, provider: 'careers_page', slug: p.url, method: ex.method };
+        const off = [...new Set(ex.jobs.map((j) => hostOf(j.url)).filter((h) => h !== hostOf(p.url) && regDomain(h) !== regDomain(hostOf(p.url))))];
+        if (off.length) entry.link_hosts = off;
+        const v = await verifyEntry(entry, { minJobLike: Math.min(3, ex.jobs.length), minItems: 1 });
+        steps.page = v.ok ? `ok:${ex.method} ${v.n} items` : `fail:${ex.method} ${v.error ?? `${v.jobLike}/${v.n} job-like`}`;
+        if (v.ok) return finish('page', entry, v, v.n);
+        break;
+      }
+      if (!steps.page) steps.page = 'fail:no_list';
+    }
     const inline = pages.flatMap((p) => inlineJsonJobs(p.html));
     if (inline.length) rec.inline_json = { n: inline[0].n, path: inline[0].path, titles: inline[0].titles };
 

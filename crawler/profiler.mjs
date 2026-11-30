@@ -3,7 +3,7 @@
 // so the regular crawl reads it over plain HTTP, with no browser and no model. Cascade and verification: crawler/profiler/cascade.mjs.
 //
 //   node crawler/profiler.mjs run --profile <dir> --input sites.jsonl --out report.jsonl [--log run.log] [--concurrency 4] [--limit N]
-//        [--budget 10] [--browser] [--llm http://127.0.0.1:8091] [--steps ats,jsonld,sitemap,rss,dom,xhr,llm] [--save-pages <dir>]
+//        [--budget 10] [--browser] [--llm http://127.0.0.1:8091] [--steps ats,jsonld,sitemap,rss,dom,page,xhr,llm] [--save-pages <dir>]
 //        [--date YYYY-MM-DD] [--no-resume]
 //   node crawler/profiler.mjs splice --profile <dir> --report report.jsonl [--companies <file>] [--date D] [--max N] [--replace] [--dry-run]
 //   node crawler/profiler.mjs reprofile-queue --profile <dir> [--data <dir>] --out sites.jsonl
@@ -55,7 +55,7 @@ async function run() {
   if (limit) sites = sites.slice(0, limit);
   const conc = Math.max(1, Number(opt('concurrency', 4)));
   const budget = Number(opt('budget', 10));
-  const steps = opt('steps') ? new Set(opt('steps').split(',')) : null;   // ats,jsonld,sitemap,rss,dom,xhr,llm (default: all)
+  const steps = opt('steps') ? new Set(opt('steps').split(',')) : null;   // ats,jsonld,sitemap,rss,dom,page,xhr,llm (default: all)
   const token = UA.match(/compatible;\s*([^;)]+)/)?.[1]?.trim() ?? 'jobcrawl';
   setCacheDir(mkdtempSync(join(tmpdir(), 'profiler-cache-')));   // verification runs keep no crawl state
   // the crawl policy (robots mode, opt-outs, login rules); its audit and flags go next to the report
@@ -124,7 +124,7 @@ function splice() {
   const added = [], skipped = {}, replaced = [];
   const REPLACE = flag('replace');
   const BOARD_KEYS = ['careers_url', 'provider', 'slug', 'list', 'job_url_pattern', 'url_pattern', 'link_hosts', 'jsonld_only', 'pages', 'sitemap', 'max_jobs',
-    'page_budget_ms', 'page_concurrency', 'api', 'feed_url', 'queries', 'search_text', 'filter_text', 'facets', 'region', 'profile'];
+    'page_budget_ms', 'page_concurrency', 'method', 'paginate', 'max_pages', 'api', 'feed_url', 'queries', 'search_text', 'filter_text', 'facets', 'region', 'profile'];
   const skip = (why, r) => { (skipped[why] ??= []).push(r.name); };
   const all = readJsonl(report);
   const latest = new Map();

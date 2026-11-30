@@ -6,7 +6,7 @@ import { isVendorHost } from './platforms.mjs';
 
 // Providers that are boards of many employers, search backends or config-driven: never the answer to "which ATS does this site use".
 export const NOT_AN_ATS = new Set(['spacecareers', 'spacecapital', 'spaceindividuals', 'jobsinphotonics', 'mycareersfuture', 'eures', 'usajobs',
-  'paginated_list', 'jsonld_direct', 'sitemap', 'jibe']);
+  'paginated_list', 'jsonld_direct', 'sitemap', 'jibe', 'careers_page']);
 
 export const decode = (s = '') => String(s)
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
@@ -26,22 +26,52 @@ export const hostOf = (u) => { try { return new URL(u).host.toLowerCase(); } cat
 
 // ---------- job-likeness ----------
 const TITLE_WORDS = /\b(?:engineer|ingenieur|entwickler|developer|techniker|technician|technologist|manager|leiter|leitung|head of|lead|director|specialist|spezialist|mitarbeiter|scientist|wissenschaftl|physicist|physiker|chemi(?:st|ker)|researcher|doktorand|postdoc|phd|praktik|werkstudent|intern(?:ship)?|student|abschlussarbeit|thesis|ausbildung|azubi|trainee|consultant|berater|analyst|architect|architekt|operator|bediener|mechani(?:ker|c)|elektroni(?:ker|c)|elektriker|mechatroni(?:ker|c)|designer|konstrukteur|officer|assistant|assistenz|sachbearbeiter|referent|kauf(?:mann|frau|leute)|administrator|programmer|programmierer|expert|experte|coordinator|koordinator|planner|planer|controller|buyer|einkäufer|einkaeufer|accountant|buchhalter|monteur|schlosser|fachkraft|fachinformatiker|meister|inspector|prüfer|pruefer|tester|qualit|software|hardware|firmware|embedded|devops|data|system|projekt|project|produkt|product|vertrieb|sales|marketing|recruit|personal|hr\b|professor|lecturer|dozent|pilot|avionic|machinist|welder|schweißer|lagerist|logisti|fertigung|produktion|production|service|support|associate|executive|counsel|jurist|legal)\b/i;
-const GENDER = /\((?:[mwfdx]\s*[/|,]\s*){1,3}[mwfdx]\)|\b[mwf]\/[mwf]\/[dx]\b|\(all genders?\)|\(gn\)|\(w\/m\/d\)/i;
+// (m/w/d), (w/m/x), (h/f), (h/f/x), (f/h), (m/v), (m/v/x), (m/ž), (k/m), (m/f/n) ...
+const GENDER = /\((?:[mwfdxhvžkn]\s*[/|,]\s*){1,3}[mwfdxhvžkn]\)|\b[mwf]\/[mwf]\/[dx]\b|\(all genders?\)|\(gn\)|\(w\/m\/d\)|\(mfd\)|\(mwd\)/i;
+// Job words of other European languages (stems matched at a word start; \b does not see accented letters): French, Italian, Spanish,
+// Portuguese, Dutch, Danish/Norwegian/Swedish, Finnish, Czech/Slovak, Polish, Romanian, Hungarian.
+const TITLE_WORDS_INTL = new RegExp(`(?:^|[^\\p{L}])(?:${[
+  'ingénieur', 'technicien', 'développeu', 'developpeu', 'chef de projet', "chef d'équipe", 'chargée? d', 'responsable', 'stagiaire', 'alternan', 'apprenti',
+  'comptable', 'directeur', 'directrice', 'opérat', 'soudeu', 'usineu', 'tourneu', 'fraiseu', 'conducteur', 'commerciale?', 'juriste', 'chercheu', 'doctorant',
+  'ingegner', 'tecnic[oa]', 'sviluppator', 'addett[oa]', 'impiegat[oa]', 'operai[oa]', 'stagist', 'tirocin', 'progettist', 'programmator', 'magazzinier', 'saldator',
+  'manutentor', 'ricercator', 'responsabile',
+  'ingenier[oa]', 'técnic[oa]', 'desarrollador', 'becari[oa]', 'prácticas', 'jefe de', 'jefa de', 'operari[oa]', 'programador', 'administrativ[oa]', 'investigador',
+  'engenheir', 'desenvolvedor', 'estagiári', 'estágio',
+  'medewerker', 'ontwikkelaar', 'stagiair', 'technicus', 'adviseur', 'beheerder', 'projectleider', 'teamleider', 'werkvoorbereider', 'onderzoeker',
+  'ingeniør', 'ingenjör', 'tekniker', 'udvikler', 'utvecklare', 'utvikler', 'medarbejder', 'medarbetare', 'medarbeider', 'konsulent', 'projektleder', 'prosjektleder',
+  'projektledare', 'montør', 'operatør', 'svejser', 'sveiser', 'indkøber', 'innkjøper', 'inköpare', 'forsker', 'forskare', 'lærling', 'praktikant',
+  'insinööri', 'kehittäjä', 'asiantuntija', 'tutkija', 'harjoittelija', 'päällikkö',
+  'inženýr', 'inžinier', 'vývojář', 'vývojár', 'programátor', 'specialista', 'vedoucí', 'pracovník', 'konstruktér', 'operátor', 'svářeč', 'účetní', 'stážist',
+  'inżynier', 'programista', 'specjalista', 'kierownik', 'pracownik', 'konstruktor', 'elektryk', 'księgow', 'stażyst',
+  'inginer', 'tehnician', 'cercetăt', 'cercetat', 'economist', 'asistent', 'assistente',
+  'mérnök', 'technikus', 'fejlesztő', 'munkatárs', 'vezető', 'ügyintéző', 'gyakornok', 'kutató',
+].join('|')})`, 'iu');
+// Person nouns at the end of a compound (Entwicklungsingenieur, Servicetechniker, Industritekniker, Montagemedarbejder, Kvalitetsingeniør).
+const ROLE_SUFFIX = /(?:ingenieur|ingenieurin|techniker|technikerin|mechaniker|mechatroniker|elektroniker|entwickler|entwicklerin|konstrukteur|monteur|monteurin|leiter|leiterin|planer|planerin|berater|beraterin|mitarbeiter|mitarbeiterin|fachkraft|referent|referentin|tekniker|teknikker|ingeniør|ingenjör|medarbejder|medarbetare|medarbeider|udvikler|utvikler|utvecklare|montør|operatør|mekaniker|elektriker|projektleder|projektledare|konsulent|ingenieur\(in\))(?=$|[^\p{L}])/iu;
 const NAV_TEXT = /^(?:jobs?|karriere|careers?|stellen(?:angebote)?|offene stellen|vacancies|join us|mehr(?: erfahren)?|weiterlesen|read more|more|details?|zur stelle|zum job|jetzt bewerben|bewerben|apply(?: now)?|learn more|view(?: job| all| details)?|show more|alle jobs|all jobs|see all|zurück|back|next|weiter|home|start(?:seite)?|kontakt|contact|impressum|datenschutz|privacy|login|anmelden|initiativbewerbung|unsolicited application|\d+)$/i;
-export const JOB_URL_TOKENS = /(?:^|[/_.?&=-])(?:jobs?|stellen\w*|stelle|karriere|careers?|positions?|vacanc(?:y|ies)|vacatures?|offene[-_]?stellen|jobangebot\w*|jobboerse|ausschreibung\w*|lediga[-_]?jobb|jobb|emplois?|offres?|posting|requisition|opening|jobid|job_id|stellenid|job-detail|jobdetail|apply|bewerb\w*|recruiting)(?:$|[/_.?&=-]|\d)/i;
+export const JOB_URL_TOKENS = /(?:^|[/_.?&=-])(?:jobs?|stellen\w*|stelle|karriere|careers?|positions?|vacanc(?:y|ies)|vacatures?|offene[-_]?stellen|jobangebot\w*|jobboerse|ausschreibung\w*|lediga[-_]?jobb|jobb|emplois?|offres?|posting|requisition|opening|jobid|job_id|stellenid|job-detail|jobdetail|apply|bewerb\w*|recruiting|lavora\w*|posizioni|carriere|carrera|empleos?|vacantes?|ofertas?|kariera|cariere|volna[-_]mista|volne[-_]pozice|pozice|praca|ledige[-_]stillinger|stillinger?|tyopaikat|vagas|werken[-_]bij|recrutement|candidatura)(?:$|[/_.?&=-]|\d)/i;
 
 /** 0..1: how much a text looks like a job title. */
 export function titleScore(t) {
   const s = String(t ?? '').replace(/\s+/g, ' ').trim();
   if (s.length < 5 || s.length > 160 || NAV_TEXT.test(s)) return 0;
   let v = 0.25;
-  if (TITLE_WORDS.test(s)) v += 0.5;
+  if (TITLE_WORDS.test(s) || TITLE_WORDS_INTL.test(s) || ROLE_SUFFIX.test(s)) v += 0.5;
   if (GENDER.test(s)) v += 0.4;
-  if (/[a-zäöü]{3,}/i.test(s) && s.split(' ').length <= 16) v += 0.1;
+  if (/\p{L}{3,}/u.test(s) && s.split(' ').length <= 16) v += 0.1;
   if (/cookie|newsletter|©|copyright|datenschutz|privacy|impressum/i.test(s)) v = 0;
   return Math.min(1, v);
 }
 export const isJobLike = (t) => titleScore(t) >= 0.6;
+
+// A role: a person noun (engineer, Leiter, stagiaire, inženýr ...) or a gender marker, not only a topic word (project, data, service,
+// quality, production), which product, project and news links share with job titles. careers-page.mjs requires it for small lists.
+const ROLE_WORDS = /\b(?:engineer|ingenieur|entwickler|developer|techniker|technician|technologist|manager|leiter(?:in)?|head of|lead|director|specialist|spezialist|mitarbeiter(?:in)?|scientist|wissenschaftl\w*|physicist|physiker|chemi(?:st|ker)|researcher|doktorand|postdoc|phd|praktikant\w*|praktikum|werkstudent\w*|intern(?:ship)?|abschlussarbeit|thesis|ausbildung|azubi|auszubildende\w*|trainee|consultant|berater|analyst|architect|architekt|operator|bediener|mechani(?:ker|c)|elektroni(?:ker|c)|elektriker|mechatroni(?:ker|c)|designer|konstrukteur|officer|assistant|assistenz|sachbearbeiter|referent|kauf(?:mann|frau|leute)|administrator|programmer|programmierer|expert|experte|coordinator|koordinator|planner|planer|controller|buyer|einkäufer|einkaeufer|accountant|buchhalter|monteur|schlosser|fachkraft|fachinformatiker|meister|inspector|prüfer|pruefer|tester|professor|lecturer|dozent|pilot|machinist|welder|schweißer|lagerist|executive|counsel|jurist|recruiter|representative|agent|clerk|nurse|driver|fahrer)\b/i;
+export const isRoleTitle = (t) => {
+  const s = String(t ?? '').replace(/\s+/g, ' ').trim();
+  return titleScore(s) >= 0.6 && (GENDER.test(s) || ROLE_WORDS.test(s) || TITLE_WORDS_INTL.test(s) || ROLE_SUFFIX.test(s));
+};
+export const hasGenderMarker = (t) => GENDER.test(String(t ?? ''));
 
 // ---------- 1. ATS fingerprint ----------
 /** Every URL a page mentions: href/src/action/data-* attributes and absolute URLs in inline scripts. */

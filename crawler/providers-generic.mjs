@@ -180,7 +180,78 @@ export const paginatedListConfig = `entry.list for provider "paginated_list":
   method, headers, body   request options; {page}/{offset} are substituted in url and body
   company_suffix          appended to the company field, e.g. "(via Board)" for a multi-employer board`;
 
+/** A page as text through the installed fetch (the crawl policy and egress guard), read up to maxBytes (a longer page is cut, not refused). */
+export async function readCapped(url, { timeoutMs = 20000, maxBytes = 3e6 } = {}) {
+  const res = await fetch(url, { headers: { 'user-agent': UA, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' }, redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) { try { await res.body?.cancel(); } catch { /* nothing to drop */ } throw new Error(`HTTP ${res.status} ${url}`); }
+  if (!res.body?.getReader) return { html: (await res.text()).slice(0, maxBytes), url: res.url || url };
+  const reader = res.body.getReader();
+  const chunks = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); n += value.length;
+    if (n >= maxBytes) { try { await reader.cancel(); } catch { /* already closed */ } break; }
+  }
+  return { html: Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(0, maxBytes).toString('utf8'), url: res.url || url };
+}
+
+export const careersPageConfig = `entry for provider "careers_page" (a company's own careers page, read structurally every cycle; crawler/careers-page.mjs):
+  slug         the careers list URL; required
+  method       the extractor the profiler verified: jsonld | microdata | embedded | links | headings (default: the first that yields)
+  pages        more list URLs (other languages, locations) read the same way
+  paginate     follow rel="next" / "Next" links (default true), up to max_pages (default 5)
+  link_hosts   hosts besides the page's registrable domain whose posting links count (a careers subdomain on another domain)
+  max_jobs     default 500`;
+
 export const genericProviders = {
+  careers_page: {
+    detect: () => null,
+    async fetch(slug, entry = {}) {
+      if (!/^https?:/.test(slug ?? '')) throw new Error(`careers_page: slug must be the careers list URL.\n${careersPageConfig}`);
+      const { extractJobs, nextPageUrl } = await import('./careers-page.mjs');
+      const { regDomain, hostOf } = await import('./profiler/detect.mjs');
+      const hosts = new Set([...(entry.link_hosts ?? [])].map((h) => String(h).toLowerCase()));
+      const doms = new Set([regDomain(hostOf(slug)), ...[...hosts].map(regDomain)]);
+      const own = (h) => hosts.has(h) || doms.has(regDomain(h));
+      const maxPages = entry.paginate === false ? 1 : num(entry.max_pages, 5);
+      const out = new Map();
+      const answers = [];
+      const queue = [slug, ...(entry.pages ?? []).filter((u) => /^https?:/.test(u ?? ''))];
+      const seenPages = new Set();
+      for (const start of queue) {
+        let url = start;
+        for (let n = 0; url && n < maxPages && !seenPages.has(url); n++) {
+          seenPages.add(url);
+          if (seenPages.size > 1) await sleep(500);
+          const page = await readCapped(url);
+          answers.push(page.html);
+          const { jobs } = extractJobs(page.html, page.url, { method: entry.method ?? null, own });
+          const before = out.size;
+          for (const j of jobs) if (!out.has(j.url)) out.set(j.url, j);
+          if (out.size === before) break;   // a page that adds nothing ends the walk
+          url = nextPageUrl(page.html, page.url);
+        }
+      }
+      // No postings at all: the answer must still be a web page; a bare error or maintenance text is not an empty board.
+      if (!out.size) requireMarkup(answers.join(' '), /<(?:script|link|a|meta)\b/i, 'careers_page', 'web page markup (script, link, a or meta tags)');
+      return [...out.values()].slice(0, num(entry.max_jobs, 500));
+    },
+    /** The text under an on-page posting's heading (#fragment URLs), else the posting page (JSON-LD, microdata or main text). */
+    async fetchDescription(job) {
+      if (/#/.test(job.url ?? '')) {
+        try {
+          const { extractJobs } = await import('./careers-page.mjs');
+          const page = await readCapped(job.url.split('#')[0]);
+          return extractJobs(page.html, page.url, { method: 'headings' }).jobs.find((j) => j.url === job.url)?.description ?? '';
+        } catch { return ''; }
+      }
+      const { pageDescription } = await core();
+      return pageDescription(job);
+    },
+  },
+
   paginated_list: {
     detect: () => null,
     async fetch(_slug, entry = {}) {
