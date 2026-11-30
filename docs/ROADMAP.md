@@ -125,6 +125,8 @@ scan as the fallback ([docs/EMBED.md](EMBED.md), "Acceleration").
   * `crawl.egress_guard: true` in madenetwork.de `jobcrawl-profile/profile.json` (commit 6c43213862, 2026-11-30 00:13 Berlin). **14-day clock: ends 2026-12-14
     00:13** if no false refusal shows (a refusal of a public host in `~/atlas/logs/cycle/cycle_*.log`: triage `POLICY SsrfError` / "non-public address"); a false
     refusal rolls the profile line back and restarts the clock. An egress-guard refusal is now classed `POLICY` (no breaker, no provider stat).
+  * First two guarded cycles (`cycle_2026-11-30_00-14`, `_01-09`): crawl phase 3.4 and 1.7 min, triage classes identical to the cycle before (POLICY 8, all `NoFetchError`),
+    0 guard refusals, cycle result OK. Clock keeps running.
   * Source-abort test (`core/tests/source-abort.test.mjs`): all 127 providers, two stall modes (no headers, headers then no body), abort at 150 ms: every source stops
     within 2.5 s and closes its connection; a run through the store leaves no state. It found three faults, fixed: `request()` retried an aborted board with
     backoff sleeps (3 to 17 s after the abort), `sleep` ignored the signal, and `hrmdirect` left an unread body open on its error paths.
