@@ -397,13 +397,41 @@ function withOverlay(cfg) {
   return cfg;
 }
 
+// The companies file, read so that one malformed entry never stops the crawl (juggernaut, 30 Nov): an entry that is not an object or has no
+// name is dropped with a line naming it (the crawl indexes entries by name). A file that does not parse at all still stops the crawl:
+// there is nothing to crawl from, and the NUC cycle's preflight runs the last good code instead (madenetwork.de crawler/preflight.mjs).
+function cleanCompanies(cfg, log = (m) => console.error(m)) {
+  if (!cfg || !Array.isArray(cfg.tracked_companies)) throw new Error('the companies file has no tracked_companies array');
+  const bad = [];
+  cfg.tracked_companies = cfg.tracked_companies.filter((c, i) => {
+    const ok = c && typeof c === 'object' && !Array.isArray(c) && typeof c.name === 'string' && c.name.trim() !== '';
+    if (!ok) bad.push(`#${i} ${JSON.stringify(c)?.slice(0, 80)}`);
+    return ok;
+  });
+  if (bad.length) log(`crawl: ${bad.length} malformed companies entr${bad.length === 1 ? 'y' : 'ies'} skipped (no name or not an object): ${bad.slice(0, 5).join('; ')}`);
+  return cfg;
+}
+function readCompanies(file) { return cleanCompanies(JSON.parse(readFileSync(file, 'utf8'))); }
+// crawl-state.json (per-board due times): unreadable = set aside as crawl-state.json.corrupt-<time> and started afresh (every interval board
+// is due once: a heavier cycle, no data lost), with a line; before, the parse error ended the crawl every cycle.
+function readState(file, log = (m) => console.error(m)) {
+  if (!existsSync(file)) return {};
+  try { const s = JSON.parse(readFileSync(file, 'utf8')); if (s && typeof s === 'object' && !Array.isArray(s)) return s; throw new Error('not an object'); }
+  catch (e) {
+    const aside = `${file}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    try { renameSync(file, aside); } catch { /* read-only: keep it */ }
+    log(`crawl: ${file} unreadable (${String(e.message).slice(0, 120)}); set aside as ${aside}, every interval board is due this cycle`);
+    return {};
+  }
+}
+
 async function scan() {
-  const cfg = applyProfileFilters(withOverlay(JSON.parse(readFileSync(CONFIG, 'utf8'))), PROFILE);
+  const cfg = applyProfileFilters(withOverlay(readCompanies(CONFIG)), PROFILE);
   const only = opt('company')?.toLowerCase();
   // Per-site crawl interval: an entry with "interval_hours" is fetched only when it is due, so heavy boards (hundreds of
   // pages, no feed) run once or twice a day while light ones run every cycle. Due times are staggered by a per-company
   // offset so the heavy boards do not all fall into the same cycle. --company, --all and --dry-run ignore the schedule.
-  const crawlState = existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : {};
+  const crawlState = readState(STATE_FILE);
   const nowMs = Date.now();
   const due = (c) => !c.interval_hours || only || flag('all') || flag('dry-run') || flag('force-due') || !crawlState[c.name] || Date.parse(crawlState[c.name]) <= nowMs;
   const stagger = (c) => (parseInt(createHash('md5').update(c.name).digest('hex').slice(0, 6), 16) / 0xffffff) * 0.4 + 0.8;   // 0.8..1.2 of the interval
@@ -638,7 +666,11 @@ async function scan() {
   // admissions of the URLs it no longer lists, so a role its admitting board says is gone closes exactly as it did before the rule.
   const adm = openAdmissions(OUT_DIR, {
     now: nowMs, history,
-    lifecycleState: () => { const f = pathResolve(OUT_DIR, 'lifecycle', 'state.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).urls ?? null : null; },
+    lifecycleState: () => {   // unreadable lifecycle state: read as absent (the rule then falls back as without the lifecycle), said once
+      const f = pathResolve(OUT_DIR, 'lifecycle', 'state.json');
+      try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).urls ?? null : null; }
+      catch (e) { console.error(`crawl: ${f} unreadable (${e.message.slice(0, 120)}), read as absent this cycle`); return null; }
+    },
   });
   adm.withdrawFromAnswers(results.flatMap((res, i) => {
     if (!res || res.skipped || res.error || !Array.isArray(res.jobs)) return [];
@@ -660,7 +692,7 @@ async function scan() {
       ownProc = makeBoardProcessor(ownCtx);
     } catch (e) { console.error(`[own] processor unavailable, the legacy step applies this cycle: ${e?.message ?? e}`); ownProc = null; ownCtx = null; }
   }
-  results.forEach((res, i) => {
+  const processOne = (res, i) => {
     if (ownProc && OWN.has(companies[i])) { ownN++; return ownProc(res, i); }
     const name = companies[i].name;
     const tr = (extra) => { const row = { ts: new Date().toISOString(), board: name, provider: res?.provider ?? res?.r?.provider ?? companies[i].provider ?? '?', host: res?.host ?? hostOf(companies[i], res?.r?.slug), ...(Number.isFinite(res?.ms) ? { ms: res.ms, budget_ms: res.budget_ms } : {}), ...extra }; triageRows.push(row); return row; };
@@ -925,6 +957,25 @@ async function scan() {
       }
     }
     if (held) problems.push(`LIFECYCLE ${name}: ${held} missing roles kept open (under the miss count or the time floor)`);
+  };
+  // Juggernaut (owner 2026-11-30, "no error will block it ever"): one board whose answer breaks the per-board step (an item of a shape
+  // nobody expected) is skipped with a triage row and a problem line; every other board is still applied. Before, the exception ended the
+  // whole crawl, and with it the cycle. The board's roles are not closed by this cycle (the step that closes them did not finish).
+  // JOBCRAWL_CHAOS_THROW_BOARD=<name>: a fault injected into that board's step (tests only).
+  const chaosThrow = process.env.JOBCRAWL_CHAOS_THROW_BOARD || null;
+  results.forEach((res, i) => {
+    try {
+      if (chaosThrow && companies[i]?.name === chaosThrow) throw new Error('chaos: fault injected into the per-board step');
+      return processOne(res, i);
+    } catch (e) {
+      const name = companies[i]?.name ?? `#${i}`, msg = String(e?.message ?? e).replace(/\s+/g, ' ').slice(0, 200);
+      stats.processFailed = (stats.processFailed ?? 0) + 1;
+      console.error(`[crawl] board ${name}: its answer could not be applied (${msg}); skipped this cycle, the other boards go on`);
+      const row = { ts: new Date().toISOString(), board: name, provider: res?.provider ?? res?.r?.provider ?? companies[i]?.provider ?? '?', cls: 'OTHER', code: 'PROCESS_THROW', detail: msg };
+      triageRows.push(row);
+      try { lc?.skippedOrFailed(name, row, 'OTHER'); } catch { /* the lifecycle note is optional */ }
+      problems.push(`${name}: answer not applied: ${msg} [OTHER PROCESS_THROW]`);
+    }
   });
 
   if (ownCtx) {
@@ -1156,4 +1207,8 @@ if (flag('jd-cleanup-only')) {
     try { await (await import('../core/route/shadow-hook.mjs')).runShadow({ dataDir: OUT_DIR, input: SHADOW_INPUT }); }
     catch (e) { console.error(`[shadow] skipped this cycle: ${e?.message ?? e}`); }
   }
+  // A board that never answered keeps its socket open after its budget ran out (the race ended, the request did not), and the process
+  // lingered ~90 s after its last write (juggernaut probe, 30 Nov: "Scanned" at 0.9 s, exit at 93.8 s). Every output above is written
+  // synchronously, so the process ends 2 s after this point at the latest (unref: a crawl without such a socket ends at once, as before).
+  setTimeout(() => process.exit(), 2000).unref();
 }
