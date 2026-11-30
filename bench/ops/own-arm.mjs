@@ -30,10 +30,15 @@ const flag = (name, text) => { if (!DRY) writeFileSync(join(dirname(ROUTING), na
 function verdict(r) {
   const owned = r.boards_owned ?? 0, ident = r.boards_identical ?? 0, h = r.files?.['scan-history.tsv'] ?? {};
   const share = owned ? ident / owned : 0, diff = h.differ ?? (h.compared ?? 0) - (h.identical ?? 0);
+  // History rows that differ only because the two sides fetched different input (the report class carries "[input: ...]",
+  // e.g. a board answered 500 rows to the legacy fetch and 496 to the own fetch moments later) are not a writer fault:
+  // they are counted and logged, never a reason to disarm (30 Nov 06:37Z disarm: 4 such rows, history identical in every later cycle).
+  const inputDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && /\[input:/.test(k)).reduce((a, [, n]) => a + Number(n || 0), 0);
+  const writerDiff = Math.max(0, diff - inputDiff);
   const why = [];
   if (!owned) why.push('no owned board read');
   if (share < MIN) why.push(`identical boards ${ident}/${owned} (${(100 * share).toFixed(2)} %) < ${100 * MIN} %`);
-  if (diff !== 0) why.push(`${diff} differing history rows`);
+  if (writerDiff !== 0) why.push(`${writerDiff} differing history rows${inputDiff ? ` (+${inputDiff} from differing input, not counted)` : ''}`);
   return { green: !why.length, why: why.join('; '), share: +(100 * share).toFixed(2), rows: `${h.identical ?? 0}/${h.compared ?? 0}`, owned, ident };
 }
 /** The reports in cycle order: [{ name, cycle, r }]. */
