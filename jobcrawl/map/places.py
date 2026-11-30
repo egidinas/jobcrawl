@@ -112,6 +112,14 @@ class CountryTest:
         return False
 
 
+def ne_country_test(path, sea_tol_km=None):
+    """The country check on Natural Earth 10m admin-0 (jobcrawl/map/country_of.py) instead of the coarse world file: path is ne_10m_admin_0_countries.zip or the
+    admin0_pip.json that `jobcrawl ne-detail` writes. Needs numpy. A point in another country than the posting's is wrong with no border tolerance."""
+    from jobcrawl.map import country_of
+    loc = country_of.CountryLocator.from_file(path)
+    return country_of.NeCountryTest(loc) if sea_tol_km is None else country_of.NeCountryTest(loc, sea_tol_km)
+
+
 class CountyIndex:
     """The county shapes of the shared place module (levels_l3.json: NUTS3; levels_extra.json: Singapore's planning areas) for point lookups.
     Each located row gets the code of the shape holding its point (even-odd over the shape's rings, as the pages fill them), assigned ONCE here so

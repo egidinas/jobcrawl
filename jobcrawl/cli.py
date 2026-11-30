@@ -15,6 +15,7 @@ COMMANDS = {
     "company-network": "build the company nearest-neighbor graph and community clusters from company vectors",
     "functions": "assign every role its function (family.function), a second one for hybrids, its domain and its level (--fit: fit the model first; needs numpy)",
     "companies": "classify every catalogue company: its type (what it does), domain, stage and what it hires for (--fit: fit the model first; needs numpy)",
+    "ne-detail": "build per-country detail files (admin-0 + admin-1 at Natural Earth 10m), the light world file and the point-in-country file from the NE zips (needs numpy)",
     "geomap": "build the geographic cartogram (areas swollen to their share of the roles, per scope) into the vectors folder (needs numpy)",
 }
 
@@ -74,6 +75,11 @@ def build_parser():
             sp.add_argument("--companies", metavar="FILE", help="companies catalogue (companies[].coordinates): their points go on the map")
             sp.add_argument("--cache", metavar="DIR", help="folder for the Natural Earth files (default: VECTORS/.geo-cache)")
             sp.add_argument("--role-sites", metavar="FILE", help="role-sites.json of the site resolver (Atlas): roles pinned at their employer's site, with precision")
+            sp.add_argument("--ne-countries", metavar="FILE", help="country check of the place file on Natural Earth 10m admin-0 (ne_10m_admin_0_countries.zip or admin0_pip.json from ne-detail) instead of the world file")
+        if name == "ne-detail":
+            sp.add_argument("--src", metavar="DIR", required=True, help="folder with ne_10m_admin_0_countries.zip, ne_10m_admin_1_states_provinces.zip (and ne_10m_land.zip)")
+            sp.add_argument("--out", metavar="DIR", required=True, help="new or empty folder to write (never a tracked data folder)")
+            sp.add_argument("--land", action="store_true", help="also write land.json (the 10m land mask, simplified)")
         if name == "traces":
             sp.add_argument("--site", metavar="DIR", required=True, help="site folder (from jobcrawl build)")
             sp.add_argument("--profile", metavar="DIR", help="profile folder (scope, field and level order; without it the board's order)")
@@ -243,6 +249,15 @@ def cmd_companies(args):
     return 0
 
 
+def cmd_ne_detail(args):
+    from jobcrawl.map import ne_detail
+    try:
+        ne_detail.run(args.src, args.out, land=args.land)
+    except (ne_detail.NEError, OSError, ValueError) as e:
+        return _usage_error("ne-detail", e)
+    return 0
+
+
 def cmd_geomap(args):
     from jobcrawl.map import geomap
     if err := _check_site("geomap", args.site):
@@ -253,7 +268,7 @@ def cmd_geomap(args):
         return _usage_error("geomap", e)
     vectors = args.vectors or default_vectors(args.site)
     try:
-        geomap.build(args.site, profile, vectors, companies=args.companies, cache=args.cache, role_sites=getattr(args, 'role_sites', None))
+        geomap.build(args.site, profile, vectors, companies=args.companies, cache=args.cache, role_sites=getattr(args, 'role_sites', None), ne_countries=getattr(args, 'ne_countries', None))
     except (geomap.GeoMapError, OSError, ValueError) as e:
         return _usage_error("geomap", e)
     except ImportError as e:
@@ -293,7 +308,7 @@ def main(argv=None):
         parser.print_help()
         return 2
     handlers = {"build": cmd_build, "embed": cmd_embed, "publish": cmd_publish, "neighbours": cmd_neighbours, "map": cmd_map, "functions": cmd_functions, "companies": cmd_companies, "traces": cmd_traces, "company-network": cmd_company_network,
-                "geomap": cmd_geomap}
+                "geomap": cmd_geomap, "ne-detail": cmd_ne_detail}
     return handlers[args.command](args)
 
 
