@@ -624,7 +624,8 @@ def build_places_file(site, vectors, role_sites, log=print, index=None, desc=Non
     cc_of = {j[0]: j[2] for j in jobs}
     sg = {rid: (url, co) for rid, _t, co, url, _s in index if cc_of.get(rid) == 'SG'}
     extra = sg_places.sg_extra(sg, log=log)[0] if sg else {}
-    doc = places.build_places(roles, jobs, 'public', built, in_country=in_country, counties=counties, extra=extra)
+    doc = places.build_places(roles, jobs, 'public', built, in_country=in_country, counties=counties, extra=extra,
+                              placer=places.default_placer(index, desc, vectors, log))   # rev 3: pb / s1 (placement agent, owner task 2026-11-30)
     if compare and os.path.exists(compare):
         try:
             with open(compare, encoding='utf-8') as fh:
