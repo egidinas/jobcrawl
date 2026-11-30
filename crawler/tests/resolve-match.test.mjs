@@ -67,3 +67,15 @@ test('website finder: candidates (country TLD first) and title confirmation', ()
   assert.equal(titleMatches('NSILITION', '<meta property="og:site_name" content="Nsilition"><title>Home</title>'), true);
   assert.equal(titleMatches('Deltatec SA', '<title>Domain for sale</title>'), false);
 });
+
+test('tracked careers sites must be the employer\'s own: unrelated hosts (youtube, microsoft) are no identity', () => {
+  const idx = trackedIndex([
+    { name: 'ROMA KG', provider: 'jsonld_direct', slug: 'https://www.youtube.com/watch?v=x', careers_url: 'https://www.youtube.com/watch?v=x' },
+    { name: 'Microsoft Sweden 1172 AB', provider: 'eightfold', slug: 'x', careers_url: 'https://careers.microsoft.com/' },
+    { name: 'Capgemini Engineering Sverige AB', provider: 'workday', slug: 'c', careers_url: 'https://www.capgemini.com/se-en/careers/' },
+  ], null);
+  assert.equal(trackedAs(idx, '3Bee Srl', ['3bee.com']), null);
+  assert.equal(trackedAs(idx, 'Ipazia Space', ['ipaziaspace.com', 'youtube.com']), null, 'an own-domain list never holds youtube, but even then it is no careers site');
+  assert.equal(trackedAs(idx, 'Fibryx GmbH', ['behtec.de']), null);
+  assert.equal(trackedAs(idx, 'Capgemini Consulting Österreich AG', ['at.capgemini.com'])?.name, 'Capgemini Engineering Sverige AB', 'a group careers site');
+});

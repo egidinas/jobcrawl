@@ -105,6 +105,12 @@ export const boardKey = (provider, slug) => `${provider === 'lever-eu' ? 'lever'
 // Returns { names: Map(recKey -> tracked name), boards: Map(boardKey -> name), sites: Map(registrable careers site -> name) }.
 // A careers site counts only when it is the employer's own (not an ATS or aggregator host).
 const SHARED_HOST = /(greenhouse\.io|lever\.co|ashbyhq\.com|personio\.(de|com)|smartrecruiters\.com|teamtailor\.com|recruitee\.com|workable\.com|join\.com|softgarden\.io|bamboohr\.com|breezy\.hr|pinpointhq\.com|myworkdayjobs\.com|workday\.com|successfactors\.(eu|com)|csod\.com|icims\.com|jobvite\.com|oraclecloud\.com|taleo\.net|factorialhr\.\w+|factorial\.\w+|odoo\.com|eures|space-careers|spaceindividuals|spacecapital|getro\.com|linkedin\.com|indeed\.|stepstone|github\.io|google\.|wixsite\.com|wordpress\.com|hr-on\.com|peopleforce\.io|hibob\.com|deel\.com|paycomonline\.net|paycor\.com|manatal\.com|careers-page\.com|emply\.com|talent-soft\.com|werecruit\.io|dvinci-hr\.com|rexx-systems\.com|umantis\.com|jobs\.personio\.de|zohorecruit\.\w+|bamboohr\.com|welcometothejungle\.com|jobteaser\.com|flatchr\.io|digitalrecruiters\.com|njoyn\.com|jobbnorge\.no|finn\.no)$/i;
+export function nameRelates(name, stem) {
+  const x = String(stem ?? '').replace(/[^a-z0-9]/g, '');
+  if (x.length < 3) return false;
+  const toks = sigTokens(name), flat = toks.join('');
+  return toks.some((t) => t.length >= 3 && (x === t || (t.length >= 4 && x.startsWith(t)) || (x.length >= 4 && t.startsWith(x)))) || (flat.length >= 4 && (x.includes(flat) || flat.includes(x))) || x === acronym(name);
+}
 export function trackedIndex(companies, resolveEntry) {
   const names = new Map(), boards = new Map(), sites = new Map();
   for (const c of companies) {
@@ -116,7 +122,9 @@ export function trackedIndex(companies, resolveEntry) {
     else if (c.provider && c.slug) boards.set(boardKey(c.provider, c.slug), c.name);
     for (const u of [c.careers_url, /^https?:/i.test(String(c.slug ?? '')) ? c.slug : '']) {
       const h = domainOf(u);
-      if (h && !SHARED_HOST.test(h) && !SHARED_HOST.test(siteOf(h))) { const s = siteOf(h); if (!sites.has(s)) sites.set(s, c.name); }
+      // the careers site counts only when it is plausibly the employer's own: its stem relates to the entry's name (a careers_url on
+      // youtube.com or microsoft.com, or a group portal of another name, is no identity)
+      if (h && !SHARED_HOST.test(h) && !SHARED_HOST.test(siteOf(h)) && nameRelates(c.name, domainStem(siteOf(h)))) { const s = siteOf(h); if (!sites.has(s)) sites.set(s, c.name); }
     }
   }
   return { names, boards, sites };

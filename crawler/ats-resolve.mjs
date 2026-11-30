@@ -281,7 +281,7 @@ function rec(name, source) {
   const clean = String(name ?? '').replace(/\s*\(via [^)]*\)\s*$/, '').trim();
   const k = recKey(clean);
   if (!k || k.length < 2) return null;
-  if (!records.has(k)) records.set(k, { name: clean, domains: new Set(), sources: new Set(), links: new Map(), applyHosts: new Set() });
+  if (!records.has(k)) records.set(k, { name: clean, domains: new Set(), ownDomains: new Set(), sources: new Set(), links: new Map(), applyHosts: new Set() });   // ownDomains: the employer's own site(s) only (seed, board metadata, website finder), not hosts linked from its pages
   const r = records.get(k);
   r.sources.add(source);
   return r;
@@ -326,7 +326,7 @@ async function harvestBoards() {
     const j = await getroPost('search/companies', { hitsPerPage: 12, page, query: '' });
     const cs = j?.results?.companies ?? [];
     if (!cs.length) break;
-    for (const c of cs) { const r = rec(c.name, 'Space Capital'); if (r && c.domain) r.domains.add(c.domain.toLowerCase()); }
+    for (const c of cs) { const r = rec(c.name, 'Space Capital'); if (r && c.domain) { r.domains.add(c.domain.toLowerCase()); r.ownDomains.add(c.domain.toLowerCase()); } }
   }
   const first = await getroPost('search/jobs', { hitsPerPage: 20, page: 0, query: '' });
   const pages = Math.min(Math.ceil((first?.results?.count ?? 0) / 20), 3000);
@@ -369,7 +369,7 @@ function loadSeed(file) {
     for (const x of JSON.parse(raw)) {
       const r = rec(x.name ?? x.unitName, 'seed');
       const d = domainOf(x.website ?? x.companyWebsite ?? x.domain);
-      if (r && d) r.domains.add(d);
+      if (r && d) { r.domains.add(d); r.ownDomains.add(d); }
       if (r && x.country && !r.country) r.country = String(x.country);   // a country TLD is tried first by the website finder
     }
   } else for (const l of raw.split(/\r?\n/)) if (l.trim()) rec(l.trim(), 'seed');
@@ -380,7 +380,7 @@ function loadSeed(file) {
 const TRACKED = trackedIndex(cfg.tracked_companies, resolveEntry);
 const known = new Set(TRACKED.boards.keys());
 const trackedNames = new Set(TRACKED.names.keys());
-const isTracked = (r) => !!(trackedNames.size && trackedAs(TRACKED, r.name, [...r.domains]));
+const isTracked = (r) => !!(trackedNames.size && trackedAs(TRACKED, r.name, [...r.ownDomains]));
 
 // --retest: ignore what is already tracked, to measure how many known boards the fuzzer rediscovers.
 if (flag('retest')) { known.clear(); trackedNames.clear(); TRACKED.names.clear(); TRACKED.sites.clear(); TRACKED.boards.clear(); }
@@ -389,13 +389,13 @@ else if (!flag('no-harvest')) {
   const h = cache.harvest;
   if (h && !flag('refresh') && Date.now() - h.at < 864e5) {
     for (const x of h.records) {
-      const r = rec(x.name, x.sources[0]); x.sources.forEach((s) => r.sources.add(s)); x.domains.forEach((d) => r.domains.add(d));
+      const r = rec(x.name, x.sources[0]); x.sources.forEach((s) => r.sources.add(s)); x.domains.forEach((d) => r.domains.add(d)); (x.ownDomains ?? []).forEach((d) => r.ownDomains.add(d));
       x.links.forEach((l) => r.links.set(`${l.provider}:${String(l.slug).toLowerCase()}`, l)); x.applyHosts.forEach((a) => r.applyHosts.add(a));
     }
     console.log(`harvest: ${records.size} companies from cache`);
   } else {
     await harvestBoards();
-    cache.harvest = { at: Date.now(), records: [...records.values()].map((r) => ({ name: r.name, sources: [...r.sources], domains: [...r.domains], links: [...r.links.values()], applyHosts: [...r.applyHosts] })) };
+    cache.harvest = { at: Date.now(), records: [...records.values()].map((r) => ({ name: r.name, sources: [...r.sources], domains: [...r.domains], ownDomains: [...r.ownDomains], links: [...r.links.values()], applyHosts: [...r.applyHosts] })) };
     saveCache();
   }
 }
@@ -408,7 +408,7 @@ async function findWebsite(r) {
   const k = recKey(r.name);
   cache.web ??= {};
   const c = cache.web[k];
-  if (c && Date.now() - c.at < WEB_TTL) { if (c.host) { r.domains.add(c.host); r.webFound = c.host; } return; }
+  if (c && Date.now() - c.at < WEB_TTL) { if (c.host) { r.domains.add(c.host); r.ownDomains.add(c.host); r.webFound = c.host; } return; }
   let host = '';
   for (const cand of websiteCandidates(r.name, r.country ?? '')) {
     const p = await req(`https://${cand}/`);
@@ -416,7 +416,7 @@ async function findWebsite(r) {
     if (titleMatches(r.name, p.text)) { host = domainOf(p.url || `https://${cand}/`) || cand; break; }
   }
   cache.web[k] = { at: Date.now(), host };
-  if (host) { r.domains.add(host); r.webFound = host; }
+  if (host) { r.domains.add(host); r.ownDomains.add(host); r.webFound = host; }
 }
 if (!flag('no-find-website') && !flag('no-site')) {
   const need = [...records.values()].filter((r) => !r.domains.size && !r.links.size && !isTracked(r));
@@ -469,7 +469,7 @@ const todo = [];
 let linked = 0, tracked = 0;
 const trackedRows = [];   // seed companies the companies file already has (by name, careers site or board): reported, not re-resolved
 for (const r of records.values()) {
-  const ta = trackedNames.size ? trackedAs(TRACKED, r.name, [...r.domains]) : null;
+  const ta = trackedNames.size ? trackedAs(TRACKED, r.name, [...r.ownDomains]) : null;
   if (ta) { tracked++; trackedRows.push({ name: r.name, status: 'tracked', provider: '', slug: '', jobs: '', board_name: '', tier: '', sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: `already tracked as "${ta.name}" (${ta.by})`, sample: '', entry: null }); continue; }
   const best = [...r.links.values()].sort((a, b) => b.n - a.n)[0];
   if (best) {
