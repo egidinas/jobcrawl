@@ -323,6 +323,13 @@ def default_placer(index, desc, vectors, log=print):
     from jobcrawl.map.placement import Placer
     jd = os.environ.get('MADE_JD_DIR') or os.path.expanduser('~/atlas/crawl/scan/jd')
     companies = read_company_places(cp)
+    # internal additions that may not be published (e.g. StartupMap-derived HQs): a NUC-only file, merged over the public one
+    internal = os.environ.get('MADE_COMPANY_PLACES_INTERNAL') or os.path.expanduser('~/atlas/geo/company-places-internal.json')
+    extra = read_company_places(internal) if cp and os.path.exists(internal) else {}
+    for slug, e in extra.items():
+        companies[slug] = dict(companies.get(slug) or {'kind': 'employer'}, **{k: v for k, v in e.items() if k in ('hq',)})
+    if extra:
+        log(f'places: {len(extra)} internal employer HQs from {internal}')
     counties = CountyIndex([os.path.join(vectors, 'levels_l3.json'), os.path.join(vectors, 'levels_extra.json')])
     log(f'places: placer on (descriptions {"from " + jd if os.path.isdir(jd) else "from the index excerpts"}, employer places {len(companies)} from {cp})')
     return Placer(index, desc, jd_dir=jd, companies=companies, counties=counties, log=log)

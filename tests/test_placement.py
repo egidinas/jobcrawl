@@ -216,6 +216,22 @@ class FileTest(unittest.TestCase):
                 with mock.patch.dict(os.environ, {'MADE_PLACER': '0'}):
                     self.assertIsNone(places.default_placer([], {}, vec, log=lambda m: None))
 
+    def test_internal_hq_merged(self):
+        import json
+        import os
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as vec:
+            with open(os.path.join(vec, places.COMPANY_PLACES), 'w') as fh:
+                json.dump({'companies': {'a': {'kind': 'employer'}, 's': {'kind': 'staffing'}}}, fh)
+            internal = os.path.join(vec, 'internal.json')
+            with open(internal, 'w') as fh:
+                json.dump({'companies': {'a': {'hq': {'lat': 1.0, 'lon': 2.0, 'cc': 'DE', 'src': 'startupmap'}}, 's': {'hq': {'lat': 1, 'lon': 2, 'cc': 'DE'}}}}, fh)
+            with mock.patch.dict(os.environ, {'MADE_COMPANY_PLACES_INTERNAL': internal, 'MADE_PLACER': ''}):
+                p = places.default_placer([], {}, vec, log=lambda m: None)
+            self.assertEqual(p.companies['a']['hq']['src'], 'startupmap')
+            self.assertEqual(p.companies['s']['kind'], 'staffing')                    # the internal file adds an HQ, never changes the kind
+
     def test_resolver_pb(self):
         self.assertEqual(pb_of_resolver('rule:geo_resolver (city)'), 'exact')
         self.assertEqual(pb_of_resolver('rule:geo_resolver (nuts3_city:city_near)'), 'inferred')
