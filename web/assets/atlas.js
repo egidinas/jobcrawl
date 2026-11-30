@@ -34,7 +34,10 @@ const PAGES = jsonAttr('pages'), TITLES = jsonAttr('titles');
 // data-shape="off" on the mount: no profile (statements, CV, the ▲ ● ▼ marks); the section keeps only the display options
 const SHAPE = mount.dataset.shape !== 'off';
 // the scopes of config.json, in order: a role's scope bits (match-attrs.json) follow this order
-const scopeOpts = cfg.scopes.map((x, k) => `<option value="${k}"${k === defaultScope() ? ' selected' : ''}>${L(x.label.en, x.label.de)}</option>`).join('');
+// the page's own default scope (the mount's data-default-scope, e.g. 'worldwide' on the role and company atlas pages), else the config's: read before
+// the first paint, so the map never opens on one scope and then switches
+const pageScope = (() => { const id = mount.dataset.defaultScope, k = id ? cfg.scopes.findIndex((x) => x.id === id) : -1; return k >= 0 ? k : defaultScope(); })();
+const scopeOpts = cfg.scopes.map((x, k) => `<option value="${k}"${k === pageScope ? ' selected' : ''}>${L(x.label.en, x.label.de)}</option>`).join('');
 const fieldLabel = (id) => { const f = (cfg.fields || []).find((x) => x.id === id); return f ? pick(f.label.en, f.label.de) : id; };
 const ANY = (() => { const k = cfg.scopes.findIndex((x) => x.match && x.match.any); return k < 0 ? cfg.scopes.length - 1 : k; })();   // the scope with every role: the whole-map layout
 const perScope = cfg.atlas_maps === 'per_scope';   // web.atlas_maps: a separate map per region filter (else one map, filters hide what is outside)
@@ -240,7 +243,7 @@ function roleMapFor(scope) {
     if (R) { if (!roleMaps.has(name)) roleMaps.set(name, roleLayer(R, s0)); return roleMaps.get(name); } }
   return roleLayer();
 }
-const layers = { roles: roleMapFor(defaultScope()), companies: companyLayer() };
+const layers = { roles: roleMapFor(pageScope), companies: companyLayer() };
 let coEnts = [];   // companies with a vector; filled when the vectors are in
 onVectors(() => { coEnts = layers.companies.ents.filter((e) => e.vec); });
 const coBy = new Map(layers.companies.ents.map((e) => [e.slug, e]));   // a company's entity by its slug (the link between the views)
@@ -314,7 +317,7 @@ function renderCv() {
 renderPersonas(); renderPrefs(); renderCv(); computeTaste();
 
 // ---- state, view and drawing
-const st = { branches: new Set(['now', 'file']), all: false, mode: 'roles', scope: defaultScope(), size: 0, fields: new Set(), lens: { x: 0.5, y: 0.5 }, sample: [], open: new Set(), z: { s: 1, cx: 0.5, cy: 0.5 } };
+const st = { branches: new Set(['now', 'file']), all: false, mode: 'roles', scope: pageScope, size: 0, fields: new Set(), lens: { x: 0.5, y: 0.5 }, sample: [], open: new Set(), z: { s: 1, cx: 0.5, cy: 0.5 } };
 const fieldSum = () => { const on = [...st.fields]; $('atlas-fields-sum').innerHTML = `<span>${L('Fields', 'Fachgebiete')}</span> <span class="atlas-note">${on.length ? esc(on.map(fieldLabel).join(', ')) : L('all (click to narrow the map to some)', 'alle (zum Eingrenzen öffnen)')}</span>`; };
 fieldSum();
 // the fields as buttons: the first 14 (the profile's own fields come first), the rest behind a "more" button, so the map stays in sight
@@ -840,6 +843,15 @@ function geoActive() { const v = geoView(), thr = geo.t > 0.02 ? 0.98 : 0.6; let
     if (from) { geo.fade = { from, t0: performance.now() }; const tick = () => { if (!geo.fade) return; draw(); if (performance.now() - geo.fade.t0 < 360) requestAnimationFrame(tick); else { geo.fade = null; draw(); } }; requestAnimationFrame(tick); }
     if (sel && sel.ly && sel.ly.kind === 'geo') hidePop(); setTimeout(() => { if (st.mode === 'geo') resample(); }, 0); }
   return pickd; }
+// the Where button that names the view (owner 2026-11-30: after a deep link, a zoom past a scope or the back button the highlighted
+// button must match the map): among the scopes whose box holds the view's centre, the one whose width is closest to the view's (on a log
+// scale); the whole world when none holds it. Only the highlight follows: nothing is fetched or flown.
+function geoScopeOfView() { if (!geoUni() || !GEO.scopes) return -1; const v = geoView(); let best = -1, bd = Infinity;
+  cfg.scopes.forEach((sc, k) => { const g = GEO.scopes[sc.id]; if (!g || !g.box) return; const b = g.box; if (v.x < b[0] || v.x > b[2] || v.y < b[1] || v.y > b[3]) return;
+    const d = Math.abs(Math.log((b[2] - b[0]) / Math.max(1e-9, v.w))); if (d < bd) { bd = d; best = k; } });
+  if (best < 0) best = cfg.scopes.findIndex((sc) => sc.id === 'worldwide');
+  return best; }
+function geoScopeSync() { const k = geoScopeOfView(); if (k < 0 || k === st.scope) return; st.scope = k; $('atlas-scope').value = String(k); }
 // the view onto a level's box (its centre, the zoom that fits it)
 function geoBoxZ(sid) { const F = geoFrame(), b = GEO.scopes[sid].box;
   return { s: Math.max(1, Math.min(BW * 0.94 / ((b[2] - b[0]) * F.p), BH * 0.94 / ((b[3] - b[1]) * F.p))), cx: 0.5 + ((b[0] + b[2]) / 2 - F.mx) * F.p / BW, cy: 0.5 + ((b[1] + b[3]) / 2 - F.my) * F.p / BH }; }
@@ -898,7 +910,7 @@ function placeLoad() {
   if (PILLS.on && !PILLS.pre) PILLS.pre = import('./atlas-geo-pills.js').catch(() => null);   // beside the place data, so the pills can stand when it is ready
   const lv = geoLevels(), top = GEO.scopes.worldwide ? 'worldwide' : lv[lv.length - 1], eu = GEO.scopes.europe ? 'europe' : lv[lv.length - 2];
   PA.base = dataUrl(cfg.geomap).replace(/[^/]*$/, '');
-  PA.loading = Promise.all([import('./place/place.esm.js?v=3b92e864cb-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
+  PA.loading = Promise.all([import('./place/place.esm.js?v=3debff64e5-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
     .then(async ([M, pv]) => {
       if (!pv || !Array.isArray(pv.rows) || !top || !eu) { console.warn('[place] no place file; the areas stay grey'); return null; }
       // the module's input, from the place file alone (one row per role id; the module reads the id, the company and the country of a row)
@@ -944,6 +956,11 @@ function paStrip() { if (!PA.ready) return PA.loading ? L('Counting the open rol
   return main + (sub ? `<span class="sub">${sub}</span>` : ''); }
 // the area legend of the level in view (its class bounds), as PlaceA's legend
 function paLegend(tier, clustersOn) { if (!PA.ready) return ''; const rows = PA.M.legendRows(tier); if (!rows.length) return '';
+  const dens = !!(PA.M.GEO.breaks && PA.M.GEO.breaks.dens);
+  if (dens) return `<span class="atlas-legend"><b>${L('Open roles per 1,000 km²', 'Offene Stellen je 1.000 km²')}</b> <span style="white-space:nowrap;margin-right:6px">${L('fewer', 'weniger')}</span>${rows.map(([col, t]) => `<span style="white-space:nowrap" title="${esc(t)}"><span style="display:inline-block;width:16px;height:10px;background:${col};vertical-align:-1px"></span></span>`).join('')}<span style="white-space:nowrap;margin:0 8px 0 6px">${L('more', 'mehr')}</span>`
+    + `<span style="white-space:nowrap;margin-right:8px;opacity:.85">${rows.filter((r, k) => k % 2 === 0).map((r) => r[1]).join(' · ')}</span>`
+    + `<span style="white-space:nowrap;margin-right:8px"><span style="display:inline-block;width:10px;height:10px;background:rgb(26,28,36);border:1px solid currentColor;margin:0 3px 0 0;vertical-align:-1px;opacity:.6"></span>${L('none', 'keine')}</span>`
+    + `<span style="opacity:.85">${L('One scale for every area and level. The colour marks the country; roles known only by their country are spread evenly over it.', 'Eine Skala für alle Flächen und Ebenen. Die Farbe kennzeichnet das Land; Stellen nur mit Land sind gleichmäßig darüber verteilt.')}</span></span>`;
   const name = { country: L('Countries', 'Länder'), state: L('States', 'Bundesländer'), county: L('Counties', 'Kreise') }[tier];
   return `<span class="atlas-legend"><b>${name}: ${L('open roles per area', 'offene Stellen je Fläche')}</b> ${rows.map(([col, t]) => `<span style="white-space:nowrap;margin-right:8px"><span style="display:inline-block;width:10px;height:10px;background:${col};margin:0 3px 0 0;vertical-align:-1px"></span>${t}</span>`).join('')}`
     + `<span style="white-space:nowrap;margin-right:8px"><span style="display:inline-block;width:10px;height:10px;background:rgb(26,28,36);border:1px solid currentColor;margin:0 3px 0 0;vertical-align:-1px;opacity:.6"></span>${L('none', 'keine')}</span>`
@@ -997,7 +1014,7 @@ const inRings = (rings, x, y) => { let c = false; for (const q of rings) for (le
 const geoShapeAt = (Lg, X, Y) => Lg.shapes.find((s) => s.pr.length && inRings(s.pr, X, Y)) || null;
 // a shape's fill: the class colour of its level (countries, German states, counties: 7 blue classes each, from the place file's counts; see
 // placeRecount), grey when it has no open role (and while the place file loads)
-const geoShapeRgb = (s, T) => { if (XP && XP.shade) { const c = XP.shade(s); if (c) return c; } const u = paUnit(s); return u && u.n > 0 && u.rgb ? printGeoRgb(u.rgb) : (T.glow ? [26, 28, 36] : [226, 228, 234]); };
+const geoShapeRgb = (s, T) => { if (XP && XP.shade) { const c = XP.shade(s); if (c) return c; } const u = paUnit(s); return u && u.rgb ? printGeoRgb(u.rgb) : (T.glow ? [26, 28, 36] : [226, 228, 234]); };
 // the open roles counted in a shape (located roles by point in polygon, from the place file); geomap's own count until the file is in
 const shapeN = (s) => { if (!PA.ready) return s.roles || 0; const u = paUnit(s); return u ? u.n : 0; };
 // the companies at a place (their catalogue entities)
@@ -1078,14 +1095,14 @@ function paintGeo(ctx, P, o) {
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35 * a / A0 * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.6;
     for (const s of sh) { const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m.path); ctx.restore(); } else ctx.stroke(s.path); } };
   const countiesOf = (L, a) => { if (!(ca > 0) || !L.counties.length) return; ctx.globalAlpha = a * ca;
-    for (const c of L.counties) { const u = paUnit(c), col = u && u.n > 0 ? printGeoRgb(u.rgb) : grey; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
+    for (const c of L.counties) { const u = paUnit(c), col = u && u.rgb ? printGeoRgb(u.rgb) : grey; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
     ctx.globalAlpha = 0.35 * a / A0 * areaA * ca; ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) ctx.stroke(c.path); };
   for (const sid of below) { const Lc = geoLayer(sid); geoSync(Lc); geoPaths(Lc); const a = sid === (geo.fade && geo.fade.from) && geo.t >= 0.02 ? A0 * (1 - fade) : A0; shapesOf(Lc, a); countiesOf(Lc, a); }
   shapesOf(Lg, A0 * fade, below.length > 0 && geo.t < 0.02);
   countiesOf(Lg, A0 * fade);
   if (modCo.length) { const { k, e, f } = MT;
     const vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
-    for (const c of modCo) { if (!vis0(c)) continue; const col = c.n > 0 && c.rgb ? printGeoRgb(c.rgb) : grey; ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
+    for (const c of modCo) { if (!vis0(c)) continue; const col = c.rgb ? printGeoRgb(c.rgb) : grey; ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
     ctx.restore(); }
   // the rivers, a thin line in a water colour (the big ones wider), for finding one's way on the map
   if (Lg.rpath && (!XP || XP.rivers)) { const rw = Math.min(1.8, 0.8 + 0.25 * Math.log2(Math.max(1, st.z.s))) * (XP ? 0.6 : 1); ctx.globalAlpha = (T.glow ? 0.9 : 0.85) * fade * (XP ? 0.35 : 1); ctx.strokeStyle = T.glow ? 'rgb(150,205,255)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1280,8 +1297,8 @@ function geoStatus(res, P) { const Lg = P.Ly, c = res.counts;
   const link = lnk && lnk.to === 'geo' ? L(' The link lights companies only: the data does not place roles in cities.', ' Die Verknüpfung hebt nur Firmen hervor: die Daten ordnen Stellen keinen Städten zu.') : '';
   if (PA.ready && geoUni()) {
     const legend = paLegend(c.tier, c.clOn) + (c.dotsOn && c.companies ? geoLegend(Lg) : '');
-    return legend + L(`Areas are coloured by their open roles in seven shades of blue: the lighter, the more open roles; grey, none. Each level (countries, German states, counties) has its own scale, shown above. A name carries its count; "+N country-only" counts the roles that name only a country (a figure on the country, never a point). Zoom in for states and counties; from city level the roles gather into clusters with their number, and a company is a dot where no cluster covers it${c.dotsOn ? ` (${c.companies.toLocaleString()} shown, in the colour of its company type)` : ''}. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
-      `Flächen sind nach ihren offenen Stellen in sieben Blautönen gefärbt: je heller, desto mehr offene Stellen; grau: keine. Jede Ebene (Länder, Bundesländer, Kreise) hat ihre eigene Skala, oben gezeigt. Ein Name trägt seine Zahl; „+N nur Land“ zählt die Stellen, die nur ein Land nennen (eine Zahl am Land, nie ein Punkt). Für Bundesländer und Kreise hineinzoomen; ab Stadtebene sammeln sich die Stellen in Gruppen mit ihrer Zahl, und eine Firma ist ein Punkt, wo keine Gruppe sie verdeckt${c.dotsOn ? ` (${c.companies.toLocaleString('de-DE')} gezeigt, in der Farbe ihres Unternehmenstyps)` : ''}. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link
+    return legend + L(`Areas are shaded by their open roles per 1,000 km² on one scale for every country and level (shown above): the brighter, the more; grey, none. The hue marks the country; roles known only by their country are spread evenly over it. A name carries its count; "+N country-only" counts the roles that name only a country (a figure on the country, never a point). Zoom in for states and counties; from city level the roles gather into clusters with their number, and a company is a dot where no cluster covers it${c.dotsOn ? ` (${c.companies.toLocaleString()} shown, in the colour of its company type)` : ''}. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
+      `Flächen sind nach ihren offenen Stellen je 1.000 km² auf einer Skala für alle Länder und Ebenen schattiert (oben gezeigt): je heller, desto mehr; grau: keine. Der Farbton kennzeichnet das Land; Stellen nur mit Land sind gleichmäßig darüber verteilt. Ein Name trägt seine Zahl; „+N nur Land“ zählt die Stellen, die nur ein Land nennen (eine Zahl am Land, nie ein Punkt). Für Bundesländer und Kreise hineinzoomen; ab Stadtebene sammeln sich die Stellen in Gruppen mit ihrer Zahl, und eine Firma ist ein Punkt, wo keine Gruppe sie verdeckt${c.dotsOn ? ` (${c.companies.toLocaleString('de-DE')} gezeigt, in der Farbe ihres Unternehmenstyps)` : ''}. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link
       + `<span class="atlas-src">${L('Boundaries: Eurostat GISCO, NUTS 2024 counties, © EuroGeographics for the administrative boundaries; Natural Earth (public domain); place names GeoNames (CC BY 4.0).', 'Grenzen: Eurostat GISCO, NUTS-2024-Kreise, © EuroGeographics für die Verwaltungsgrenzen; Natural Earth (gemeinfrei); Ortsnamen GeoNames (CC BY 4.0).')}</span>`; }
   return geoLegend(Lg) + '<br>' + L(`${c.companies.toLocaleString()} companies shown. Areas are named at the level of the view (continents, countries, states, districts) with the companies in them; zoom in for finer areas. A company is a dot at its headquarters and at each branch, in the colour of its company type: filled with open roles (larger with more), a ring without. Grey areas have no open role. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
     `${c.companies.toLocaleString('de-DE')} Firmen gezeigt. Flächen sind auf der Ebene der Ansicht benannt (Kontinente, Länder, Bundesländer, Kreise), mit den Firmen darin; für feinere Flächen hineinzoomen. Eine Firma ist ein Punkt an ihrem Sitz und an jedem Standort, in der Farbe ihres Unternehmenstyps: gefüllt mit offenen Stellen (größer mit mehr), ein Ring ohne. Graue Flächen haben keine offene Stelle. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link; }
@@ -1298,7 +1315,14 @@ function geoPlay(to) {   // animate to t = to (0 the true map, 0.5 moderate, 1 f
   const a = geo.t, ms = 1200 * Math.max(0.25, Math.abs(to - a)), t0 = performance.now(), step = (now) => { const p = Math.min(1, (now - t0) / ms); if (p >= 1) { geoStop(); geoSetT(to); return; } geo.raf = requestAnimationFrame(step); geoSetT(a + (to - a) * easeIO(p)); };
   geo.morph = true; geo.to = to; geo.raf = requestAnimationFrame(step); }
 // the view of the geography: the whole map, the lens on the biggest place
-function fitGeo() { if (geoUni()) { const sc = cfg.scopes[st.scope], sid = sc && GEO.scopes[sc.id] ? sc.id : geoLevels().slice(-1)[0]; if (sid) st.z = geoBoxZ(sid); }   // one map: the Where scope is a preset view
+// the view in the address (#v=lat,lon,deg, written by the pills module): until the visitor first touches the map, every fit of the geography lands
+// on it, so a deep link is not undone by a fit that comes later in the load (seen 2026-11-30: the page sometimes opened on Germany instead)
+const geoHashView = () => { const m = /(?:^#|&)v=(-?[\d.]+),(-?[\d.]+),([\d.]+)/.exec(location.hash); if (!m) return null; const lat = +m[1], lon = +m[2], deg = +m[3];
+  if (![lat, lon, deg].every(Number.isFinite) || deg <= 0) return null; const F = geoFrame(), r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
+  return { s: Math.max(1, Math.min(maxZoom(), 360 * W / (F.p * deg))), cx: 0.5 + (wx - F.mx) * F.p / BW, cy: 0.5 + (wy - F.my) * F.p / BH }; };
+let geoTouched = false; ['pointerdown', 'wheel', 'keydown'].forEach((ev) => mount.addEventListener(ev, () => { geoTouched = true; }, { once: true, passive: true }));
+function fitGeo() { if (geoUni() && !geoTouched) { const hv = geoHashView(); if (hv) { st.z = hv; const big = lay().ents.filter((e) => e.place).sort((a, b) => b.n - a.n)[0]; st.lens = big ? { x: big.x, y: big.y } : { x: 0.5, y: 0.5 }; return; } }
+  if (geoUni()) { const sc = cfg.scopes[st.scope], sid = sc && GEO.scopes[sc.id] ? sc.id : geoLevels().slice(-1)[0]; if (sid) st.z = geoBoxZ(sid); }   // one map: the Where scope is a preset view
   const Lg = lay(), big = Lg.ents.filter((e) => e.place).sort((a, b) => b.n - a.n)[0]; if (!geoUni()) st.z = { s: 1, cx: 0.5, cy: 0.5 }; st.lens = big ? { x: big.x, y: big.y } : { x: 0.5, y: 0.5 }; }
 
 function draw() {
@@ -1313,7 +1337,7 @@ function draw() {
   if (sel) { const e = Ly.ents[sel.k], X = sx(e.x), Y = sy(e.y); if (X < 0 || Y < 0 || X > W || Y > H) hidePop(); else placePop(X, Y); }
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }
   pillsTick(!!P.geo);
-  if (P.geo) { if (!geo.morph) $('atlas-status').innerHTML = geoStatus(res, P); return; }
+  if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); } return; }
   const fr = P.fresh, legend = P.roles && fr.t + fr.w + fr.m ?`  ✦ ${L('new today', 'neu heute')} ${fr.t} · ${L('this week', 'diese Woche')} ${fr.w} · ${L('this month', 'diesen Monat')} ${fr.m}` : '';
   emit('draw', { mode: st.mode });
   $('atlas-status').innerHTML = L(`${res.shown.toLocaleString()} ${unitEn} shown${P.roles && Ly.placed ? ` (${Ly.placed} newer roles placed next to their nearest neighbours)` : ''}. Colours are regions of closely linked ${unitEn}; lines join neighbourhoods that share many links. Drag the dashed lens to sample an area, drag elsewhere to move the map, zoom with + and − or the mouse wheel.${showTaste ? '  Brightness shows how well an area fits your profile; with little to go on the contrast is low.' : ''}`,
@@ -2172,7 +2196,11 @@ cv.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); 
 cv.addEventListener('dblclick', (e) => { e.preventDefault(); const [px, py] = ptr(e); zoom(2, px, py); });
 // wheel steps are gathered and applied once per frame, so a fast wheel or trackpad does not queue one full draw per step
 let wheelF = 1, wheelAt = null, wheelRaf = 0;
-cv.addEventListener('wheel', (e) => { e.preventDefault(); wheelAt = ptr(e); wheelF *= e.deltaY < 0 ? 1.25 : 0.8;
+// the factor follows the distance: a mouse notch (about 100 px, or 3 lines) is 1.25 x, a trackpad's many small steps add up to the same per distance;
+// a pinch (ctrlKey) is stronger per pixel; a sideways swipe (no deltaY) does nothing
+const wheelPx = (e) => e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
+cv.addEventListener('wheel', (e) => { e.preventDefault(); const d = wheelPx(e); if (!d) return; wheelAt = ptr(e);
+  wheelF *= Math.exp(-Math.max(-300, Math.min(300, d)) * (e.ctrlKey ? 0.01 : 0.00223));
   if (!wheelRaf) wheelRaf = requestAnimationFrame(() => { wheelRaf = 0; const f = wheelF; wheelF = 1; zoom(f, ...wheelAt); }); }, { passive: false });
 const zAt = () => (lensOn() ? [sx(st.lens.x), sy(st.lens.y)] : [W / 2, H / 2]);   // the buttons zoom about the lens, or the middle without it
 $('atlas-zin').addEventListener('click', () => viewChange(() => zoom(1.5, ...zAt())));

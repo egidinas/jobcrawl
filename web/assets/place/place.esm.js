@@ -1,4 +1,4 @@
-// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 9227c8991f (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
+// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 3debff64e5 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
 // Places base for the transitions page, in the look of the site's geography page (atlas-geography.html, neon theme): flat OKLCH area fills
 // ranked by posting density (deep blue = few, magenta, amber = many), thin borders, rivers, names with counts. Drawn on a 2D canvas behind
 // the transparent MapLibre canvas with the map's own projection. Painting and tokens follow paintGeo / geoLayer in
@@ -40,6 +40,31 @@ function vivid(h, lo, hi, target) {
   return vividCache.get(k);
 }
 
+// ---- one absolute density scale for every area shown (owner 2026-11-30, items 9, 16 and 17): an area's shade is its open roles per 1,000 km² (true km²,
+// not Mercator), on one log scale with FIXED breakpoints, the same for every country, level and zoom, so brightness compares anywhere (central Singapore
+// brighter than rural Johor, Munich brighter than rural Bavaria). Roles known only by their country are spread evenly over the country (a baseline added
+// to each of its areas; a city-state's baseline lands on the city). The hue says which country it is (a categorical palette, neighbours differ); the
+// brightness carries the value, so the scale reads without the hue (colour-blind safe). Low classes are dark and muted, the top ones bright and saturated.
+const DENS_BREAKS = [0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000];   // roles per 1,000 km²: class k holds densities >= DENS_BREAKS[k - 1] (class 0 below 0.1)
+const COUNTRY_HUES = [215, 30, 150, 320, 80, 185, 345, 120];                // OKLCH hues that stay vivid when light (no pure blue: it washes out to white)
+const DENS_HUE0 = 215;                                                        // the legend's reference hue
+const kmOfWorld = (areaWorld, my) => areaWorld * 40075.017 * 40075.017 / Math.cosh(Math.PI * (1 - 2 * my)) ** 2;   // world-Mercator area (units²) at Mercator y -> km²
+const densClass = (d) => { let k = 0; while (k < DENS_BREAKS.length && d >= DENS_BREAKS[k]) k++; return k; };
+const NUTS_CC = { EL: 'GR', UK: 'GB' };
+const ccOfArea = (x) => x.cc || (x.kind === 'country' ? x.id : NUTS_CC[String(x.id).slice(0, 2)] || String(x.id).slice(0, 2));
+const hueOfCc = new Map();
+// a hue per country: the largest first, each the palette's first hue that no neighbour (boxes touching, a 2 % margin) has yet, else the least used
+function assignHues(countries) {
+  hueOfCc.clear(); const list = countries.filter((c) => c.bb).sort((a, b) => (b.areaWorld || 0) - (a.areaWorld || 0)), used = new Array(COUNTRY_HUES.length).fill(0), done = [];
+  const touch = (a, b) => { const m = 0.02 * GEO.U; return a.bb[0] - m < b.bb[2] && b.bb[0] - m < a.bb[2] && a.bb[1] - m < b.bb[3] && b.bb[1] - m < a.bb[3]; };
+  for (const c of list) { const taken = new Set(done.filter((o) => touch(o, c)).map((o) => hueOfCc.get(o.id)));
+    let k = COUNTRY_HUES.findIndex((h) => !taken.has(h)); if (k < 0) k = used.indexOf(Math.min(...used)); hueOfCc.set(c.id, COUNTRY_HUES[k]); used[k]++; done.push(c); }
+}
+// the colour of a density class in a hue: lightness 0.17 (class 0) to 0.85 (top; about 0.06 a step, a step being 3x the density), chroma from muted to the most the gamut allows there
+function densRgbOf(k, h) { const t = k / DENS_BREAKS.length, L = 0.17 + 0.68 * t; return oklch(L, maxChroma(L, h, 0.03 + 0.22 * t), h); }
+const densRgb = (cc, d) => densRgbOf(densClass(d), hueOfCc.has(cc) ? hueOfCc.get(cc) : DENS_HUE0);
+// the legend: a brightness ramp in the reference hue with the real breakpoints ("fewer <-> more roles per 1,000 km²")
+const densLegend = () => DENS_BREAKS.map((b, k) => { const c = densRgbOf(k + 1, DENS_HUE0); return [`rgb(${c[0]},${c[1]},${c[2]})`, b < 1 ? String(b) : b.toLocaleString('en')]; });
 function loadGeoFile(url) {
   return fetch(url).then((r) => r.json()).then((d) => {
     const k = (d.box[2] - d.box[0]) / d.w, U = GEO.U;
@@ -111,6 +136,7 @@ async function geoPhase1(urls, counts, pts, opts) {
   const v = countries.filter((s) => s.n > 0 && s.areaWorld > 0).map((s) => Math.log10(s.n / s.areaWorld)).sort((a, b) => a - b);
   const dr = v.length ? [v[Math.floor(0.05 * (v.length - 1))], v[v.length - 1] + 0.5] : [0, 1];
   const colourOf = (n, area) => { if (GEO.classed) return classRgb(n); const q = Math.max(0, Math.min(1, (Math.log10(n / area) - dr[0]) / Math.max(1e-9, dr[1] - dr[0]))); return vivid(STYLE.hue(q), STYLE.fieldL[0], STYLE.fieldL[1], STYLE.chroma); };
+  assignHues(countries); GEO.huesFor = countries.length;
   countries.forEach((s) => { if (s.n > 0 && s.areaWorld > 0) s.rgb = colourOf(s.n, s.areaWorld); });
   // land test per country (for placing postings on land)
   const cxl = document.createElement('canvas').getContext('2d'), landCache = new Map(), pipMemo = new WeakMap();
@@ -161,7 +187,7 @@ function loadGeoDetail(l3) {
 }
 // the class scale for a page that paints with its own canvas (no drawGeo): bounds and colours of a level ('country' | 'state' | 'county') and the legend rows
 const classesFor = (level) => ({ breaks: (GEO.breaks || {})[level] || [], colours: CLASS_COL.slice() });
-const legendRows = (level) => { const b = classesFor(level).breaks; return b.map((x, k) => [CLASS_COL[k], k < b.length - 1 ? (b[k + 1] - 1 > x ? `${x.toLocaleString('en')}–${(b[k + 1] - 1).toLocaleString('en')}` : x.toLocaleString('en')) : `${x.toLocaleString('en')}+`]); };
+const legendRows = (level) => { if (GEO.breaks && GEO.breaks.dens) return densLegend(); const b = classesFor(level).breaks; return b.map((x, k) => [CLASS_COL[k], k < b.length - 1 ? (b[k + 1] - 1 > x ? `${x.toLocaleString('en')}–${(b[k + 1] - 1).toLocaleString('en')}` : x.toLocaleString('en')) : `${x.toLocaleString('en')}+`]); };
 // the affine map from path units to css px for the current camera: [a, b, c, d, e, f] (css x = a*u + c*v + e, css y = b*u + d*v + f)
 function geoAffine(m, cw, ch, U) { const w = m[15]; return [m[0] / w * 0.5 * cw / U, -m[1] / w * 0.5 * ch / U, m[4] / w * 0.5 * cw / U, -m[5] / w * 0.5 * ch / U, m[12] / w * 0.5 * cw + 0.5 * cw, (0.5 - m[13] / w * 0.5) * ch]; }
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -269,11 +295,17 @@ const PlaceData = (function () {
       if (D.cat[i] === 1) { c.located++; const k = GEO.n3[i]; if (k >= 0) { const cn = GEO.counties[k]; cn.n++; if (cn.state) cn.state.n++; } else if (noCounty && GEO.n1) { const si = GEO.n1[i]; if (si >= 0) GEO.states[si].n++; } const s = byCc.get(D.cc[i]); if (s) s.n++; }   // before the county detail is in, the state counts come from the phase-1 point in polygon (GEO.n1)
       else if (D.cat[i] === 2) { c.country++; co[D.cc[i]] = (co[D.cc[i]] || 0) + 1; } else c.none++;
     }
-    // class bounds per level: quantiles of the positive counts (each level has its own scale), the same blue ramp for all
-    // class bounds per level: quantiles of the counts of the areas that HAVE postings (zeros excluded), denser at the top end (the lowest class starts at the smallest count, the top class holds the top 1.5%)
-    const FR = [0, 0.25, 0.5, 0.7, 0.85, 0.94, 0.985], quant = (list) => { const v = list.filter((x) => x.n > 0).map((x) => x.n).sort((a, b) => a - b), b = []; if (!v.length) return [1, 2, 3, 4, 5, 6, 7]; for (const f of FR) { let x = v[Math.min(v.length - 1, Math.floor(f * v.length))]; if (b.length && x <= b[b.length - 1]) x = b[b.length - 1] + 1; b.push(x); } return b; };
-    GEO.breaks = { country: quant(GEO.countries), state: quant(GEO.states), county: quant(GEO.counties) };
-    for (const [level, list] of [['county', GEO.counties], ['state', GEO.states], ['country', GEO.countries]]) list.forEach((x) => { x.rgb = x.n > 0 ? classRgbIn(GEO.breaks[level], x.n) : null; });
+    // the shades: one absolute scale of roles per 1,000 km² for every level (geobase.js DENS_BREAKS), the country's hue; the roles known only by their
+    // country spread evenly over it (a baseline per km², added to each of its areas). x.km: true km²; x.dens: roles per 1,000 km²; x.base: the baseline
+    // roles that fall on the area (for the tooltip and the panel: "includes N roles known only by country, spread evenly")
+    if (!hueOfCc.size || GEO.huesFor !== GEO.countries.length) { assignHues(GEO.countries); GEO.huesFor = GEO.countries.length; }
+    const kmOf = (x) => (x.km || (x.km = x.areaWorld > 0 && x.my > 0 && x.my < 1 ? kmOfWorld(x.areaWorld, x.my) : 0)), base = new Map();
+    for (const x of GEO.countries) { const km = kmOf(x); base.set(x.id, km > 0 ? (co[x.id] || 0) / km : 0); }
+    for (const [level, list] of [['county', GEO.counties], ['state', GEO.states], ['country', GEO.countries]]) list.forEach((x) => {
+      const cc = ccOfArea(x), km = kmOf(x), b = base.get(cc) || 0, n = x.n + (level === 'country' ? (co[cc] || 0) : 0);
+      x.base = level === 'country' ? (co[cc] || 0) : b * km; x.dens = km > 0 ? 1000 * (level === 'country' ? n / km : x.n / km + b) : 0;
+      x.rgb = n > 0 || x.base > 0 ? densRgb(cc, x.dens) : null; });
+    GEO.breaks = { country: DENS_BREAKS, state: DENS_BREAKS, county: DENS_BREAKS, dens: true };
     D.cnt = c; D.coOnly = co; D.nSel = c.located + c.country + c.none; return c;
   }
   function select(D, query) { const q = (query || '').trim().toLowerCase(); for (let i = 0; i < D.N; i++) D.sel[i] = !q || D.title[i].includes(q) ? 1 : 0; }
