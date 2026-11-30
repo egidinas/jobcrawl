@@ -34,10 +34,20 @@ function verdict(r) {
   // e.g. a board answered 500 rows to the legacy fetch and 496 to the own fetch moments later) are not a writer fault:
   // they are counted and logged, never a reason to disarm (30 Nov 06:37Z disarm: 4 such rows, history identical in every later cycle).
   const inputDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && /\[input:/.test(k)).reduce((a, [, v]) => a + Number((v && typeof v === 'object' ? v.n : v) || 0), 0);   // report classes are { n, boards, examples }; summary classes are plain counts
-  const writerDiff = Math.max(0, diff - inputDiff);
+  // Boards whose ADMISSION POLICY differs between the two writers (the report's admit-state / probation-state classes) are a policy
+  // difference, not a writer fault: since 30 Nov the own path admits list members (owner rule "list membership = in scope") that the
+  // legacy title filter still filters. Their history rows and their board count are left out of the verdict and logged
+  // (30 Nov 22:53: 151 rows on 32 newly added list boards, all such cases).
+  const cnt = (v) => Number((v && typeof v === 'object' ? v.n : v) || 0);
+  const policyBoards = new Set(Object.entries(r.classes ?? {}).filter(([k]) => /^(admit-state|probation-state)/.test(k)).flatMap(([, v]) => Object.keys((v && v.boards) || {})));
+  const policyDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && !/\[input:/.test(k))
+    .reduce((a, [, v]) => a + Object.entries((v && v.boards) || {}).filter(([b]) => policyBoards.has(b)).reduce((x, [, c]) => x + Number(c || 0), 0), 0);
+  const writerDiff = Math.max(0, diff - inputDiff - policyDiff);
+  const judged = Math.max(0, owned - policyBoards.size), shareJ = judged ? Math.min(1, ident / judged) : share;
+  if (policyBoards.size) { try { log(`policy differences on ${policyBoards.size} board(s) (admission/probation), ${policyDiff} history row(s): not judged`); } catch {} }
   const why = [];
   if (!owned) why.push('no owned board read');
-  if (share < MIN) why.push(`identical boards ${ident}/${owned} (${(100 * share).toFixed(2)} %) < ${100 * MIN} %`);
+  if (shareJ < MIN) why.push(`identical boards ${ident}/${judged} (${(100 * shareJ).toFixed(2)} %) < ${100 * MIN} %${policyBoards.size ? ` (${policyBoards.size} policy-difference boards not judged)` : ''}`);
   // Tolerance (30 Nov, owner direction: the new path is the single source of truth): a handful of field-level writer
   // differences (e.g. one Workday title out of 37,354 rows) is logged and flagged for review, not a reason to hand
   // authority back to legacy. Above --max-diff-share of compared rows (default 0.01 %) the path still disarms.
