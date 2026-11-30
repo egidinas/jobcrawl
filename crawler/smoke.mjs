@@ -99,7 +99,12 @@ export async function runSmoke({ boards, out, only = null, read = readBoard, now
   const tmp = `${statusFile}.tmp`;
   writeFileSync(tmp, JSON.stringify(status, null, 1) + '\n'); renameSync(tmp, statusFile);
   const stamp = started.replace(/[:.]/g, '-');
-  writeFileSync(join(out, 'runs', `${stamp}.json`), JSON.stringify({ started, finished: status.updated, rows }, null, 1) + '\n');
+  // never overwrite an earlier run file: two runs that start in the same millisecond get -2, -3, ... (flag 'wx' fails if the name exists)
+  const runBody = JSON.stringify({ started, finished: status.updated, rows }, null, 1) + '\n';
+  for (let k = 1; ; k++) {
+    try { writeFileSync(join(out, 'runs', `${stamp}${k > 1 ? `-${k}` : ''}.json`), runBody, { flag: 'wx' }); break; }
+    catch (e) { if (e?.code !== 'EEXIST') throw e; }
+  }
   const count = (s) => Object.values(status.providers).filter((p) => p.status === s).length;
   const failed = Object.entries(rows).filter(([, r]) => r.ok === false).map(([id]) => id);
   log(`smoke: done, healthy ${count('healthy')}, flaky ${count('flaky')}, degraded ${count('degraded')}, no-board ${count('no-board')}; failed this run: ${failed.join(' ') || '-'}`);

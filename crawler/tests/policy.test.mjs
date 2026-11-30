@@ -114,7 +114,9 @@ test('Crawl-delay is a floor between two requests to the host, in advisory and i
         await Promise.all([fetch(`${s.base}/a`), fetch(`${s.base}/b`)]);
         const times = s.log.slice(t0).filter(([p]) => p !== '/robots.txt').map(([, t]) => t);
         assert.equal(times.length, 2);
-        assert.ok(Math.abs(times[1] - times[0]) >= 950, `${robots}: requests ${Math.abs(times[1] - times[0])} ms apart`);
+        // the client spaces the starts 1000 ms apart; the server logs when each request ARRIVES, so a loaded machine shifts either stamp by
+        // a few hundred ms (759 ms was seen). Without the floor the two arrive within tens of ms, so 600 still proves it.
+        assert.ok(Math.abs(times[1] - times[0]) >= 600,`${robots}: requests ${Math.abs(times[1] - times[0])} ms apart`);
       });
     }
   } finally { await s.close(); }
@@ -227,8 +229,8 @@ test('budgets: a sitemap index is read in full (was 10 children), a first fill s
     const all = await providers.sitemap.fetch(`${s.base}/index.xml`, { url_pattern: '/job/' });
     assert.equal(all.length, kids, 'every child sitemap was read');
     rmSync(dir, { recursive: true, force: true });
-    // page budget: 1.2 s of page fetches per call, one at a time (400 ms each): a call returns part, marked incomplete
-    const entry = { url_pattern: '/job/', page_budget_ms: 1200, page_concurrency: 1 };
+    // page budget: 2.4 s per call (it also covers reading the index and the 15 child sitemaps, which a loaded machine can stretch to a second), pages one at a time (400 ms each): a call returns part, marked incomplete
+    const entry = { url_pattern: '/job/', page_budget_ms: 2400, page_concurrency: 1 };
     const first = await providers.sitemap.fetch(`${s.base}/index.xml`, entry);
     assert.ok(first.length > 0 && first.length < kids, `first call ${first.length}`);
     assert.ok(first.incomplete?.left > 0, 'marked incomplete (the crawl makes the board due again)');

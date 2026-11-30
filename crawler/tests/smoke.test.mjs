@@ -55,7 +55,8 @@ test('runSmoke writes status.json with history and a run file; providers without
     let fail = false;
     const read = async (e) => (e.name === 'l' && fail ? { ok: false, items: [], error: { cls: 'HTTP_5XX', detail: 'boom' } } : okRun(1));
     const ids = ['greenhouse', 'lever', 'ashby'];
-    const quiet = { out, boards, read, log: () => {}, ids };
+    let tick = Date.parse('2026-11-30T03:00:00Z');   // an advancing fake clock: the run file is named by its start stamp
+    const quiet = { out, boards, read, log: () => {}, ids, now: () => new Date((tick += 60e3)) };
     await runSmoke(quiet);
     fail = true;
     const r = await runSmoke(quiet);
@@ -70,6 +71,15 @@ test('runSmoke writes status.json with history and a run file; providers without
     const f = join(out, 'boards.json');
     writeFileSync(f, JSON.stringify({ schema: 'wrong', boards: {} }));
     assert.throws(() => loadBoards(f), /schema/);
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+test('runSmoke never overwrites a run file: runs with the same clock keep all their files', async () => {
+  const out = mkdtempSync(join(tmpdir(), 'smoke-'));
+  try {
+    const frozen = { out, boards: { greenhouse: { board: entry('g') } }, read: async () => okRun(1), log: () => {}, ids: ['greenhouse'], now: () => new Date('2026-11-30T03:00:00.000Z') };
+    await runSmoke(frozen); await runSmoke(frozen); await runSmoke(frozen);
+    assert.deepEqual(readdirSync(join(out, 'runs')).sort(), ['2026-11-30T03-00-00-000Z-2.json', '2026-11-30T03-00-00-000Z-3.json', '2026-11-30T03-00-00-000Z.json']);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });
 

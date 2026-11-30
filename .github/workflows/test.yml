@@ -2,6 +2,7 @@ name: test
 
 on:
   push:
+    branches: [main]   # feature branches are tested through their pull request; tags by the release workflow
   pull_request:
   workflow_dispatch:
 
