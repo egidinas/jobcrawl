@@ -918,7 +918,7 @@ function placeLoad() {
   if (PILLS.on && !PILLS.pre) PILLS.pre = import('./atlas-geo-pills.js').catch(() => null);   // beside the place data, so the pills can stand when it is ready
   const lv = geoLevels(), top = GEO.scopes.worldwide ? 'worldwide' : lv[lv.length - 1], eu = GEO.scopes.europe ? 'europe' : lv[lv.length - 2];
   PA.base = dataUrl(cfg.geomap).replace(/[^/]*$/, '');
-  PA.loading = Promise.all([import('./place/place.esm.js?v=0915650d96-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
+  PA.loading = Promise.all([import('./place/place.esm.js?v=91af191ff8-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
     .then(async ([M, pv]) => {
       if (!pv || !Array.isArray(pv.rows) || !top || !eu) { console.warn('[place] no place file; the areas stay grey'); return null; }
       // the module's input, from the place file alone (one row per role id; the module reads the id, the company and the country of a row)
