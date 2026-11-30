@@ -50,7 +50,14 @@ const MAX_HTML = 3e6;
 const POSTING_LINK_TEXT = /mehr|more|details?|read|lire|leggi|læs|les mer|läs|lees|weiter|apply|bewerb|postuler|candida|zur stelle|zum job|view|ansehen|anzeigen|scopri|ver |ver$|zobrazit|více/i;
 const NOT_POSTING_URL = /kontakt|contact|impressum|imprint|privacy|datenschutz|legal|about|ueber-uns|über-uns|team\/?$|news|blog|cdn-cgi|email-protection|^https?:\/\/[^/]+\/?(?:[?#].*)?$/i;
 
-const clean = (s) => decode(String(s ?? '')).replace(/\s+/g, ' ').trim();
+// Named entities WordPress and older CMSs write into titles (decode() covers the XML five, &nbsp; and numeric ones).
+const NAMED = { auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', ndash: '–', mdash: '—', hellip: '…', eacute: 'é', egrave: 'è',
+  agrave: 'à', aacute: 'á', oacute: 'ó', iacute: 'í', uacute: 'ú', ntilde: 'ñ', ccedil: 'ç', ecirc: 'ê', ocirc: 'ô', acirc: 'â', aring: 'å', oslash: 'ø', aelig: 'æ',
+  Aring: 'Å', Oslash: 'Ø', AElig: 'Æ', Eacute: 'É', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', shy: '' };
+const named = (s) => String(s).replace(/&([A-Za-z]{2,7});/g, (m, k) => (k in NAMED ? NAMED[k] : m));
+const clean = (s) => named(decode(String(s ?? ''))).replace(/\s+/g, ' ').trim();
+// Not a posting but a category of them: training, internships, students, graduates as a section link ("Ausbildung", "Apprenticeships").
+const CATEGORY = /^(?:(?:unsere |our |alle |all )?(?:ausbildung(?:sberufe|splätze)?|duales studium|apprenticeships?|internships?|praktik(?:um|a)|praktikanten|studenten|students?|studierende|absolventen|graduates?|berufseinsteiger(?:innen)?|young professionals|schüler(?:innen)?|werkstudent(?:en|innen)?|trainee(?:s| ?programm?e?)?|stages|stage|tirocini|prácticas|jobs|stellen(?:angebote)?|offene stellen|karriere|careers?))$/i;
 const slugify = (s) => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 const isChrome = (n) => CHROME_TAGS.has(n.tag) || CHROME.test(`${n.cls ?? ''} ${n.id ?? ''}`);
 
@@ -215,7 +222,7 @@ function fromLinks(html, pageUrl, ctx, own) {
     let title = ownText;
     // a generic link ("Read more", "Apply") takes the heading it sits under; any other link text is its own title
     if (titleScore(title) < 0.6 && (POSTING_LINK_TEXT.test(ownText) || JOB_URL_TOKENS.test(new URL(url).pathname))) { const ht = headingFor(n); if (titleScore(ht) > titleScore(title)) title = ht; }
-    if (title.length > 160) return;
+    if (title.length > 160 || CATEGORY.test(title)) return;
     if (SPONTANEOUS.test(title) || titleScore(title) < 0.6) return;
     const seen = titlesOf.get(url) ?? new Set(); seen.add(title.toLowerCase()); titlesOf.set(url, seen);
     if (!g.jobs.has(url)) g.jobs.set(url, { title, url, location: '', department: '', postedAt: '' });
@@ -232,7 +239,7 @@ function fromLinks(html, pageUrl, ctx, own) {
     const strong = jobs.filter((j) => hasGenderMarker(j.title) || (isRoleTitle(j.title) && (JOB_URL_TOKENS.test(new URL(j.url).pathname) || ctx.any))).length;
     // a list: several items, most of the structure's links are postings, mostly roles; or a few items in a careers context, each strong
     const ok = jobs.length >= 3 ? jobs.length >= 2 * others && roles >= jobs.length / 2 && (ctx.any || strong >= jobs.length / 2)
-      : ctx.any && strong === jobs.length && others <= 1;
+      : ctx.any && strong === jobs.length && others <= 1 && jobs.every((j) => hasGenderMarker(j.title) || j.title.split(/\s+/).length >= 2);
     if (ok && jobs.length > best.length) best = jobs;
   }
   return best;
@@ -249,7 +256,7 @@ function headingRuns(html) {
   for (const m of body.matchAll(re)) {
     if (cur) cur.body += body.slice(last, m.index);
     const level = m[1] ? Number(m[1][1]) : 6;
-    const text = textOf(m[2] ?? m[3] ?? m[5] ?? '');
+    const text = clean(textOf(m[2] ?? m[3] ?? m[5] ?? ''));
     cur = { level, text, body: '' };
     out.push(cur);
     last = m.index + m[0].length;
@@ -274,7 +281,7 @@ function fromHeadings(html, pageUrl, own) {
     for (let k = i + 1; k < runs.length; k++) {
       const r = runs[k];
       if (r.level <= s.level && r.level !== 6) break;   // the next section
-      if (SPONTANEOUS.test(r.text)) continue;
+      if (SPONTANEOUS.test(r.text) || CATEGORY.test(r.text)) continue;
       if (!isRoleTitle(r.text)) { other++; continue; }
       // its own link, when the text under it has one that reads like a posting link ("more", "apply", a job URL); else an on-page posting
       const link = r.links.filter((l) => POSTING_LINK_TEXT.test(l.text) || JOB_URL_TOKENS.test(l.href)).map((l) => canonicalUrl(l.href, pageUrl))

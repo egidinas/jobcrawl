@@ -88,7 +88,9 @@ export async function verifyEntry(entry, { minJobLike = 3, minItems = 1, timeout
     // several postings must have different titles: pages that all fall back to the site's own title ("Acme - Jobs") are not postings
     const titles = new Set(valid.map((j) => j.title.toLowerCase()));
     const siteTitle = valid.length >= 2 && titles.size === 1 && /\s[-|–]\s/.test(valid[0].title);
-    const ok = valid.length >= minItems && urls.size >= Math.min(minItems, valid.length) && jobLike >= minJobLike && !siteTitle;
+    // a link list read with regexes (paginated_list: dom, xhr, llm, rss) must be mostly postings, not a few among navigation or search links
+    const mostly = probe.provider !== 'paginated_list' || jobLike >= valid.length / 2;
+    const ok = valid.length >= minItems && urls.size >= Math.min(minItems, valid.length) && jobLike >= minJobLike && !siteTitle && mostly;
     return { ok, n: valid.length, jobLike, samples: valid.slice(0, 5).map((j) => ({ title: j.title, url: j.url, ...(j.location ? { location: j.location } : {}) })), all: valid };
   } catch (e) {
     return { ok: false, error: e instanceof BudgetError ? 'budget' : e instanceof RobotsError ? 'robots' : String(e.message ?? e).slice(0, 200) };

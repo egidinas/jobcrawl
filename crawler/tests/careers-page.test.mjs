@@ -157,3 +157,10 @@ test('on-page postings: a plain "Jobs" heading, contact and shared links are not
   const contact = page('<h1>Careers</h1><div class="c"><h3>Systems engineer, platform (OBC, AOCS)</h3><a href="/contact/">Get in touch</a></div>');
   assert.equal(extractJobs(contact, 'https://acme.example/company/careers/', { method: 'links' }).jobs.length, 0);
 });
+
+test('a category link (Ausbildung, Apprenticeships) is not a posting; named entities in titles are decoded', () => {
+  const html = page('<h1>Karriere</h1><div class="c"><a href="/karriere/ausbildung/">Ausbildung</a></div><div class="d"><a href="/en/berufseinsteiger/">Apprenticeships</a></div>');
+  assert.equal(extractJobs(html, 'https://acme.example/karriere/').jobs.length, 0);
+  const ent = page('<h2>Offene Stellen</h2><h3>Vertriebsmitarbeiter im Au&szlig;endienst (m/w/d)</h3><p>x</p>');
+  assert.equal(extractJobs(ent, 'https://acme.example/karriere/').jobs[0].title, 'Vertriebsmitarbeiter im Außendienst (m/w/d)');
+});

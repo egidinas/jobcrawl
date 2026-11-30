@@ -3,6 +3,19 @@
 Numbered releases start with 0.1.0 (git tag + GitHub release; the packed tarball is attached to the release, nothing goes to the npm registry). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
+## Unreleased
+
+- **Own-site careers pages** (`careers_page`, `crawler/careers-page.mjs`): a company's own careers page read structurally every cycle:
+  schema.org JobPosting JSON-LD and microdata, job arrays in embedded JSON (script blobs, HTML-escaped `data-*` / Inertia `data-page`
+  attributes), posting links titled by their own text or the heading they sit under (root-level detail slugs too), and postings written
+  on the page under an open-positions heading (stable `#fragment` URLs, the text under the heading as description). Lists of one or two
+  roles count when they are roles (person nouns or a gender marker, 13 languages) on a careers page; anything else is "no list".
+  The profiler pins the verified extractor in the entry (`method`).
+- **Profiler discovery that does not give up**: a website from the company name when the input has none, the home page retried over
+  www/http, careers links onto a related domain (it links back to the company or names it), the sitemap's careers page, common paths by
+  language and careers subdomains, on `DISCOVERY_EXTRA` requests above the site budget; new cascade step `page`.
+- Recruitee boards on the employer's own host are recognised (markup, slug = origin).
+
 ## 0.3.0 (2026-11-30): the new path owns the crawl
 
 Install: `npm install github:egidinas/jobcrawl#v0.3.0` (Node 22.5+). No store change from 0.2 (`user_version` 2); new routing keys are

@@ -175,6 +175,9 @@ under a name variant, 7) and the generic-slug rule are on main (`crawler/resolve
 * **D4. A correct careers-page link rejected by the integrating gate (1 in the sample, 6 in the full sweep).** Hash slugs (Paycom, Paycor) and
   names with long legal suffixes. Work: accept a careers-page link when the probed board's own name matches the company, not only the slug;
   more legal forms in `resolve-match.mjs`. Expected: about 6 boards per 3,000 companies.
+* **Status 2026-12-01** (jobcrawl `feat/careers-page`): D2 by the `careers_page` provider and the profiler's `page` step; D1 in the profiler
+  (careers links onto a related domain, careers subdomains; the ats-resolve site scan itself is unchanged); D3 in the profiler (www/http
+  retry; the browser step for JS-only pages stays open). Half-B numbers in the Jobsearch benchmark folder.
 * **D5. Throughput.** Workable answers 429 to a few parallel probes and stalled whole runs; fuzzing found a board for about 2 % of companies at
   about 24 requests each. Work: Workable in its own slow lane; skip providers whose slug guess is a common word.
 
