@@ -295,18 +295,25 @@ def read_company_places(path):
 
 
 def default_placer(index, desc, vectors, log=print):
-    """The Placer of a build (rev 3 place file), or None when MADE_PLACER=0 (the rev 2 file, as before). Inputs: the crawl's saved descriptions
-    (MADE_JD_DIR, default ~/atlas/crawl/scan/jd; without them the index's text excerpt is used) and the employers' places (MADE_COMPANY_PLACES,
-    default VECTORS/company-places.json; without it only the posting's own evidence and learned main sites are used)."""
-    if os.environ.get('MADE_PLACER', '1') == '0':
+    """The Placer of a build (rev 3 place file), or None (the rev 2 file, as before).
+
+    ON only when the employers' places file is there (MADE_COMPANY_PLACES, VECTORS/company-places.json, or a madenetwork.de checkout's
+    crawler/company-places.json, which arrives with the reviewed branch), or with MADE_PLACER=1. MADE_PLACER=0 is always off. So a routine
+    subtree pull of jobcrawl does not switch the board's place file to rev 3 by itself, and the employer fallback never runs without the
+    table that says which companies are agencies. Descriptions: MADE_JD_DIR (default ~/atlas/crawl/scan/jd), else the index's excerpts."""
+    flag = os.environ.get('MADE_PLACER', '')
+    if flag == '0':
         return None
-    from jobcrawl.map.placement import Placer
-    jd = os.environ.get('MADE_JD_DIR') or os.path.expanduser('~/atlas/crawl/scan/jd')
     # madenetwork.de vendors jobcrawl at <checkout>/jobcrawl/jobcrawl/: its crawler/company-places.json is the committed copy
     here = os.path.dirname(os.path.abspath(__file__))
     cands = [os.environ.get('MADE_COMPANY_PLACES'), os.path.join(vectors, COMPANY_PLACES),
              os.path.normpath(os.path.join(here, '..', '..', '..', 'crawler', COMPANY_PLACES))]
-    cp = next((c for c in cands if c and os.path.exists(c)), cands[0] or cands[1])
+    cp = next((c for c in cands if c and os.path.exists(c)), None)
+    if cp is None and flag != '1':
+        log('places: placer off (no company-places.json; MADE_PLACER=1 forces it): rev 2 place file')
+        return None
+    from jobcrawl.map.placement import Placer
+    jd = os.environ.get('MADE_JD_DIR') or os.path.expanduser('~/atlas/crawl/scan/jd')
     companies = read_company_places(cp)
     counties = CountyIndex([os.path.join(vectors, 'levels_l3.json'), os.path.join(vectors, 'levels_extra.json')])
     log(f'places: placer on (descriptions {"from " + jd if os.path.isdir(jd) else "from the index excerpts"}, employer places {len(companies)} from {cp})')

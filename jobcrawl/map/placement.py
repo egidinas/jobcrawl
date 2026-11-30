@@ -174,6 +174,8 @@ _TITLE_STOP = {'enterprise', 'global', 'remote', 'hybrid', 'field', 'home', 'off
 # an inline workplace label anywhere in the text ("... - Arbeitsort: Linz - ...", "am Standort Lam")
 _LABEL_INLINE = re.compile(r'(?i)\b(?:arbeitsort|einsatzort|dienstort|work location|job location|place of work)\s*:\s*([A-ZÄÖÜ][^\n,;|()/]{1,50})|'
                            r'\bam Standort\s+([A-ZÄÖÜ][\wäöüß\-]+(?:\s(?:am|an der|bei|im)\s[A-ZÄÖÜ][\wäöüß\-]+)?)')
+_QUALIFIERS = {'am', 'an', 'a.', 'a', 'bei', 'b.', 'im', 'i.', 'in', 'ob', 'vor', 'v.', 'auf', 'unter', 'u.', 'ad', 'an der', 'sur', 'upon', 'on'}
+_GENERIC_AFTER = {'Bereich', 'Rahmen', 'Team', 'Auftrag', 'Werk', 'Raum', 'Großraum'}
 _LABEL_SKIP = re.compile(r'(?i)remote|hybrid|\bor\b|\boder\b|home ?office|various|multiple|mehrere|bundesweit|deutschlandweit|europaweit|weltweit|flexib|&|\+')
 # the location field says the job is not at one place
 _FIELD_REMOTE = re.compile(r'(?i)remote|home ?office|telearbeit|teleworker|anywhere|field[ -]based|work from home|wfh')
@@ -204,6 +206,7 @@ class Placer:
         self.conflict = set()       # postings whose text or title names a place in another country than the field: no employer fallback
         self._cur_field = ''
         self._cur_jid = None
+        self.first_word = []            # postings whose label was placed by its first word only (audit)
         self.label_unresolved = set()   # postings whose text names a workplace no rule could place: no employer fallback
         self.nuts_codes = {}        # posting -> the NUTS codes of its location field (an employer fallback must lie inside one of them)
 
@@ -233,7 +236,14 @@ class Placer:
         return None
 
     def field_cc(self, jid):
-        ccs = {p['country'] for p in geo.resolve(self.field_of(jid))['places'] if p.get('country')}
+        """the one country the location field names: the gazetteer's, else a bare ISO code segment ('Paranal, CL'), else a GeoNames town's"""
+        loc = self.field_of(jid)
+        ccs = {p['country'] for p in geo.resolve(loc)['places'] if p.get('country')}
+        if not ccs:
+            ccs = {s.strip() for s in _SEG.split(NUTS_IN_TEXT.sub(' ', loc)) if re.fullmatch(r'[A-Z]{2}', s.strip()) and s.strip() in geo.COUNTRY}
+        if not ccs:
+            g = self.gn_city(loc)
+            ccs = {g[0]} if g else set()
         return ccs.pop() if len(ccs) == 1 else ''
 
     RULES = tuple(BASIS_PB)
@@ -382,7 +392,15 @@ class Placer:
         got = self._pc_in(val, cc, contact_ok=True)
         if got:
             return got
-        for v in (val, val.split(' ')[0]):                     # "Lam im Bereich Mechanik" -> "Lam"
+        # "Lam im Bereich Mechanik" -> "Lam"; never "Halle Westfalen" -> "Halle" nor "Biberach a. d. Riss" -> "Biberach" (a place qualifier
+        # after the first word means the full name is the place: no guess at its first word)
+        toks = val.split()
+        qualifier = len(toks) >= 2 and toks[1].lower() in _QUALIFIERS and not (len(toks) >= 3 and toks[2] in _GENERIC_AFTER)
+        tries = (val, toks[0]) if len(toks) >= 2 and toks[1][:1].islower() and not qualifier else (val,)
+        for v in tries:
+            if v is not val:
+                self.stats['label_first_word_try'] += 1
+                self.first_word.append(self._cur_jid)
             pl = [p for p in geo.resolve(v)['places'] if p.get('country') and p.get('city')]
             if pl and len({p['city'] for p in pl}) == 1:
                 ll = self._city_point(pl[0]['country'], pl[0]['city'])
@@ -392,8 +410,6 @@ class Placer:
                 g = self.gn_city(v, cc)
                 if g:
                     return g
-            if ' ' not in val:
-                break
         if not any(p.get('country') and not p.get('city') for p in geo.resolve(val)['places']):
             self.label_unresolved.add(self._cur_jid)            # a workplace the text names that no rule finds: never guess the employer's
         return None

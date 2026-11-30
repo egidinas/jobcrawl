@@ -101,6 +101,16 @@ class TextTest(unittest.TestCase):
         self.assertIsNone((pl.own_place('c', 'US') or {}).get('lat'))
         self.assertEqual(pl.own_place('d', 'DE')['b'], 'text_postcode')
 
+    def test_label_first_word_only_before_lowercase(self):
+        _, _, pl = mk([('a', 'E', 'x', 'Germany', 'Wir suchen am Standort Gilching im Bereich Mechanik'),
+                       ('b', 'E', 'x', 'Germany', 'Arbeitsort: Halle Westfalen')])
+        self.assertEqual(pl.own_place('a', 'DE')['b'], 'desc_label')
+        o = pl.own_place('b', 'DE') or {}
+        self.assertFalse(o.get('lat') and abs(o['lat'] - 51.48) < 0.2 and abs(o['lon'] - 11.97) < 0.3)     # never Halle (Saale)
+        _, _, pl = mk([('c', 'E', 'x', 'Unspecified', 'Arbeitsort: Biberach a. d. Riss')])
+        o = pl.own_place('c', 'DE') or {}
+        self.assertFalse(o.get('lat') and abs(o['lon'] - 8.03) < 0.2)                                       # never Biberach im Kinzigtal
+
     def test_desc_must_agree_with_state(self):
         _, _, pl = mk([('a', 'E', 'x', 'Bayern', 'Standort: Berlin')])
         self.assertEqual(pl.own_place('a', 'DE')['b'], 'text_state')
@@ -175,9 +185,36 @@ class FileTest(unittest.TestCase):
         self.assertEqual((rows['d'][5], rows['d'][8], rows['d'][9]), (None, None, None))       # no company: country only
         self.assertEqual(doc['counts']['located'], 3)
 
+    def test_resolver_point_checked_against_field_country(self):
+        index, desc, pl = mk([('eso', 'Electrical Engineer', 'eso', 'Paranal, CL', '')])
+        roles = {'eso': {'p': 'city', 'b': 'rule:company_site_25km', 'lat': 48.249, 'lon': 11.651}}            # pinned in Garching
+        in_cc = lambda cc, lon, lat: cc == 'DE'                                                                  # the point lies in DE only
+        doc = places.build_places(roles, [('eso', 'eso', '', None)], 'test', in_country=in_cc, placer=pl)
+        r = doc['rows'][0]
+        self.assertEqual((r[2], r[5], doc['counts']['wrong_country_total']), ('CL', None, 1))
+
     def test_rev2_unchanged_without_placer(self):
         doc = places.build_places({}, [('a', 'x', 'DE', None)], 'test')
         self.assertEqual((doc['rev'], len(doc['cols'])), (2, 8))
+
+    def test_default_placer_gate(self):
+        import json
+        import os
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as vec:
+            env = {k: v for k, v in os.environ.items() if k not in ('MADE_PLACER', 'MADE_COMPANY_PLACES')}
+            with mock.patch.dict(os.environ, env, clear=True), mock.patch('os.path.exists', side_effect=lambda p, _e=os.path.exists: _e(p) and 'crawler' not in p):
+                self.assertIsNone(places.default_placer([], {}, vec, log=lambda m: None))           # no table: off, rev 2
+                with mock.patch.dict(os.environ, {'MADE_PLACER': '1'}):
+                    self.assertIsNotNone(places.default_placer([], {}, vec, log=lambda m: None))    # forced on
+            with open(os.path.join(vec, places.COMPANY_PLACES), 'w') as fh:
+                json.dump({'companies': {'a': {'kind': 'staffing'}}}, fh)
+            with mock.patch.dict(os.environ, env, clear=True):
+                p = places.default_placer([], {}, vec, log=lambda m: None)
+                self.assertEqual(p.employer_kind('a'), 'staffing')                                  # table there: on
+                with mock.patch.dict(os.environ, {'MADE_PLACER': '0'}):
+                    self.assertIsNone(places.default_placer([], {}, vec, log=lambda m: None))
 
     def test_resolver_pb(self):
         self.assertEqual(pb_of_resolver('rule:geo_resolver (city)'), 'exact')
