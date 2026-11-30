@@ -18,7 +18,7 @@ registry package. The code is MIT; the data files of the atlas pack are CC BY 4.
 
 | | |
 |---|---|
-| what it reads | 127 providers ([table](#supported-sources)); the reference deployment polls about 5,000 enabled boards through 83 of them, one cycle every 20 to 40 minutes ([madenetwork.de/jobs.html](https://madenetwork.de/jobs.html)) |
+| what it reads | 128 providers ([table](#supported-sources)); the reference deployment polls about 5,000 enabled boards through 83 of them, one cycle every 20 to 40 minutes ([madenetwork.de/jobs.html](https://madenetwork.de/jobs.html)) |
 | what it writes | per-board state and delta events (JSON files or one SQLite store), NDJSON, JSON Feed 1.1, RSS 2.0, the classic `scan-history.tsv` and `catalog.json`, the board files of the web app |
 | how it runs | `jobcrawl run --due` from cron or a systemd timer, a daemon, or the classic `crawler/run.mjs` cycle; it never prompts, and exit codes and JSON logs are part of the contract |
 | dependencies | none for the crawler and the CLI (Node 22 standard library, `node:sqlite`); the Python 3.9 standard library for the board build; numpy, onnxruntime and umap are optional extras for embedding and the map |

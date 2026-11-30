@@ -142,6 +142,7 @@
     {"provider":"hzdr","kind":"site","hosts":["(?:^|\\.)hzdr\\.de$"],"url":["^https?://(?:www\\.)?hzdr\\.de/db/!JobList\\b"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"detect"}]},
     {"provider":"paginated_list","kind":"generic","hosts":[],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":"jsonld_direct","kind":"generic","hosts":[],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
+    {"provider":"careers_page","kind":"generic","hosts":[],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":"usajobs","kind":"aggregator","hosts":["(?:^|\\.)usajobs\\.gov$"],"url":["usajobs\\.gov/"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"detect"}]},
     {"provider":"eures","kind":"aggregator","hosts":[],"url":["europa\\.eu/eures/portal/jv-se/"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"detect"}]},
     {"provider":null,"platform":"talention","kind":"ats","hosts":["talention\\.(?:de|com)$"],"url":[],"cname":["talention"],"html":{"markup":["talention"]},"headers":[],"api":[],"slug":[]},
