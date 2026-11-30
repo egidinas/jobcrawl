@@ -605,7 +605,7 @@ def place_jobs(index, desc):
     return out
 
 
-def build_places_file(site, vectors, role_sites, log=print, index=None, desc=None, compare=None):
+def build_places_file(site, vectors, role_sites, log=print, index=None, desc=None, compare=None, ne_countries=None):
     """Writes VECTORS/places-v1.json for the board in SITE from the resolver's role-sites.json. compare: another surface's place file (the board
     bundle's, for map-proto and the transitions page); its surface and counts are recorded so the page can name the difference. Returns the path."""
     from jobcrawl.map import places
@@ -617,6 +617,9 @@ def build_places_file(site, vectors, role_sites, log=print, index=None, desc=Non
     counties = places.CountyIndex([os.path.join(vectors, LEVELS_FILE), os.path.join(vectors, 'levels_extra.json')])   # the county code per located role (n3)
     world = os.path.join(vectors, scope_file('worldwide'))
     in_country = places.CountryTest(world) if os.path.exists(world) else None                # a site in another country than the posting's: country-only
+    if ne_countries:                                                                          # point in the Natural Earth 10m outlines (no border tolerance); the world file stays the default
+        in_country = places.ne_country_test(ne_countries)
+        log(f'places: country check on Natural Earth 10m ({ne_countries})')
     if not len(counties) or in_country is None:
         log(f'places: county shapes {len(counties)}, country check {"on" if in_country else "off (no " + world + ")"}')
     jobs = place_jobs(index, desc)
@@ -967,21 +970,57 @@ def in_ring(x, y, ring):
     return inside
 
 
+def ring_area(r):
+    """Absolute shoelace area of one ring (n, 2)."""
+    x, y = r[:, 0], r[:, 1]
+    return abs(float((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())) / 2
+
+
+def shape_area(rs):
+    """The area of a shape under the even-odd rule: every ring counts with its nesting depth (an outer ring adds, a hole in it subtracts, an island in the hole adds again)."""
+    rs = [r for r in rs if len(r) >= 3]
+    area = 0.0
+    for i, r in enumerate(rs):
+        px, py = r[0]
+        depth = sum(1 for j, o in enumerate(rs) if j != i and in_ring(np.array([px]), np.array([py]), o)[0])
+        area += (-1 if depth % 2 else 1) * ring_area(r)
+    return abs(area)
+
+
 def shape_of_points(x, y, rings, cc_of=None, only_cc=None):
-    """The id of the shape containing each point (None: in no shape; with only_cc, only shapes of that country count)."""
+    """The id of the shape containing each point (None: in no shape; with only_cc, only shapes of that country count).
+    A point is in a shape when it lies inside an ODD number of the shape's rings (even-odd across all of them: a ring that is a hole, as Berlin is in
+    Brandenburg's, takes the point out of the surrounding shape; islands and multipolygons are rings of their own). When several shapes contain a point,
+    the one with the smallest area wins, so an enclave (Berlin, Bremen) gets its own points and not those of the shape around it."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     out = [None] * len(x)
+    best = [None] * len(x)                                    # the area of the shape now in out[i]
+    areas = {}
     for sid, rs in rings.items():
         if only_cc is not None and cc_of[sid] != only_cc:
             continue
+        rs = [r for r in rs if len(r) >= 3]
+        if not rs:
+            continue
+        lo = np.min([r.min(0) for r in rs], axis=0); hi = np.max([r.max(0) for r in rs], axis=0)
+        m = np.where((x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1]))[0]
+        if not len(m):
+            continue
+        odd = np.zeros(len(m), bool)
         for r in rs:
-            lo, hi = r.min(0), r.max(0)
-            m = np.where((x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1]))[0]
-            if len(m):
-                hit = in_ring(x[m], y[m], r)
-                for i in m[hit]:
-                    if out[i] is None:
-                        out[i] = sid
+            rlo, rhi = r.min(0), r.max(0)
+            near = np.where((x[m] >= rlo[0]) & (x[m] <= rhi[0]) & (y[m] >= rlo[1]) & (y[m] <= rhi[1]))[0]
+            if len(near):
+                odd[near] ^= in_ring(x[m][near], y[m][near], r)
+        for i in m[odd]:
+            if out[i] is None:
+                out[i] = sid
+            else:                                             # two shapes hold the point: the smaller one (the enclave) wins
+                if best[i] is None:
+                    best[i] = areas.setdefault(out[i], shape_area(rings[out[i]]))
+                a = areas.setdefault(sid, shape_area(rs))
+                if a < best[i]:
+                    out[i], best[i] = sid, a
     return out
 
 
@@ -1235,7 +1274,7 @@ def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, 
     return out
 
 
-def build(site, profile, vectors, companies=None, cache=None, log=print, history=None, verified=None, role_sites=None, levels=None, compare=None):
+def build(site, profile, vectors, companies=None, cache=None, log=print, history=None, verified=None, role_sites=None, levels=None, compare=None, ne_countries=None):
     """Writes VECTORS/geo-map-<scope id>.json for each scope and the index VECTORS/geo-map.json for the board in SITE, and VECTORS/places-v1.json
     (with role_sites). levels: the shared NUTS3 file (default VECTORS/levels_l3.json): Germany's counties in the germany and bavaria scopes. Returns
     the index's path."""
@@ -1313,7 +1352,7 @@ def build(site, profile, vectors, companies=None, cache=None, log=print, history
     total = os.path.getsize(path) + sum(os.path.getsize(os.path.join(vectors, v['file'])) for v in index['scopes'].values())
     log(f'geo-map: index of {len(scopes)} scopes, {os.path.getsize(path)} bytes; {total / 1e6:.2f} MB in all -> {path}')
     if role_sites and os.path.exists(role_sites):
-        build_places_file(site, vectors, role_sites, log=log, index=index_rows, desc=desc, compare=compare)
+        build_places_file(site, vectors, role_sites, log=log, index=index_rows, desc=desc, compare=compare, ne_countries=ne_countries)
     else:
         log(f'places: no role-sites.json ({role_sites!r}); {PLACES_FILE} not written')
     return path
