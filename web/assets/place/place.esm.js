@@ -1,4 +1,4 @@
-// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 3debff64e5 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
+// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 9cb3c515b3 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
 // Places base for the transitions page, in the look of the site's geography page (atlas-geography.html, neon theme): flat OKLCH area fills
 // ranked by posting density (deep blue = few, magenta, amber = many), thin borders, rivers, names with counts. Drawn on a 2D canvas behind
 // the transparent MapLibre canvas with the map's own projection. Painting and tokens follow paintGeo / geoLayer in
@@ -70,13 +70,14 @@ function loadGeoFile(url) {
     const k = (d.box[2] - d.box[0]) / d.w, U = GEO.U;
     const wx = (x) => (d.box[0] + x * k) * U, wy = (y) => (d.box[1] + y * k) * U;
     const shapes = d.shapes.map((s) => {
-      const path = new Path2D(); let area = 0, cx = 0, cy = 0, best = 0, bb = [1e18, 1e18, -1e18, -1e18];
-      s.rings.forEach((ring) => {
-        ring.forEach((p, i) => { const X = wx(p[0]), Y = wy(p[1]); i ? path.lineTo(X, Y) : path.moveTo(X, Y); if (X < bb[0]) bb[0] = X; if (Y < bb[1]) bb[1] = Y; if (X > bb[2]) bb[2] = X; if (Y > bb[3]) bb[3] = Y; }); path.closePath();
+      const path = new Path2D(); let area = 0, cx = 0, cy = 0, best = 0, bb = [1e18, 1e18, -1e18, -1e18]; const rbb = [];   // rbb: a box per ring (which rings a view touches)
+      s.rings.forEach((ring) => { const q = [1e18, 1e18, -1e18, -1e18];
+        ring.forEach((p, i) => { const X = wx(p[0]), Y = wy(p[1]); i ? path.lineTo(X, Y) : path.moveTo(X, Y); if (X < q[0]) q[0] = X; if (Y < q[1]) q[1] = Y; if (X > q[2]) q[2] = X; if (Y > q[3]) q[3] = Y; }); path.closePath(); rbb.push(q);
+        bb[0] = Math.min(bb[0], q[0]); bb[1] = Math.min(bb[1], q[1]); bb[2] = Math.max(bb[2], q[2]); bb[3] = Math.max(bb[3], q[3]);
         let a = 0, sx = 0, sy = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; const c = p[0] * q[1] - q[0] * p[1]; a += c; sx += (p[0] + q[0]) * c; sy += (p[1] + q[1]) * c; }
         area += Math.abs(a) / 2; if (Math.abs(a) > best && a !== 0) { best = Math.abs(a); cx = sx / (3 * a); cy = sy / (3 * a); }
       });
-      return { id: s.id, name: s.name, kind: s.kind, path, bb, areaWorld: area * k * k, mx: (d.box[0] + cx * k), my: (d.box[1] + cy * k) };
+      return { id: s.id, name: s.name, kind: s.kind, path, bb, rbb, areaWorld: area * k * k, mx: (d.box[0] + cx * k), my: (d.box[1] + cy * k) };
     });
     const rp = [new Path2D(), new Path2D()];
     d.rivers.forEach((r) => { const P = rp[r.rank <= 3 ? 0 : 1]; r.pts.forEach((p, i) => (i ? P.lineTo(wx(p[0]), wy(p[1])) : P.moveTo(wx(p[0]), wy(p[1])))); });
@@ -99,7 +100,8 @@ function flatShape(s, kind) {
     const c = px * fy - fx * py; a += c; sx += (px + fx) * c; sy += (py + fy) * c; d.push('Z');
     area += Math.abs(a) / 2; if (Math.abs(a) > best && a !== 0) { best = Math.abs(a); cx = sx / (3 * a); cy = sy / (3 * a); }
   });
-  return { id: s.id, name: s.name, cc: s.cc, kind, path: new Path2D(d.join('')), bb, areaWorld: area, mx: cx, my: cy, n: 0 };
+  const o = { id: s.id, name: s.name, cc: s.cc, kind, path: new Path2D(d.join('')), bb, areaWorld: area, mx: cx, my: cy, n: 0 };
+  if (s.km2 > 0) o.km = s.km2; if (s.name_de) o.de = s.name_de; return o;   // km: the file's true km² (Natural Earth detail files; else recount derives it from the Mercator area); de: the German name
 }
 function loadFlat(url, kind) {
   return fetch(url).then((r) => r.json()).then(async (d) => {
@@ -123,10 +125,10 @@ async function loadGeo(urls, counts, pts, opts) {
 }
 function geoLabelSets() {
   const lab = (s) => ({ t: s.name, mx: s.mx, my: s.my, get n() { return s.n; }, area: s.areaWorld, id: s.id, kind: s.kind, s });
-  const countries = GEO.countries, states = GEO.states, counties = GEO.counties, ccWithCounties = new Set(counties.filter((c) => c.n > 0).map((c) => c.cc));
-  const state = [...states.map(lab), ...countries.filter((s) => s.id !== 'DE').map(lab)];
-  // labels by the level named: countries, states (Germany) with the countries that have none, counties with the countries that have none (until the detail phase: the states)
-  GEO.labelSets = { country: countries.map(lab), state, county: counties.length ? [...counties.map(lab), ...countries.filter((s) => !ccWithCounties.has(s.id)).map(lab)] : state };
+  const countries = GEO.countries, states = GEO.states, counties = GEO.counties, regions = GEO.regions || [], ccWithCounties = new Set(counties.filter((c) => c.n > 0).map((c) => c.cc)), ccWithRegions = new Set(regions.map((r) => r.cc));
+  const state = [...states.map(lab), ...regions.map(lab), ...countries.filter((s) => s.id !== 'DE' && !ccWithRegions.has(s.id)).map(lab)];
+  // labels by the level named: countries; states (Germany; elsewhere the Natural Earth regions once loaded) with the countries that have none; counties with the regions or countries that have none (until the detail phase: the states)
+  GEO.labelSets = { country: countries.map(lab), state, county: counties.length ? [...counties.map(lab), ...regions.filter((r) => !ccWithCounties.has(r.cc)).map(lab), ...countries.filter((s) => !ccWithCounties.has(s.id) && !ccWithRegions.has(s.id)).map(lab)] : state };
   return GEO.labelSets;
 }
 async function geoPhase1(urls, counts, pts, opts) {
@@ -142,7 +144,7 @@ async function geoPhase1(urls, counts, pts, opts) {
   const cxl = document.createElement('canvas').getContext('2d'), landCache = new Map(), pipMemo = new WeakMap();
   const landOf = (cc) => { if (landCache.has(cc)) return landCache.get(cc); const sh = seen.get(cc); let m = sh && pipMemo.get(sh.path); if (sh && !m) pipMemo.set(sh.path, (m = new Map()));
     const o = sh ? { has: (lon, lat) => { const k = lon + ',' + lat; let r = m.get(k); if (r === undefined) { r = cxl.isPointInPath(sh.path, geoMercX(lon) * GEO.U, geoMercY(lat) * GEO.U, 'evenodd'); m.set(k, r); } return r; }, w: (sh.bb[2] - sh.bb[0]) / GEO.U * 360, h: (sh.bb[3] - sh.bb[1]) / GEO.U * 360 } : null; landCache.set(cc, o); return o; };
-  Object.assign(GEOSTATE, { world, europe, seen, countries, colourOf, landOf, landCache, pts, opts, cxl });
+  Object.assign(GEOSTATE, { world, europe, seen, countries, colourOf, landOf, landCache, pts, opts, cxl, T0: Float64Array.from(pts.T) });   // T0: the positions before opts.place moves any
   if (opts.place) GEO.placeStats = opts.place(landOf);
   // the German states. With a county code per posting (pts.n3code, assigned once when the place file is built) a state is the first three characters of its postings' county codes, so its count is
   // by construction the sum of its counties' counts in both phases; without codes the states are counted by point in polygon on the postings' positions (the counties are not there yet).
@@ -154,7 +156,8 @@ async function geoPhase1(urls, counts, pts, opts) {
   }
   states.forEach((s) => { if (s.n > 0 && s.areaWorld > 0) s.rgb = colourOf(s.n, s.areaWorld); });
   GEO.layers = [{ shapes: world.shapes, rivers: world.rivers }, { shapes: europe.shapes, rivers: europe.rivers }];
-  GEO.countries = countries; GEO.states = states; GEO.counties = []; GEO.n3 = new Int32Array(pts.N).fill(-1); GEO.n1 = n1; GEO.detail = 'none'; GEO.stats = { fromFile: 0, fromPip: 0, assigned: 0, counties: 0 };
+  GEO.countries = countries; GEO.states = states; GEO.counties = []; GEO.n3 = new Int32Array(pts.N).fill(-1); GEO.n1 = n1; GEO.detail = 'none';
+  GEO.regions = []; GEO.nR = new Int32Array(pts.N).fill(-1); GEO.neCc = new Array(pts.N).fill(null); GEO.neLoaded = new Set();   // the Natural Earth detail (loadCountryDetail) GEO.stats = { fromFile: 0, fromPip: 0, assigned: 0, counties: 0 };
   geoLabelSets(); GEO.ready = true;
 }
 function loadGeoDetail(l3) {
@@ -184,6 +187,38 @@ function loadGeoDetail(l3) {
     if (GEO.onDetail) GEO.onDetail();
   })();
   return GEOSTATE.detailP;
+}
+// ---- Natural Earth 10m detail per country (owner 2026-11-30, item 14): a page loads the file of each country in a view narrower than about 25 degrees
+// (jobcrawl map/ne_detail.py: the country's admin-0 outline + its admin-1 regions, flat format, km2 true area, public domain). The outline goes to the
+// country's shape object as nePath / neBb (the object stays, so counts and colours stay; path, the land test of opts.place, is not touched); the page
+// draws nePath where no finer outline (countries_hires) is in. The regions (kind 'region', cc, km) join GEO.regions, the state level of countries that
+// have none (opts.regions === false: the outline only, e.g. Germany with its NUTS states and counties). Located postings are assigned by their own
+// position (before opts.place moved any: GEOSTATE.T0): GEO.neCc[i] = the country whose outline holds it, GEO.nR[i] = its region (point in polygon; a
+// point in the outline but in no region, a gap of the separate simplification, goes to the region whose box holds it with the nearest label point).
+// PlaceData.applyCountryDetail then makes that the posting's country. Resolves to { cc, inside, inRegions, nearest, regions, outline } (null without a file).
+const neP = new Map();
+function loadCountryDetail(url, cc, opts) {
+  if (neP.has(cc)) return neP.get(cc); opts = opts || {};
+  const p = fetch(url).then((r) => (r.ok ? r.json() : null)).then(async (d) => {
+    if (!d || !Array.isArray(d.shapes) || !GEO.ready) return null; const shapes = []; let t0 = performance.now();
+    for (const sh of d.shapes) { shapes.push(flatShape(sh, sh.kind === 'country' ? 'country' : 'region')); if (performance.now() - t0 > 30) { await yieldTask(); t0 = performance.now(); } }
+    const line = shapes.find((s) => s.kind === 'country' && s.id === cc) || shapes.find((s) => s.kind === 'country'); if (!line) return null;
+    const { seen, pts, cxl, T0 } = GEOSTATE, o = seen.get(cc), U = GEO.U; if (o) { o.nePath = line.path; o.neBb = line.bb; }
+    const regs = opts.regions === false ? [] : shapes.filter((s) => s.kind === 'region'), base = GEO.regions.length;
+    regs.forEach((r) => { r.cc = r.cc || cc; r.country = o || null; }); GEO.regions.push(...regs);
+    let inside = 0, inRegions = 0, nearest = 0; const b = line.bb;
+    for (let i = 0; i < pts.N; i++) {
+      if (!pts.has[i]) continue; const x = T0[2 * i] * U, y = T0[2 * i + 1] * U; if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !cxl.isPointInPath(line.path, x, y, 'evenodd')) continue;
+      GEO.neCc[i] = cc; inside++; if (!regs.length) continue; let k = -1;
+      for (let j = 0; j < regs.length; j++) { const q = regs[j].bb; if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) continue; if (cxl.isPointInPath(regs[j].path, x, y, 'evenodd')) { k = j; break; } }
+      if (k >= 0) inRegions++;
+      else { let bd = Infinity; for (let j = 0; j < regs.length; j++) { const q = regs[j].bb, inBox = x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3], dd = (regs[j].mx * U - x) ** 2 + (regs[j].my * U - y) ** 2 + (inBox ? 0 : 1e30); if (dd < bd) { bd = dd; k = j; } } if (k >= 0) nearest++; }
+      if (k >= 0) GEO.nR[i] = base + k;
+    }
+    GEO.neLoaded.add(cc); geoLabelSets(); GEO.last = null;
+    return { cc, inside, inRegions, nearest, regions: regs.length, outline: !!o };
+  }).catch((e) => { console.warn('[place] detail file not loaded', cc, e); return null; });
+  neP.set(cc, p); return p;
 }
 // the class scale for a page that paints with its own canvas (no drawGeo): bounds and colours of a level ('country' | 'state' | 'county') and the legend rows
 const classesFor = (level) => ({ breaks: (GEO.breaks || {})[level] || [], colours: CLASS_COL.slice() });
@@ -268,6 +303,7 @@ const PlaceData = (function () {
       if (r[5] != null && r[6] != null) { D.lon[i] = r[5]; D.lat[i] = r[6]; D.cat[i] = 1; D.basis[i] = 1; D.cc[i] = r[2] || D.cc[i]; }
       else { D.lon[i] = 0; D.lat[i] = 0; D.basis[i] = 0; D.cc[i] = r[2] || ''; D.cat[i] = r[2] ? 2 : 3; }
     }
+    D.lon0 = Float64Array.from(D.lon); D.lat0 = Float64Array.from(D.lat);   // the place file's own positions (snapOwn may move a point; the detail outlines judge the original)
     return D;
   }
   // mercator positions + the located flag, as geobase.loadGeo wants them
@@ -286,13 +322,25 @@ const PlaceData = (function () {
     }
     return { ownMoved: moved, ownForeign: foreign };
   }
+  // the Natural Earth detail decides (geobase loadCountryDetail -> GEO.neCc): a located posting whose own position lies in a loaded country's outline
+  // belongs to that country (a row with no country gets one; one placed in the neighbour's outline moves over) and is drawn at its own position again
+  // (snapOwn moved points that the coarse outline left at sea, e.g. Penang or Woodlands). D.neStats: the totals over all loaded countries.
+  function applyCountryDetail(D, GEO) {
+    if (!GEO.neCc || !D.lon0) return null; const was = D.ccWas || (D.ccWas = new Map()); let restored = 0;
+    for (let i = 0; i < D.N; i++) { const c = GEO.neCc[i]; if (!c || D.cat[i] !== 1) continue;
+      if (D.cc[i] !== c) { if (!was.has(i)) was.set(i, D.cc[i]); D.cc[i] = c; }
+      if (D.lon[i] !== D.lon0[i] || D.lat[i] !== D.lat0[i]) { D.lon[i] = D.lon0[i]; D.lat[i] = D.lat0[i]; restored++; } }
+    const o = { changed: 0, filled: 0, restored: (D.neStats ? D.neStats.restored : 0) + restored, pairs: {} };
+    for (const [i, w] of was) { if (w === D.cc[i]) continue; if (w) o.changed++; else o.filled++; const k = (w || '-') + '>' + D.cc[i]; o.pairs[k] = (o.pairs[k] || 0) + 1; }
+    D.neStats = o; return o;
+  }
   // the selection's counts: located / country-only / none, per-area counts (geobase GEO) and the class colours; the identity located + country-only + none = selection holds by construction
   function recount(D, GEO) {
-    const c = { located: 0, country: 0, none: 0 }, co = {}; GEO.counties.forEach((x) => { x.n = 0; }); GEO.states.forEach((x) => { x.n = 0; }); GEO.countries.forEach((x) => { x.n = 0; });
+    const c = { located: 0, country: 0, none: 0 }, co = {}, regions = GEO.regions || [], nR = GEO.nR; GEO.counties.forEach((x) => { x.n = 0; }); regions.forEach((x) => { x.n = 0; }); GEO.states.forEach((x) => { x.n = 0; }); GEO.countries.forEach((x) => { x.n = 0; });
     const byCc = new Map(GEO.countries.map((x) => [x.id, x])), noCounty = GEO.counties.length === 0;
     for (let i = 0; i < D.N; i++) {
       if (!D.sel[i]) continue;
-      if (D.cat[i] === 1) { c.located++; const k = GEO.n3[i]; if (k >= 0) { const cn = GEO.counties[k]; cn.n++; if (cn.state) cn.state.n++; } else if (noCounty && GEO.n1) { const si = GEO.n1[i]; if (si >= 0) GEO.states[si].n++; } const s = byCc.get(D.cc[i]); if (s) s.n++; }   // before the county detail is in, the state counts come from the phase-1 point in polygon (GEO.n1)
+      if (D.cat[i] === 1) { c.located++; if (nR && nR[i] >= 0) regions[nR[i]].n++; const k = GEO.n3[i]; if (k >= 0) { const cn = GEO.counties[k]; cn.n++; if (cn.state) cn.state.n++; } else if (noCounty && GEO.n1) { const si = GEO.n1[i]; if (si >= 0) GEO.states[si].n++; } const s = byCc.get(D.cc[i]); if (s) s.n++; }   // before the county detail is in, the state counts come from the phase-1 point in polygon (GEO.n1)
       else if (D.cat[i] === 2) { c.country++; co[D.cc[i]] = (co[D.cc[i]] || 0) + 1; } else c.none++;
     }
     // the shades: one absolute scale of roles per 1,000 km² for every level (geobase.js DENS_BREAKS), the country's hue; the roles known only by their
@@ -301,7 +349,7 @@ const PlaceData = (function () {
     if (!hueOfCc.size || GEO.huesFor !== GEO.countries.length) { assignHues(GEO.countries); GEO.huesFor = GEO.countries.length; }
     const kmOf = (x) => (x.km || (x.km = x.areaWorld > 0 && x.my > 0 && x.my < 1 ? kmOfWorld(x.areaWorld, x.my) : 0)), base = new Map();
     for (const x of GEO.countries) { const km = kmOf(x); base.set(x.id, km > 0 ? (co[x.id] || 0) / km : 0); }
-    for (const [level, list] of [['county', GEO.counties], ['state', GEO.states], ['country', GEO.countries]]) list.forEach((x) => {
+    for (const [level, list] of [['county', GEO.counties], ['state', GEO.states], ['region', regions], ['country', GEO.countries]]) list.forEach((x) => {
       const cc = ccOfArea(x), km = kmOf(x), b = base.get(cc) || 0, n = x.n + (level === 'country' ? (co[cc] || 0) : 0);
       x.base = level === 'country' ? (co[cc] || 0) : b * km; x.dens = km > 0 ? 1000 * (level === 'country' ? n / km : x.n / km + b) : 0;
       x.rgb = n > 0 || x.base > 0 ? densRgb(cc, x.dens) : null; });
@@ -313,7 +361,7 @@ const PlaceData = (function () {
     const out = []; for (let i = 0; i < D.N; i++) if (D.cat[i] === 1 && D.sel[i] && (!extra || extra(i))) out.push({ type: 'Feature', properties: { i, c: D.coCol[D.co[i]], co: D.coName[D.co[i]] }, geometry: { type: 'Point', coordinates: [D.lon[i], D.lat[i]] } });
     return { type: 'FeatureCollection', features: out };
   }
-  return { prepare, prepareFromPlaces, geoInput, snapOwn, recount, select, features, mercX, mercY };
+  return { prepare, prepareFromPlaces, geoInput, snapOwn, applyCountryDetail, recount, select, features, mercX, mercY };
 })();
 // PlaceA: the renderer of option A (Hybrid), shared by map-proto, the transitions page and atlas-geography. Plain script.
 //   areas      classed choropleth drill-down (countries, German states, counties) on a 2D canvas behind the transparent MapLibre canvas (geobase.js drawGeo)
@@ -447,4 +495,4 @@ const PlaceA = (function () {
   return { create, viewDeg, SITE_BELOW, cfg, contrastTable, inkFor };
 })();
 
-export { GEO, STYLE, CLASS_BREAKS, CLASS_COL, classIn, classOf, classRgb, classRgbIn, drawGeo, loadGeo, loadGeoDetail, loadGeoFile, loadFlat, classesFor, legendRows, geoAffine, vivid, PlaceData, PlaceA };
+export { GEO, STYLE, CLASS_BREAKS, CLASS_COL, classIn, classOf, classRgb, classRgbIn, drawGeo, loadGeo, loadGeoDetail, loadGeoFile, loadFlat, loadCountryDetail, classesFor, legendRows, geoAffine, vivid, PlaceData, PlaceA };
