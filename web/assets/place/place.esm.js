@@ -1,4 +1,4 @@
-// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 9cb3c515b3 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
+// place.esm.js: generated from geobase.js + place_data.js + place_a.js at source commit 0915650d96 (madenetwork.de proto/transitions, make_esm_place.sh); do not edit: tools/sync_jobcrawl_web.py checks it
 // Places base for the transitions page, in the look of the site's geography page (atlas-geography.html, neon theme): flat OKLCH area fills
 // ranked by posting density (deep blue = few, magenta, amber = many), thin borders, rivers, names with counts. Drawn on a 2D canvas behind
 // the transparent MapLibre canvas with the map's own projection. Painting and tokens follow paintGeo / geoLayer in
@@ -195,7 +195,11 @@ function loadGeoDetail(l3) {
 // have none (opts.regions === false: the outline only, e.g. Germany with its NUTS states and counties). Located postings are assigned by their own
 // position (before opts.place moved any: GEOSTATE.T0): GEO.neCc[i] = the country whose outline holds it, GEO.nR[i] = its region (point in polygon; a
 // point in the outline but in no region, a gap of the separate simplification, goes to the region whose box holds it with the nearest label point).
-// PlaceData.applyCountryDetail then makes that the posting's country. Resolves to { cc, inside, inRegions, nearest, regions, outline } (null without a file).
+// A posting that declares another country (opts.ccOf(i)) moves over only when it lies deeper than NE_DEEP_KM inside this outline (all eight points
+// that far around it inside too): a 1:10M border is off by up to about 2 km, and the board's border towns (Konstanz, Rheinfelden, Bad Säckingen,
+// Guben, Forst, Gorizia, Słubice) are on the side they declare; such a posting keeps its country and gets no region here (GEO.neKept counts them).
+// PlaceData.applyCountryDetail then makes neCc the posting's country. Resolves to { cc, inside, kept, inRegions, nearest, regions, outline } (null without a file).
+const NE_DEEP_KM = 2;
 const neP = new Map();
 function loadCountryDetail(url, cc, opts) {
   if (neP.has(cc)) return neP.get(cc); opts = opts || {};
@@ -206,9 +210,12 @@ function loadCountryDetail(url, cc, opts) {
     const { seen, pts, cxl, T0 } = GEOSTATE, o = seen.get(cc), U = GEO.U; if (o) { o.nePath = line.path; o.neBb = line.bb; }
     const regs = opts.regions === false ? [] : shapes.filter((s) => s.kind === 'region'), base = GEO.regions.length;
     regs.forEach((r) => { r.cc = r.cc || cc; r.country = o || null; }); GEO.regions.push(...regs);
-    let inside = 0, inRegions = 0, nearest = 0; const b = line.bb;
+    let inside = 0, kept = 0, inRegions = 0, nearest = 0; const b = line.bb, ccOf = opts.ccOf || null;
+    const deep = (x, y) => { const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / U))), d = NE_DEEP_KM / (40075.017 * Math.cos(lat)) * U;   // NE_DEEP_KM in world units at this latitude (Mercator: the same on both axes)
+      for (let a = 0; a < 8; a++) if (!cxl.isPointInPath(line.path, x + d * Math.cos(a * Math.PI / 4), y + d * Math.sin(a * Math.PI / 4), 'evenodd')) return false; return true; };
     for (let i = 0; i < pts.N; i++) {
       if (!pts.has[i]) continue; const x = T0[2 * i] * U, y = T0[2 * i + 1] * U; if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !cxl.isPointInPath(line.path, x, y, 'evenodd')) continue;
+      const decl = ccOf ? ccOf(i) : ''; if (decl && decl !== cc && !deep(x, y)) { kept++; GEO.neKept = (GEO.neKept || 0) + 1; continue; }   // a border town on its declared side
       GEO.neCc[i] = cc; inside++; if (!regs.length) continue; let k = -1;
       for (let j = 0; j < regs.length; j++) { const q = regs[j].bb; if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) continue; if (cxl.isPointInPath(regs[j].path, x, y, 'evenodd')) { k = j; break; } }
       if (k >= 0) inRegions++;
@@ -216,7 +223,7 @@ function loadCountryDetail(url, cc, opts) {
       if (k >= 0) GEO.nR[i] = base + k;
     }
     GEO.neLoaded.add(cc); geoLabelSets(); GEO.last = null;
-    return { cc, inside, inRegions, nearest, regions: regs.length, outline: !!o };
+    return { cc, inside, kept, inRegions, nearest, regions: regs.length, outline: !!o };
   }).catch((e) => { console.warn('[place] detail file not loaded', cc, e); return null; });
   neP.set(cc, p); return p;
 }
@@ -323,7 +330,7 @@ const PlaceData = (function () {
     return { ownMoved: moved, ownForeign: foreign };
   }
   // the Natural Earth detail decides (geobase loadCountryDetail -> GEO.neCc): a located posting whose own position lies in a loaded country's outline
-  // belongs to that country (a row with no country gets one; one placed in the neighbour's outline moves over) and is drawn at its own position again
+  // belongs to that country (a row with no country gets one; one that declares the neighbour moves over only from 2 km inside) and is drawn at its own position again
   // (snapOwn moved points that the coarse outline left at sea, e.g. Penang or Woodlands). D.neStats: the totals over all loaded countries.
   function applyCountryDetail(D, GEO) {
     if (!GEO.neCc || !D.lon0) return null; const was = D.ccWas || (D.ccWas = new Map()); let restored = 0;

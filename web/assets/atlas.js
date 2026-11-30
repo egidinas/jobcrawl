@@ -918,7 +918,7 @@ function placeLoad() {
   if (PILLS.on && !PILLS.pre) PILLS.pre = import('./atlas-geo-pills.js').catch(() => null);   // beside the place data, so the pills can stand when it is ready
   const lv = geoLevels(), top = GEO.scopes.worldwide ? 'worldwide' : lv[lv.length - 1], eu = GEO.scopes.europe ? 'europe' : lv[lv.length - 2];
   PA.base = dataUrl(cfg.geomap).replace(/[^/]*$/, '');
-  PA.loading = Promise.all([import('./place/place.esm.js?v=9cb3c515b3-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
+  PA.loading = Promise.all([import('./place/place.esm.js?v=0915650d96-p1'), fetch(PA.base + 'places-v1.json').then((r) => (r.ok ? r.json() : null)).catch(() => null), import('./vendor/supercluster.min.js').catch(() => null)])
     .then(async ([M, pv]) => {
       if (!pv || !Array.isArray(pv.rows) || !top || !eu) { console.warn('[place] no place file; the areas stay grey'); return null; }
       // the module's input, from the place file alone (one row per role id; the module reads the id, the company and the country of a row)
@@ -928,7 +928,8 @@ function placeLoad() {
       await Promise.all([geoFetchScope(top), geoFetchScope(eu)]);   // the outline files once: the module's own fetch below then reads the browser cache
       await M.loadGeo([PA.base + GEO.scopes[top].file, PA.base + GEO.scopes[eu].file], gi.counts, gi.pts, { place: (landOf) => { const r = M.PlaceData.snapOwn(D, landOf); gi.refresh(); return r; } });
       Object.assign(PA, { M, D, gi, pv, ctl: M.PlaceA.create({ map: null, D }), ready: true, key: '' });
-      M.GEO.onDetail = () => { PA.detail = true; (M.GEO.hiresIds ? Promise.resolve({ shapes: M.GEO.hiresIds.map((id) => ({ id })) }) : fetch(PA.base + 'countries_hires.json').then((r) => r.json())).then((h) => { PA.hires = new Set(h.shapes.map((x) => x.id).filter((id) => id !== 'DE')); if (st.mode === 'geo') draw(); }).catch(() => {}); PA.key = ''; placeRecount(); if (st.mode === 'geo') draw(); };
+      // the county detail re-runs the coast snap on the outlines it brings; the Natural Earth decision (own position) is applied again after it
+      M.GEO.onDetail = () => { PA.detail = true; if (M.GEO.neLoaded && M.GEO.neLoaded.size) { M.PlaceData.applyCountryDetail(D, M.GEO); gi.refresh(); PA.neGen++; } (M.GEO.hiresIds ? Promise.resolve({ shapes: M.GEO.hiresIds.map((id) => ({ id })) }) : fetch(PA.base + 'countries_hires.json').then((r) => r.json())).then((h) => { PA.hires = new Set(h.shapes.map((x) => x.id).filter((id) => id !== 'DE')); if (st.mode === 'geo') draw(); }).catch(() => {}); PA.key = ''; placeRecount(); if (st.mode === 'geo') draw(); };
       placeRecount(); if (st.mode === 'geo') draw(); return PA; })
     .catch((e) => { console.warn('[place] place module not loaded', e); return null; });
   return PA.loading; }
@@ -948,7 +949,7 @@ function neLoadView() {
     for (const q of c.rbb || [c.bb]) { const w = Math.min(X1, q[2]) - Math.max(X0, q[0]), h = Math.min(Y1, q[3]) - Math.max(Y0, q[1]); if (w > 0 && h > 0) a += w * h; }
     if (!(a > 0) || (f.bytes > NE_BIG && a < 0.02 * va)) continue;
     PA.neAsk.add(c.id); const t0 = performance.now(), cc = c.id;
-    PA.M.loadCountryDetail(NE_BASE + f.file, cc, { regions: cc !== 'DE' }).then((r) => { if (!r) return; PA.neLog.push({ ...r, bytes: f.bytes, ms: Math.round(performance.now() - t0) }); if (cc !== 'DE' && r.outline) PA.ne.add(cc);
+    PA.M.loadCountryDetail(NE_BASE + f.file, cc, { regions: cc !== 'DE', ccOf: (i) => PA.D.cc[i] }).then((r) => { if (!r) return; PA.neLog.push({ ...r, bytes: f.bytes, ms: Math.round(performance.now() - t0) }); if (cc !== 'DE' && r.outline) PA.ne.add(cc);
       PA.M.PlaceData.applyCountryDetail(PA.D, G); PA.gi.refresh(); PA.neGen++; placeRecount(); if (st.mode === 'geo') draw(); }); } }
 // the country of a point by the loaded Natural Earth outlines (null where none is loaded or the point lies in none)
 function neCountryAt(lon, lat) { if (!PA.ready || !PA.M.GEO.neLoaded || !PA.M.GEO.neLoaded.size) return null; const G = PA.M.GEO, U = G.U, r = lat * Math.PI / 180, x = (lon + 180) / 360 * U, y = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * U, cx = PA.cx || (PA.cx = document.createElement('canvas').getContext('2d'));
@@ -1012,7 +1013,7 @@ function geoPaths(Lg) { const key = [geo.t, W, H, BW, BH, st.z.s, st.z.cx, st.z.
     if (geoUni() && t < 0.02) { if (!s.tb) s.tb = s.rings.map((r) => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const v of r) { if (v[0] < a) a = v[0]; if (v[0] > c) c = v[0]; if (v[1] < b) b = v[1]; if (v[1] > d) d = v[1]; } return [a, b, c, d]; });
       const on = s.tb.some((q) => !(X(q[2]) < -20 || X(q[0]) > W + 20 || Y(q[3]) < -20 || Y(q[1]) > H + 20)); if (!on) { s.path = path; s.lx = s.ly = 0; s.ar = 0; continue; } }   // off screen on the true map: skipped
     for (let ri = 0; ri < s.rings.length; ri++) { const r = s.rings[ri];
-      if (s.tb) { const q0 = s.tb[ri]; if (X(q0[2]) < -20 || X(q0[0]) > W + 20 || Y(q0[3]) < -20 || Y(q0[1]) > H + 20) continue; }   // a ring off screen (true map)
+      if (s.tb && geoUni() && t < 0.02) { const q0 = s.tb[ri]; if (X(q0[2]) < -20 || X(q0[0]) > W + 20 || Y(q0[3]) < -20 || Y(q0[1]) > H + 20) continue; }   // a ring off screen (true map only: its box is the true one, under a distortion the ring may be in view)
       const q = []; let px = NaN, py = NaN;   // points closer than 0.6 px to the last one kept are left out (a fine outline seen from far)
       for (let i = 0; i < r.length; i++) { const v = r[i], x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t));
         if (i && i < r.length - 1 && Math.abs(x - px) < 0.6 && Math.abs(y - py) < 0.6) continue; q.push(x, y); px = x; py = y; }
@@ -1324,7 +1325,8 @@ function paNames(ctx, Lg, o) { const M = PA.M, G = M.GEO, D = PA.D, tier = paTie
 // Under a distortion the point moves with the shape it lies in (the drawn level's finest shape holding its true position; with a country hint cc, a
 // shape of that country, else the nearest one of it): by the inverse-distance mean (power 4, at most 400 outline points) of that shape's outline
 // moves, and if that lands outside the shape as drawn, back along the line from the label point of its ring to inside the outline. A point in no
-// shape (and no hint) is off the drawn map under a distortion: it is put off screen. Cached per level, t and point.
+// shape (and none of its country within GEO_SNAP_KM) is off what the level draws under a distortion: it is put off screen. Cached per level, t and point.
+const GEO_SNAP_KM = 30;
 const ccOfShape = (s) => (s.kind === 'country' ? s.id : ({ EL: 'GR', UK: 'GB' })[String(s.id).slice(0, 2)] || String(s.id).slice(0, 2));
 function geoProject(lon, lat, cc) { const r = lat * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2;
   if (!geoUni() || geo.t < 0.02) return paXY(wx, wy);
@@ -1335,8 +1337,9 @@ function geoProject(lon, lat, cc) { const r = lat * Math.PI / 180, wx = (lon + 1
   return q ? [sx(0.5 + (q[0] - f.mx) * f.p / BW), sy(0.5 + (q[1] - f.my) * f.p / BH)] : [-1e5, -1e5]; }
 function geoMorphPt(Lg, gx, gy, t, cc) {
   let s = geoShapeOf(Lg, { gx, gy });
-  if (cc && (!s || ccOfShape(s) !== cc)) { let bd = Infinity; s = null;   // the hint's country: the shape of it whose outline is nearest
-    for (const z of Lg.shapes) { if (ccOfShape(z) !== cc) continue; for (const ring of z.rings) { const st2 = Math.max(1, Math.floor(ring.length / 200)); for (let i = 0; i < ring.length; i += st2) { const d = (ring[i][0] - gx) ** 2 + (ring[i][1] - gy) ** 2; if (d < bd) { bd = d; s = z; } } } } }
+  if (cc && (!s || ccOfShape(s) !== cc)) { let bd = Infinity; s = null;   // the hint's country: the shape of it whose outline is nearest, if within GEO_SNAP_KM (a coast, a coarse outline)
+    for (const z of Lg.shapes) { if (ccOfShape(z) !== cc) continue; for (const ring of z.rings) { const st2 = Math.max(1, Math.floor(ring.length / 200)); for (let i = 0; i < ring.length; i += st2) { const d = (ring[i][0] - gx) ** 2 + (ring[i][1] - gy) ** 2; if (d < bd) { bd = d; s = z; } } } }
+    if (s && Math.sqrt(bd) * Lg.k * 40075 > GEO_SNAP_KM) s = null; }   // further away: the point is outside what this level draws
   if (!s) return null;
   if (!s.tr) s.tr = s.rings.map((ring) => { const a = new Float64Array(ring.length * 2); ring.forEach((v, i) => { a[2 * i] = v[0]; a[2 * i + 1] = v[1]; }); return a; });
   if (s.mrT !== t) { s.mrT = t; s.mr = s.rings.map((ring) => { const a = new Float64Array(ring.length * 2); ring.forEach((v, i) => { a[2 * i] = geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t); a[2 * i + 1] = geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t); }); return a; }); }
@@ -1344,7 +1347,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
   s.tr.forEach((a, ri) => { const m = s.mr[ri]; for (let i = 0; i < a.length; i += 2 * step) { const d2 = (a[i] - gx) ** 2 + (a[i + 1] - gy) ** 2 + 1e-14, w = 1 / (d2 * d2); sw += w; dx += w * (m[i] - a[i]); dy += w * (m[i + 1] - a[i + 1]); } });
   const p = [gx + dx / sw, gy + dy / sw]; if (inRings(s.mr, p[0], p[1])) return p;
   let ri = s.tr.findIndex((a) => inRings([a], gx, gy)); if (ri < 0) { let bd = Infinity; s.tr.forEach((a, k) => { for (let i = 0; i < a.length; i += 2) { const d = (a[i] - gx) ** 2 + (a[i + 1] - gy) ** 2; if (d < bd) { bd = d; ri = k; } } }); }
-  const an = labelPoint(s.mr[ri]); if (!inRings(s.mr, an[0], an[1])) return [an[0], an[1]];
+  let an = labelPoint(s.mr[ri]); if (!inRings(s.mr, an[0], an[1])) { let big = 0; s.mr.forEach((m, k) => { if (m.length > s.mr[big].length) big = k; }); an = labelPoint(s.mr[big]); if (!inRings(s.mr, an[0], an[1])) return null; }   // a tiny ring: its label point may miss it; then the largest ring's; else not drawn
   let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2, x = an[0] + (p[0] - an[0]) * mid, y = an[1] + (p[1] - an[1]) * mid; if (inRings(s.mr, x, y)) lo = mid; else hi = mid; }
   lo *= 0.85; return [an[0] + (p[0] - an[0]) * lo, an[1] + (p[1] - an[1]) * lo]; }   // a step back from the outline, so it stays inside when drawn (rounded to pixels)
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
@@ -2435,7 +2438,7 @@ if (CAM) window.jobcrawlPlace = { camera: ({ lon, lat, deg }) => { cancelAnimati
     return { sel: D.nSel, cnt: { ...D.cnt }, coOnlyDE: D.coOnly.DE || 0, inView: paInView(), deg: geoDeg(), zoom: paZoom(geoDeg()), tier: paTier(geoDeg()), detail: PA.detail, missing: D.missing, surface: PA.pv.surface, built: PA.pv.built,
       compare: PA.pv.compare || null, bavaria: u('state', 'DE2'), oberbayern: null, munich: u('county', 'DE212'), munichLand: u('county', 'DE21H'), germany: u('country', 'DE'), singapore: u('country', 'SG'), sgCountryOnly: D.coOnly.SG || 0, clusters: PA.circles.length, labels: PA.lastLabels || [],
       deCountiesInScope: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))), deCountiesMissing: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))).filter((id) => PA.detail && !PA.n.has('county:' + id)) }; } };
-window.jobcrawlAtlas = { renderImage, setView, ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), pa: () => PA, geoLay: () => lay(), shown: (k) => !!vis[k], hitAt: (x, y) => hitAt(x, y),
+window.jobcrawlAtlas = { renderImage, setView, ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), pa: () => PA, geoLay: () => lay(), shown: (k) => !!vis[k], hitAt: (x, y) => hitAt(x, y), project: (lon, lat, cc) => geoProject(lon, lat, cc), neCountryAt: (lon, lat) => neCountryAt(lon, lat),
   ne: () => (PA.ready ? { loaded: [...(PA.M.GEO.neLoaded || [])], drawn: [...PA.ne], log: PA.neLog, stats: PA.D.neStats || null, regions: (PA.M.GEO.regions || []).length, gen: PA.neGen } : null), pills: () => (PILLS.mod ? PILLS.mod.state() : null), pillsApi: () => PILLS.mod, geo: { t: () => geo.t, set: (t) => { geoStop(); geoSetT(t); }, play: (to) => geoPlay(to), loaded: () => !!GEO }, link: () => (lnk ? { from: lnk.from, to: lnk.to, n: lnk.n, lit: lnk.lit, maxShare: lnk.maxShare, sim: !!lnk.sim, picked: !!lnk.picked, empty: lnk.empty, top: lnk.top } : null), lastRender: () => lastRender, view: () => ({ W, H, BW, BH, z: { ...st.z } }),
   lens: () => ({ x: st.lens.x, y: st.lens.y, size: st.size }), inLens: () => inLens(), pointAt: (k) => { const e = lay().ents[k]; return e ? [sx(e.x), sy(e.y)] : null; },
   timeline: () => (TL ? { steps: TL.steps.length, kind: TL.kind, idx: scrub.idx, tm: scrub.tm, end: TL.end, records: TLN } : null), scrubTo: (i) => { tlStop(); setScrub(i); }, play: () => tlPlay(), heatMean: (c) => heatMeanOf(c), heatOn: (on) => { $('atlas-heat').checked = !!on; draw(); }, layer: () => { const Ly = lay(); return { n: Ly.ents.length, embers: Ly.ents.filter((e) => e.ember).length }; }, heatCells: () => { if (!lastHeat) return null; let mx = 0, big = 0, pos = 0, neg = 0; for (const v of lastHeat.sc) { const m = Math.abs(v); if (m > mx) mx = m; if (m >= 0.05) { big++; if (v > 0) pos++; else neg++; } } return { cells: lastHeat.sc.length, max: +mx.toFixed(3), warm: pos, cool: neg }; } };
