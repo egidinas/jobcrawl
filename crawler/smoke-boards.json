@@ -11,6 +11,9 @@
     "interval_hours": 12
    }
   },
+  "aerospacelab": {
+   "exempt": "HTTP 401 for automated clients (checked 2026-11-29)"
+  },
   "amazon": {
    "board": {
     "name": "Amazon Leo",
@@ -61,6 +64,9 @@
     "max_jobs": 40,
     "interval_hours": 12
    }
+  },
+  "attrax": {
+   "exempt": "robots.txt disallows the vacancy search for all agents (checked 2026-11-29)"
   },
   "avature": {
    "board": {
@@ -148,6 +154,9 @@
     "interval_hours": 12
    }
   },
+  "candidateportal": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29); shape follows crawler/tests/fixtures/candidateportal-*.json"
+  },
   "careerplug": {
    "board": {
     "name": "goodfellows Italian specialties",
@@ -184,6 +193,9 @@
     "interval_hours": 6
    }
   },
+  "consider": {
+   "exempt": "HTTP 412 (precondition failed) for automated clients on the search API (checked 2026-11-29)"
+  },
   "csod": {
    "board": {
     "name": "AlÃ©n Space",
@@ -202,6 +214,12 @@
     "provider": "cvwarehouse",
     "slug": "cb184417-1e4e-4b70-850f-be503d361263"
    }
+  },
+  "dassault": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
+  },
+  "dayforce": {
+   "exempt": "login/CSRF wall (the search needs a CSRF token and cookie from an auth endpoint; checked 2026-11-29)"
   },
   "deel": {
    "board": {
@@ -222,6 +240,12 @@
     "probation": true,
     "interval_hours": 12
    }
+  },
+  "digitalrecruiters": {
+   "exempt": "no working public board found (anonymous careers-site API; none located with postings; checked 2026-11-29)"
+  },
+  "dover": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
   },
   "dsi": {
    "board": {
@@ -263,6 +287,15 @@
     "careers_url": "https://www.edjoin.org/Home/Jobs?jobTypes=23",
     "provider": "edjoin"
    }
+  },
+  "eightfold": {
+   "exempt": "too many requests (HTTP 429) on the long paged read; a short synthetic read of two positions stands in (checked 2026-11-29)"
+  },
+  "emply": {
+   "exempt": "no working public board found (the vacancy list is inline script data; none located; checked 2026-11-29)"
+  },
+  "eploy": {
+   "exempt": "no public board with postings found (no working Eploy live-jobs.xml located; shape from the provider code, checked 2026-11-29)"
   },
   "eso": {
    "board": {
@@ -314,6 +347,9 @@
      "expected_max": 46
     }
    }
+  },
+  "flowxtra": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
   },
   "gem": {
    "board": {
@@ -371,6 +407,9 @@
     "slug": "swissto12-b67d359b42"
    }
   },
+  "higherme": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
+  },
   "hireclick": {
    "board": {
     "name": "Drive",
@@ -423,6 +462,9 @@
     ]
    }
   },
+  "hrmdirect": {
+   "exempt": "no public board with postings found (checked 2026-11-29)"
+  },
   "hzdr": {
    "board": {
     "name": "Helmholtz-Zentrum Dresden-Rossendorf (HZDR)",
@@ -458,6 +500,9 @@
     "slug": "infiniteorbits"
    }
   },
+  "intervieweb": {
+   "exempt": "no public board with postings found (the career page lists no postings; checked 2026-11-29)"
+  },
   "jazzhr": {
    "board": {
     "name": "EarthDaily Analytics",
@@ -484,6 +529,9 @@
     "careers_url": "https://careers.jobscore.com/careers/omniab",
     "provider": "jobscore"
    }
+  },
+  "jobsinphotonics": {
+   "exempt": "board now lists no postings (the WordPress job list was empty, checked 2026-11-29)"
   },
   "jobvite": {
    "board": {
@@ -612,6 +660,12 @@
     "timeout_ms": 120000
    }
   },
+  "neogov": {
+   "exempt": "robots.txt disallows the listing path for all agents (checked 2026-11-29)"
+  },
+  "odoo": {
+   "exempt": "robots.txt strict refused the tenant and the recorded tenant listed no postings (checked 2026-11-29)"
+  },
   "onlyfy": {
    "board": {
     "name": "EUMETSAT",
@@ -619,6 +673,9 @@
     "provider": "onlyfy",
     "slug": "eumetsat"
    }
+  },
+  "opencats": {
+   "exempt": "no live board: no public OpenCATS careers portal with postings found (checked 2026-11-29)"
   },
   "oraclecloud": {
    "board": {
@@ -668,6 +725,15 @@
      "expected_max": 54
     }
    }
+  },
+  "paradox": {
+   "exempt": "WAF 403 for automated clients (checked 2026-11-29)"
+  },
+  "paycom": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
+  },
+  "paycor": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
   },
   "paylocity": {
    "board": {
@@ -730,6 +796,9 @@
     "slug": "qascom"
    }
   },
+  "radancy": {
+   "exempt": "the live read had no trimmed tape to replay; no radancy board with a replayable answer was recorded (checked 2026-11-29)"
+  },
   "reachmee": {
    "board": {
     "name": "AB InfjÃ¤rdens VÃ¤rme",
@@ -760,6 +829,9 @@
     "interval_hours": 24
    }
   },
+  "rheinmetall": {
+   "exempt": "answer larger than 14 MB (over the recorder byte cap); a minimal synthetic page stands in (checked 2026-11-29)"
+  },
   "rippling": {
    "board": {
     "name": "Aalyria",
@@ -769,6 +841,9 @@
     "max_jobs": 40,
     "interval_hours": 12
    }
+  },
+  "siigroup": {
+   "exempt": "board disabled: the jobs API lists no board (checked 2026-11-29)"
   },
   "sitemap": {
    "board": {
@@ -790,6 +865,15 @@
      "expected_max": 34
     }
    }
+  },
+  "smartrecruiters": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
+  },
+  "softgarden": {
+   "exempt": "robots.txt disallows the widget path for all agents (checked 2026-11-29)"
+  },
+  "spacecapital": {
+   "exempt": "no public board with postings found: the Getro search API answered without postings to automated clients (checked 2026-11-29)"
   },
   "spacecareers": {
    "board": {
@@ -820,12 +904,18 @@
     "interval_hours": 6
    }
   },
+  "successfactors_classic": {
+   "exempt": "robots.txt disallows the career search for all agents (checked 2026-11-29); DWR replies shaped as in crawler/tests/provider-sfclassic.test.mjs"
+  },
   "swissto12": {
    "board": {
     "name": "SWISSto12",
     "careers_url": "https://swissto12.com/careers/",
     "provider": "swissto12"
    }
+  },
+  "sybilla": {
+   "exempt": "board now lists no postings (checked 2026-11-29)"
   },
   "talentsoft": {
    "board": {
@@ -846,6 +936,9 @@
     "probation": true,
     "interval_hours": 24
    }
+  },
+  "taleobe": {
+   "exempt": "HTTP 500 from the live board for automated clients (checked 2026-11-29); synthetic page shape follows crawler/tests/fixtures/taleobe-page*.html"
   },
   "teamtailor": {
    "board": {
@@ -882,6 +975,12 @@
     "interval_hours": 6
    }
   },
+  "tkms": {
+   "exempt": "robots.txt disallows the API for all agents (checked 2026-11-29)"
+  },
+  "traffit": {
+   "exempt": "no public board with postings found (the board answers with an empty list; shape from the provider code, checked 2026-11-29)"
+  },
   "trakstar": {
    "board": {
     "name": "RideCo",
@@ -897,6 +996,9 @@
     "slug": "tttech"
    }
   },
+  "ultipro": {
+   "exempt": "robots.txt disallows the search endpoint for all agents (checked 2026-11-29)"
+  },
   "umantis": {
    "board": {
     "name": "Alfred-Wegener-Institut (AWI)",
@@ -906,6 +1008,9 @@
     "probation": true,
     "interval_hours": 24
    }
+  },
+  "usajobs": {
+   "exempt": "API key (USAJOBS_KEY and USAJOBS_EMAIL): synthetic from the trimmed captured sample answer crawler/tests/fixtures/usajobs-search.json; no public board without credentials"
   },
   "varbi": {
    "board": {
