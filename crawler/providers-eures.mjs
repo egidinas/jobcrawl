@@ -304,9 +304,14 @@ async function api(path, body) {
     if (res.ok) return res.json();
     if (res.status === 429) euresLimiter.backOff();
     if (!attempt && res.status === 429) { await sleep(retryAfterMs(res.headers.get('retry-after'))); continue; }
-    if (!attempt && res.status >= 500) { await sleep(tuning.retryDelayMs); continue; }
+    // a 400 on a search that answers 200 seconds later (seen on the NUC lane since 20 Nov, ~20 boards a day, never on a fixed board or page) is
+    // the backend's transient answer, not this body: one retry after the pause, and the error carries the answer's own text for the log
+    let text = '';
+    try { text = await res.text(); } catch { /* body unreadable */ }
+    if (!attempt && (res.status >= 500 || res.status === 400)) { await sleep(tuning.retryDelayMs); continue; }
     let detail = '';
-    try { detail = JSON.parse(await res.text()).errorMessage ?? ''; } catch { /* no JSON error body */ }
+    try { detail = JSON.parse(text).errorMessage ?? ''; } catch { /* no JSON error body */ }
+    if (!detail && text) detail = text.replace(/\s+/g, ' ').slice(0, 160);
     throw new Error(`HTTP ${res.status} eures ${path}${detail ? `: ${detail}` : ''}`);
   }
 }
