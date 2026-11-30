@@ -12,8 +12,9 @@ guesses which source reads an unknown careers page, a cross-board resolver, enri
 packs, opt-in LLM hooks with guardrails, takedown tooling, and a static web app with three views (a searchable list, **Match me**, and
 the **Atlas** map of roles grouped by meaning).
 
-Status: **0.2.0** (tags `v0.1.0`, `v0.2.0`; `main` is the running version; see the [roadmap](docs/ROADMAP.md) to 1.0). Not on npm before
-1.0; install from a tag. The code is MIT; the data files of the atlas pack are CC BY 4.0.
+Status: **0.3.0** (tags `v0.1.0` to `v0.3.0`; `main` is the running version; see the [roadmap](docs/ROADMAP.md) to 1.0). Install a
+release from its tag (`npm install github:egidinas/jobcrawl#v0.3.0`) or, from 1.0, from the tarball on its GitHub release; there is no npm
+registry package. The code is MIT; the data files of the atlas pack are CC BY 4.0.
 
 | | |
 |---|---|

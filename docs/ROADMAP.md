@@ -7,7 +7,7 @@ what is left and when each item counts as done. The row numbers (1.4, 2B.1, ...)
 hashes are in the git history and tags.
 
 Releases: `v0.1.0` (core, headless, read-only MCP), `v0.2.0` (enrichment, embeddings, packs, LLM hooks, takedown), 0.3.0 next (the own
-path, see below), 1.0 when the criteria at the end hold. Nothing is on npm before 1.0; install from a tag.
+path, see below), 1.0 when the criteria at the end hold. Install from a tag or from the release tarball; there is no npm registry package.
 
 ## Done
 
@@ -141,14 +141,12 @@ scan as the fallback ([docs/EMBED.md](EMBED.md), "Acceleration").
 
 ### R7. Release and distribution
 
-* **Work:** tag 0.3.0 after the own-path merge; keep GitHub releases per tag; at 1.0 publish `@egidinas/jobcrawl` to npm (drop `private`, add
-  `files`, provenance) and announce.
-* **Done when:** `npm install @egidinas/jobcrawl` followed by `jobcrawl doctor` works on a clean machine with Node 22.5 or newer.
-* **Status (2026-11-30, prep done, nothing published):** `package.json` keeps `"private": true` until the 1.0 tag; `files` ships `cli/ core/ crawler/ schemas/ docs/` and the
-  top-level docs without any test, fixture or bench directory (161 files, 0.68 MB packed, 2.1 MB unpacked; was 368 files, 1.4 MB); `publishConfig`
-  `{access: public, provenance: true}`; `prepublishOnly` runs the suite; `.github/workflows/release.yml` publishes on a `v1.*` tag with `NPM_TOKEN` (it refuses while
-  `private` is set, the tag differs from the version, or the secret is missing); tag-time checklist in docs/RELEASING.md. A packed install in an empty
-  folder runs `jobcrawl doctor`. Waits for: the owner's `NPM_TOKEN` secret and the 1.0 tag.
+* **Work:** keep a GitHub release per tag; distribute the package as the release's packed tarball (no npm registry account needed); announce at 1.0.
+* **Done when:** `npm install <release tarball URL>` followed by `jobcrawl doctor` works on a clean machine with Node 22.5 or newer.
+* **Status (2026-11-30, done except the 1.0 tag):** the `release` workflow runs on every `v*` tag: suite, `npm pack`, install of the packed tarball in
+  an empty folder plus `jobcrawl doctor`, then the tarball and its `.sha256` go onto the GitHub release (GITHUB_TOKEN only, no secret). `files` ships
+  `cli/ core/ crawler/ schemas/ docs/` and the top-level docs without tests, fixtures or bench (161 files, 0.68 MB packed). `"private": true` stays,
+  so nothing reaches npmjs by accident. Decided 2026-11-30: no npm registry for now; it can be added later without changing the package.
 
 ## Criteria for the 1.0 tag
 

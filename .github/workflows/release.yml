@@ -1,18 +1,19 @@
 name: release
 
-# Publishes @egidinas/jobcrawl to npm with provenance when a v1.* tag is pushed.
-# Needs the repository secret NPM_TOKEN (an npm automation token) and "private": false in package.json
-# (docs/RELEASING.md). Until both exist the job stops at the guard step; nothing is published.
+# On a version tag: run the suite, pack the package, check that the packed tarball installs in a clean
+# folder and runs `jobcrawl doctor`, then attach the tarball and its SHA-256 to the GitHub release.
+# No npm registry and no secret: GITHUB_TOKEN is enough. Install with
+#   npm install https://github.com/egidinas/jobcrawl/releases/download/vX.Y.Z/egidinas-jobcrawl-X.Y.Z.tgz
+# (docs/RELEASING.md).
 on:
   push:
-    tags: ['v1.*']
+    tags: ['v*']
 
 permissions:
-  contents: write      # GitHub release for the tag
-  id-token: write      # npm provenance
+  contents: write      # GitHub release and its assets
 
 jobs:
-  publish:
+  release:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -20,24 +21,31 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-      - name: Tag matches package.json and the package is publishable
+      - name: Tag matches package.json
         run: |
           v="$(node -p "require('./package.json').version")"
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != package.json version v$v"; exit 1; }
-          [ "$(node -p "require('./package.json').private === true")" = "false" ] || { echo 'package.json still has "private": true'; exit 1; }
-          [ -n "$NPM_TOKEN" ] || { echo 'secret NPM_TOKEN is not set'; exit 1; }
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          echo "VERSION=$v" >> "$GITHUB_ENV"
       - name: Test suite
         run: node --test 'crawler/tests/*.test.mjs' 'core/tests/*.test.mjs'
-      - name: Pack preview
-        run: npm pack --dry-run
-      - name: Publish with provenance
-        run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - name: GitHub release
-        run: gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag || echo 'release exists'
+      - name: Pack
+        run: |
+          npm pack
+          f="egidinas-jobcrawl-${VERSION}.tgz"
+          [ -f "$f" ] || { echo "no $f"; exit 1; }
+          sha256sum "$f" > "$f.sha256"
+          cat "$f.sha256"
+          echo "TARBALL=$f" >> "$GITHUB_ENV"
+      - name: Clean-folder install and doctor
+        run: |
+          d="$(mktemp -d)"; cp "$TARBALL" "$d/"; cd "$d"
+          npm init -y >/dev/null
+          npm install "./$TARBALL"
+          npx jobcrawl doctor
+      - name: GitHub release with the tarball
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 \
+            || gh release create "${GITHUB_REF_NAME}" --generate-notes --verify-tag
+          gh release upload "${GITHUB_REF_NAME}" "$TARBALL" "$TARBALL.sha256" --clobber
         env:
           GH_TOKEN: ${{ github.token }}

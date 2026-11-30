@@ -1,6 +1,6 @@
 # Changelog
 
-Numbered releases start with 0.1.0 (git tag + GitHub release; not on npm before 1.0). Between releases `main` is the running version.
+Numbered releases start with 0.1.0 (git tag + GitHub release; the packed tarball is attached to the release, nothing goes to the npm registry). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
 ## 0.3.0 (2026-11-30): the new path owns the crawl
@@ -68,12 +68,23 @@ Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted f
 - **Store migration test** (`core/tests/store-compat.test.mjs`): committed fixtures written by the 0.1.0 (`user_version` 1) and 0.2.0 (`user_version` 2)
   code open under the current code, upgrade `user_version`, keep every row of every table byte for byte, and keep working (ids and board sequence
   continue, a takedown stays a takedown, read-only open). A store newer than the code is refused.
-- **Compatibility promise.** Within 1.x: (1) a consumer written against `posting/v1`, `delta/v1` or `Source` keeps working; changes to them are
-  additive and optional, a break is a new version (`posting/v2`, `delta/v2`) published beside the old one; consumers must ignore properties they do not know. (2) A SQLite store written by any 0.x or 1.x release opens in every later
-  release: `PRAGMA user_version` is upgraded on open, data is never dropped or rewritten, the first open after an upgrade is the only migration; a store
-  newer than the running code is refused with a clear error, never opened half-way. (3) Everything else is 0.x-versioned and may change in a minor
-  release with a changelog entry: the other schemas, CLI flags and output text, MCP tool arguments, the stage and pack contracts, routing and
-  `core/legacy`, and the provider list itself (providers are added and may be retired when a source goes away).
+- **Compatibility promise.** For every 1.x release:
+  1. **Data contracts.** A consumer written against `posting/v1`, `delta/v1` or the `Source` shape keeps working. Changes to them only add
+     optional properties; consumers must ignore properties they do not know. A break is a new version (`posting/v2`, `delta/v2`) written
+     beside the old one, never in its place.
+  2. **Posting ids.** The id of a posting (`ID_VERSION` `jc1`) is computed the same way, so ids stored by a consumer keep matching.
+  3. **Imports.** The entry points `core/id`, `core/delta`, `core/schema`, `core/run-board` and `core/store-sqlite` stay in the package
+     `exports` map with the names they export today; new exports may be added.
+  4. **Stores.** A SQLite store written by any 0.x or 1.x release opens in every later release. `PRAGMA user_version` is upgraded on the
+     first open, which is the only migration; data is never dropped or rewritten. A store newer than the running code is refused with a clear
+     error, never opened half-way.
+  5. **Runtime.** Node 22.5 or newer is enough for all of 1.x.
+  6. **Everything else may change in a minor release**, with a changelog entry and, where something is removed, a deprecation note one
+     minor release before: the other schemas, CLI flags and output text, MCP tool arguments, the stage and pack contracts, routing and
+     `core/legacy`, and the provider list (providers are added, and retired when a source goes away).
+
+  Points 1 to 3 are checked in CI by `core/tests/contract-frozen.test.mjs`, point 4 by `core/tests/store-compat.test.mjs`. Breaking any of
+  points 1 to 5 means 2.0.
 
 ### Similarity index (R4)
 - **sqlite-vec acceleration** (optional, never required): `jobcrawl vec-index --data <dir>` builds or updates `<data>/vec-index.sqlite`, a rebuildable
