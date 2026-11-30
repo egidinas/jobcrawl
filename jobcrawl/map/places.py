@@ -167,16 +167,22 @@ class CountyIndex:
         return None
 
 
-def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enforce=True, extra=None, counties=None):
+def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enforce=True, extra=None, counties=None, placer=None):
     """roles: read_role_sites()[0]; jobs: iterable of (id, company id, country code or '', role key or None) of the surface's open postings.
     The role key is the posting's key in role-sites.json (the resolver keys roles by role_key(url)); None = the id itself.
     in_country: CountryTest (or any (cc, lon, lat) -> True/False/None); every located point outside its posting's country is counted in
     counts['wrong_country'] by country, and with enforce it falls back to country-only (lon/lat null, basis '<basis>|wrong_country').
     extra: {id: [lon, lat, basis, precision]} precise placements from other steps (Singapore MCF postal codes, single company addresses); they
     replace the resolver's point when present. A basis with '_choice' (one picked among several) is a guess and counts as country-only.
-    counties: a CountyIndex for the county code column n3 (None: n3 stays null)."""
+    counties: a CountyIndex for the county code column n3 (None: n3 stays null).
+    placer: a placement.Placer (rev 3). A posting the resolver leaves without a point is placed from its own evidence (NUTS codes, location
+    field, text) and then, for direct employers only, from the employer's places (its main site learned from its exactly placed roles in this
+    build, its headquarters). Two columns are added at the END, pb (exact | inferred | hq | null) and s1 (the state: NUTS1, ISO 3166-2 in the
+    US); the first eight columns and the precision indices never move. A state-only row has p 'region', s1 and no point."""
     bases, bidx, rows = [], {}, []
     counts = {'rows': 0, 'located': 0, 'country_only': 0, 'none': 0, 'not_in_role_sites': 0, 'extra_used': 0, 'wrong_country': {}, 'wrong_country_total': 0}
+    if placer is not None:
+        counts.update(state_only=0, by_basis={'exact': 0, 'inferred': 0, 'hq': 0}, placed_by_rule={})
 
     def b_of(name):
         if name not in bidx:
@@ -184,7 +190,14 @@ def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enf
             bases.append(name)
         return bidx[name]
 
-    seen = set()
+    def country_ok(cc, lon, lat):
+        if in_country is not None and cc and in_country(cc, float(lon), float(lat)) is False:
+            counts['wrong_country'][cc] = counts['wrong_country'].get(cc, 0) + 1
+            counts['wrong_country_total'] += 1
+            return not enforce
+        return True
+
+    seen, recs = set(), []
     for jid, co, cc, rk in jobs:
         n3_given = None
         if jid in seen:
@@ -192,9 +205,11 @@ def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enf
         seen.add(jid)
         r = roles.get(rk or jid)
         x = (extra or {}).get(jid)
+        pb = s1 = None
         if x is not None and '_choice' not in x[2]:
             lon, lat, basis, p = x[0], x[1], x[2], (x[3] if len(x) > 3 else 'postcode')
             counts['extra_used'] += 1
+            pb = 'exact' if 'postal' in basis else 'inferred'
         elif r is None:
             counts['not_in_role_sites'] += 1
             p, basis, lon, lat = 'country', 'surface', None, None
@@ -205,13 +220,44 @@ def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enf
         if p not in PRECISIONS:
             p = 'country'
         loc = located(p, basis, lon, lat)
-        if loc and in_country is not None and cc and in_country(cc, float(lon), float(lat)) is False:
-            counts['wrong_country'][cc] = counts['wrong_country'].get(cc, 0) + 1
-            counts['wrong_country_total'] += 1
-            if enforce:
-                loc, basis, p = False, basis + '|wrong_country', 'country'
+        if loc and not cc and placer is not None:
+            cc = placer.field_cc(jid)                      # a resolver point for a posting without a country: check it against the field's
+        if loc and not country_ok(cc, lon, lat):
+            loc, basis, p = False, basis + '|wrong_country', 'country'
+        if placer is not None:
+            if loc and pb is None:
+                pb = placer.pb_of_resolver(basis)
+            elif not loc:
+                o = placer.own_place(jid, cc)
+                if o and o.get('b'):
+                    if o.get('cc'):
+                        cc = o['cc']
+                    if o.get('lat') is None:
+                        p, basis, pb, s1 = o['p'], o['b'], o['pb'], o.get('s1')
+                    elif country_ok(cc, o['lon'], o['lat']):
+                        p, basis, lon, lat, n3_given, pb, s1, loc = o['p'], o['b'], o['lon'], o['lat'], o.get('n3'), o['pb'], o.get('s1'), True
+                elif o and o.get('cc') and not cc:
+                    cc = o['cc']
         if not loc:
             lon = lat = None
+        recs.append([jid, co or '', cc or '', p, basis, lon, lat, n3_given, pb, s1, loc])
+    if placer is not None:
+        # pass 2, the employer's places: its main site learned from this build's exactly placed roles, then its headquarters; and a NUTS3
+        # district row goes to the employer's single site in that district
+        learned = {}
+        for q in recs:
+            if q[10] and q[8] == 'exact' and q[3] in ('site', 'postcode', 'city') and q[1] and q[2]:   # a county's label point is no site
+                learned.setdefault((q[1], q[2]), []).append((q[6], q[5], q[7]))
+        for q in recs:
+            refine = q[10] and q[4] == 'nuts3'
+            if (q[10] and not refine) or not q[1] or not q[2]:
+                continue
+            o = placer.company_place(q[1], q[2], q[9], q[7] if refine else None, learned, jid=q[0])
+            if o is not None and country_ok(q[2], o['lon'], o['lat']):
+                q[3], q[4], q[5], q[6], q[8], q[10] = o['p'], o['b'], o['lon'], o['lat'], o['pb'], True
+                q[7] = o.get('n3') or (q[7] if refine else None)
+                q[9] = o.get('s1') or q[9]
+    for jid, co, cc, p, basis, lon, lat, n3_given, pb, s1, loc in recs:
         lon = None if lon is None else round(float(lon), 5)
         lat = None if lat is None else round(float(lat), 5)
         n3 = (n3_given if p == 'county' else None) if loc else None
@@ -219,14 +265,67 @@ def build_places(roles, jobs, surface, role_sites_built='', in_country=None, enf
             n3 = counties.code(lon, lat)
         if n3:
             counts['with_county'] = counts.get('with_county', 0) + 1
-        rows.append([jid, co or '', cc or '', PRECISIONS.index(p), b_of(basis), lon, lat, n3])
+        row = [jid, co or '', cc or '', PRECISIONS.index(p), b_of(basis), lon, lat, n3]
+        if placer is not None:
+            if loc:
+                s1 = s1 or placer.s1_of_n3(n3) or (placer.us_state(jid) if cc == 'US' else None)
+            elif not (p == 'region' and s1):
+                pb = s1 = None
+            row += [pb, s1]
+            if pb:
+                counts['by_basis'][pb] += 1
+            if basis in placer.RULES:
+                counts['placed_by_rule'][basis] = counts['placed_by_rule'].get(basis, 0) + 1
+            if not loc and s1:
+                counts['state_only'] += 1
+        rows.append(row)
         counts['rows'] += 1
         counts['located' if loc else ('country_only' if cc else 'none')] += 1
     counts['wrong_country'] = dict(sorted(counts['wrong_country'].items(), key=lambda kv: -kv[1]))
-    return {'version': 1, 'rev': 2, 'built': _dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds'), 'role_sites_built': role_sites_built,
-            'surface': surface, 'precisions': PRECISIONS, 'bases': bases, 'not_located_bases': list(NOT_LOCATED_BASES),
-            'country_check': {'enforced': bool(in_country is not None and enforce), 'tol_km': TOL_KM},
-            'cols': ['id', 'co', 'cc', 'p', 'b', 'lon', 'lat', 'n3'], 'rows': rows, 'counts': counts}
+    doc = {'version': 1, 'rev': 2, 'built': _dt.datetime.now(_dt.timezone.utc).isoformat(timespec='seconds'), 'role_sites_built': role_sites_built,
+           'surface': surface, 'precisions': PRECISIONS, 'bases': bases, 'not_located_bases': list(NOT_LOCATED_BASES),
+           'country_check': {'enforced': bool(in_country is not None and enforce), 'tol_km': TOL_KM},
+           'cols': ['id', 'co', 'cc', 'p', 'b', 'lon', 'lat', 'n3'], 'rows': rows, 'counts': counts}
+    if placer is not None:
+        doc.update(rev=3, cols=doc['cols'] + ['pb', 's1'], pb_values=['exact', 'inferred', 'hq'])
+    return doc
+
+
+COMPANY_PLACES = 'company-places.json'   # {company id: {kind, hq, sites}}: the employers' own places (Atlas scripts/atlas/geo/company_places.py)
+
+
+def read_company_places(path):
+    if not path or not os.path.exists(path):
+        return {}
+    with open(path, encoding='utf-8') as fh:
+        d = json.load(fh)
+    return d.get('companies') or {}
+
+
+def default_placer(index, desc, vectors, log=print):
+    """The Placer of a build (rev 3 place file), or None (the rev 2 file, as before).
+
+    ON only when the employers' places file is there (MADE_COMPANY_PLACES, VECTORS/company-places.json, or a madenetwork.de checkout's
+    crawler/company-places.json, which arrives with the reviewed branch), or with MADE_PLACER=1. MADE_PLACER=0 is always off. So a routine
+    subtree pull of jobcrawl does not switch the board's place file to rev 3 by itself, and the employer fallback never runs without the
+    table that says which companies are agencies. Descriptions: MADE_JD_DIR (default ~/atlas/crawl/scan/jd), else the index's excerpts."""
+    flag = os.environ.get('MADE_PLACER', '')
+    if flag == '0':
+        return None
+    # madenetwork.de vendors jobcrawl at <checkout>/jobcrawl/jobcrawl/: its crawler/company-places.json is the committed copy
+    here = os.path.dirname(os.path.abspath(__file__))
+    cands = [os.environ.get('MADE_COMPANY_PLACES'), os.path.join(vectors, COMPANY_PLACES),
+             os.path.normpath(os.path.join(here, '..', '..', '..', 'crawler', COMPANY_PLACES))]
+    cp = next((c for c in cands if c and os.path.exists(c)), None)
+    if cp is None and flag != '1':
+        log('places: placer off (no company-places.json; MADE_PLACER=1 forces it): rev 2 place file')
+        return None
+    from jobcrawl.map.placement import Placer
+    jd = os.environ.get('MADE_JD_DIR') or os.path.expanduser('~/atlas/crawl/scan/jd')
+    companies = read_company_places(cp)
+    counties = CountyIndex([os.path.join(vectors, 'levels_l3.json'), os.path.join(vectors, 'levels_extra.json')])
+    log(f'places: placer on (descriptions {"from " + jd if os.path.isdir(jd) else "from the index excerpts"}, employer places {len(companies)} from {cp})')
+    return Placer(index, desc, jd_dir=jd, companies=companies, counties=counties, log=log)
 
 
 def write_places(path, doc):
