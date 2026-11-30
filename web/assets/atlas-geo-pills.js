@@ -7,6 +7,11 @@
 // words are the owner's (side/company-status.json): "Hiring · N open roles", "No open roles found (checked <date>)", "Careers page watched".
 // The view and the filters live in the address (#v=lat,lon,deg&f=...&hn=0&pin=slug), so a link opens the same picture.
 // Nothing is invented: a point is drawn only where the data has one. No external request (logos are the site's own files or a monogram).
+// Hubs (Package B2): below the country tier the cities are folded into metro hubs (hubsOf: a radius that follows the zoom, never across a country
+// border, across a state border when the metro does) and drawn as circles whose AREA is the hub's open roles, under the labels. Only the largest hubs
+// get a label (a budget that grows with the zoom, a minimum size); the others stay unlabelled dots with a tooltip. Only hubs inside the selected scope
+// (the country of the view, or the view for Europe/worldwide) are drawn. The list lists the same hubs with the same counts. Labels name what the canvas
+// shades: countries above 25 degrees, German states (and their names) from there to 8.9 degrees, then hubs only (counties are shaded).
 // atlas.js loads this module after the first geography draw and gives it a narrow API (see pillsApi there); ?pills=0 keeps the classic labels.
 
 const CSS = `
@@ -17,6 +22,13 @@ const CSS = `
 .gp-pill .gp-cc{font:700 10px/1 'Martian Mono',ui-monospace,monospace;letter-spacing:.03em;padding:3px 4px;border-radius:4px;background:color-mix(in srgb,var(--accent-text) 22%,transparent);color:var(--accent-text)}
 .gp-pill b{color:var(--accent-text);font-weight:700;font-variant-numeric:tabular-nums}
 .gp-pill.gp-city{height:24px;padding:0 9px;font-size:12px}
+.gp-hub{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;border-radius:50%;background:color-mix(in srgb,var(--accent) 38%,transparent);border:1.5px solid color-mix(in srgb,var(--accent-text) 85%,transparent);will-change:transform}
+.gp-hub::before{content:'';position:absolute;inset:-5px;border-radius:50%}
+.gp-hub:hover,.gp-hub:focus-visible{background:color-mix(in srgb,var(--accent) 60%,transparent);outline:none;border-color:var(--accent-text)}.gp-hub:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+.gp-hub.gp-out{background:color-mix(in srgb,var(--muted) 45%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--muted) 70%,transparent);opacity:.7}
+.gp-hub.gp-dot2{background:color-mix(in srgb,var(--accent) 28%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--accent-text) 55%,transparent)}
+.gp-hub .gp-lb{position:absolute;white-space:nowrap;padding:0 6px;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-weight:600;font-family:'Hanken Grotesk',system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.4);pointer-events:auto}.gp-hub .gp-lb b{color:var(--accent-text);font-weight:700;font-variant-numeric:tabular-nums}
+.gp-reg{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap;padding:1px 6px;border-radius:9px;color:var(--ink);opacity:.8;font:700 10.5px/16px 'Martian Mono',ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 0 4px var(--paper),0 0 4px var(--paper);will-change:transform}.gp-reg:hover,.gp-reg:focus-visible{opacity:1;outline:none;background:color-mix(in srgb,var(--paper) 80%,transparent)}.gp-reg b{color:var(--accent-text);font-weight:700}
 .gp-pin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;width:36px;height:36px;border-radius:50%;background:#fff;border:2px solid var(--accent-text);box-shadow:0 3px 10px rgba(0,0,0,.45);will-change:transform;display:flex;align-items:center;justify-content:center;z-index:2}
 .gp-pin:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.gp-pin.gp-off{opacity:.6;border-style:dashed;border-color:var(--muted)}.gp-pin.gp-sel{z-index:4;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent),0 3px 10px rgba(0,0,0,.45)}
 .gp-pin .atlas-co-logo{margin:0;width:100%;height:100%;border-radius:50%;background:#fff}.gp-pin .atlas-co-logo img{padding:4px}.gp-pin .atlas-co-logo.mono{font-size:12px}
@@ -55,6 +67,10 @@ const CSS = `
 
 const EUROPE = [-25, 34, 45, 72], BAV = [8.97, 47.27, 13.84, 50.56];
 const CITY_KM = 40, PIN_DEG = 1.6, CITY_DEG = 14;
+const DE_STATES = { DE1: ['Baden-Württemberg', 'Baden-Württemberg'], DE2: ['Bavaria', 'Bayern'], DE3: ['Berlin', 'Berlin'], DE4: ['Brandenburg', 'Brandenburg'], DE5: ['Bremen', 'Bremen'], DE6: ['Hamburg', 'Hamburg'], DE7: ['Hesse', 'Hessen'], DE8: ['Mecklenburg-Vorpommern', 'Mecklenburg-Vorpommern'], DE9: ['Lower Saxony', 'Niedersachsen'], DEA: ['North Rhine-Westphalia', 'Nordrhein-Westfalen'], DEB: ['Rhineland-Palatinate', 'Rheinland-Pfalz'], DEC: ['Saarland', 'Saarland'], DED: ['Saxony', 'Sachsen'], DEE: ['Saxony-Anhalt', 'Sachsen-Anhalt'], DEF: ['Schleswig-Holstein', 'Schleswig-Holstein'], DEG: ['Thuringia', 'Thüringen'] };
+const HUB_KM = [[18, 40], [10, 32], [5, 26], [2.5, 16], [1, 10], [0, 6]];   // [from this many degrees of view, merge radius in km]: a metro folds in its suburbs at region zoom and splits as you zoom in
+const hubKm = (deg) => { for (const [d, k] of HUB_KM) if (deg >= d) return k; return 6; };
+const TIER_STATE_DEG = 25, TIER_COUNTY_DEG = 8.9;   // as paTier in atlas.js: the canvas shades countries above 25 degrees, states to 8.9, counties below
 const fmt = (n, de) => n.toLocaleString(de ? 'de-DE' : 'en');
 const mercLon = (x) => x * 360 - 180, mercLat = (y) => 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * y)));
 const kmBetween = (a, b, c, d) => { const p = Math.PI / 180, x = (c - a) * p * Math.cos((b + d) / 2 * p), y = (d - b) * p; return 6371 * Math.hypot(x, y); };
@@ -111,10 +127,11 @@ export function init(api) {
   const pinOk = (p) => { const m = coCc.get(p.slug), c = countryAt(p.lon, p.lat); return !!m && !!c && (m[c.cc] || 0) > 0; };
 
   // ---- the selection's counts (the field chips; PA.key changes with them)
-  function recount() { const R = { cc: new Map(), city: new Int32Array(cityList.length), co: new Map(), world: { n: 0, e: new Set() }, europe: { n: 0, lo: 0, e: new Set() }, bav: { n: 0, e: new Set() }, none: 0, located: 0 };
+  function recount() { const R = { cc: new Map(), city: new Int32Array(cityList.length), co: new Map(), world: { n: 0, e: new Set() }, europe: { n: 0, lo: 0, e: new Set() }, bav: { n: 0, e: new Set() }, none: 0, located: 0, st: new Map() };
     for (let i = 0; i < N; i++) { if (!D.sel[i]) continue; const cc = D.cc[i]; R.world.n++; R.world.e.add(D.co[i]); if (!cc) { R.none++; continue; }
       let o = R.cc.get(cc); if (!o) R.cc.set(cc, o = { n: 0, e: new Set(), lo: 0 }); o.n++; o.e.add(D.co[i]); const c = countries.get(cc); if (c && inEurope(c)) { R.europe.n++; R.europe.e.add(D.co[i]); }
       if (D.cat[i] === 1) { o.lo++; R.located++; if (c && inEurope(c)) R.europe.lo++; if (roleCity[i] >= 0) R.city[roleCity[i]]++; if (D.n3code && D.n3code[i] && String(D.n3code[i]).startsWith('DE2')) { R.bav.n++; R.bav.e.add(D.co[i]); } }
+      if (cc === 'DE' && D.cat[i] === 1 && D.n3code && D.n3code[i]) { const sc = String(D.n3code[i]).slice(0, 3); let q = R.st.get(sc); if (!q) R.st.set(sc, q = { n: 0, lo: [], la: [] }); q.n++; q.lo.push(D.lon[i]); q.la.push(D.lat[i]); }
       const sl = D.coName[D.co[i]]; R.co.set(sl, (R.co.get(sl) || 0) + 1); }
     R.cityCo = new Map(); for (let i = 0; i < N; i++) { if (!D.sel[i] || roleCity[i] < 0) continue; let m = R.cityCo.get(roleCity[i]); if (!m) R.cityCo.set(roleCity[i], m = new Map()); m.set(D.co[i], (m.get(D.co[i]) || 0) + 1); }   // each city's employers (the hubs' anchor)
     return R; }
@@ -125,14 +142,14 @@ export function init(api) {
   // the hubs of a count set at a merge radius: the radius in whole km, remembered per set (a fly renders every frame: the pairwise
   // merge ran each time, up to 200 ms a frame with the county places); places further apart in latitude than the radius are not compared
   const hubMemo = new WeakMap();
-  function hubsOf(R, deg) { const km = Math.round(Math.min(30, Math.max(6, deg * 2.5))); let mm = hubMemo.get(R); if (!mm) hubMemo.set(R, (mm = new Map())); if (mm.has(km)) return mm.get(km); const hubs = hubsAt(R, km); mm.set(km, hubs); return hubs; }
+  function hubsOf(R, deg) { const km = hubKm(deg); let mm = hubMemo.get(R); if (!mm) hubMemo.set(R, (mm = new Map())); if (mm.has(km)) return mm.get(km); const hubs = hubsAt(R, km); mm.set(km, hubs); return hubs; }
   function hubsAt(R, km) { const on = []; cityList.forEach((c, k) => { if (R.city[k] > 0) on.push(k); });
     on.sort((a, b) => cityList[b].size - cityList[a].size || R.city[b] - R.city[a]); const used = new Set(), hubs = [];
     for (const k of on) { if (used.has(k)) continue; const h = cityList[k], mem = [k]; used.add(k);
       for (const j of on) { if (used.has(j)) continue; const c = cityList[j]; if (Math.abs(c.lat - h.lat) * 111.2 > Math.max(km, 120)) continue; if (c.cc === h.cc && (kmBetween(h.lon, h.lat, c.lon, c.lat) <= km || c.name === h.name && kmBetween(h.lon, h.lat, c.lon, c.lat) <= 120)) { mem.push(j); used.add(j); } }
       const n = mem.reduce((t, j) => t + R.city[j], 0), co = new Map(); for (const j of mem) for (const [ci, m] of R.cityCo.get(j) || []) co.set(ci, (co.get(ci) || 0) + m);
       const top = [...co].sort((a, b) => b[1] - a[1])[0], an0 = top && n >= 20 && top[1] >= 0.6 * n && api.coName ? api.coName(D.coName[top[0]]) : null, anchor = an0 && an0.length > 24 ? an0.slice(0, 23).replace(/[\s,.\-]+\S*$/, '') + '…' : an0;   // an anchor only for a real hub (20+ roles), its name short
-      hubs.push({ k, c: h, n, mem, name: h.name, anchor }); }   // the pill names the place only (an employer beside a place distracts); anchor kept for the list and checks
+      mem.sort((x, y) => R.city[y] - R.city[x]); hubs.push({ k, c: h, n, mem, own: R.city[k], name: h.name, anchor }); }   // the pill names the place only (an employer beside a place distracts); anchor kept for the list and checks
     return hubs; }
 
   // ---- pins and status (small files, read once; the status file only when a status is shown)
@@ -147,11 +164,12 @@ export function init(api) {
   // a city pill flies to street level at the same density of points per pixel on every screen: a phone's narrow map needs a closer view,
   // or the company pins of a city all merge into count bubbles (390 px: 0 pins, 3 bubbles in Munich at 1.1 degrees)
   const cityDeg = (deg) => Math.min(1.1, Math.max(0.5, deg / 4)) * Math.min(1, Math.max(0.4, api.W() / 640));
-  const level = (deg) => { const e = deg * Math.min(1, api.H() / Math.max(1, api.W())); return e >= CITY_DEG ? 'country' : e >= PIN_DEG ? 'city' : 'pin'; };
+  const level = (deg) => { const e = deg * Math.min(1, api.H() / Math.max(1, api.W())); return e < PIN_DEG ? 'pin' : deg > TIER_STATE_DEG ? 'country' : 'city'; };   // 'city' = the hub levels (see tierOf)
+  const tierOf = (deg) => (deg > TIER_STATE_DEG ? 'country' : deg > TIER_COUNTY_DEG || !PA.detail ? 'state' : 'county');   // what the canvas shades (paTier in atlas.js)
   function region(R, ctr, deg) {   // the named set the header counts: worldwide, Europe, one country, Bavaria (located roles, NUTS1 DE2)
     if (deg >= 95) return { name: api.pick('Worldwide', 'Weltweit'), n: R.world.n, lo: R.located, none: R.none, e: R.world.e.size, set: 'all' };
-    const c = countryAt(ctr[0], ctr[1]), ed = deg * Math.min(1, api.H() / Math.max(1, api.W()));   // the span of the shorter side, as level()
-    if (ed >= 14 || !c) { const inEu = ctr[0] >= EUROPE[0] && ctr[0] <= EUROPE[2] && ctr[1] >= EUROPE[1] && ctr[1] <= EUROPE[3]; if (inEu && ed >= 12 || (!c && inEu)) return { name: api.pick('Europe', 'Europa'), n: R.europe.n, lo: R.europe.lo, e: R.europe.e.size, set: 'europe' };
+    const c = countryAt(ctr[0], ctr[1]), ed = deg * Math.min(1, api.H() / Math.max(1, api.W()));   // the span of the shorter side
+    if (deg > TIER_STATE_DEG || !c) { const inEu = ctr[0] >= EUROPE[0] && ctr[0] <= EUROPE[2] && ctr[1] >= EUROPE[1] && ctr[1] <= EUROPE[3]; if (inEu && ed >= 12 || (!c && inEu)) return { name: api.pick('Europe', 'Europa'), n: R.europe.n, lo: R.europe.lo, e: R.europe.e.size, set: 'europe' };
       if (!c) return { name: api.pick('Worldwide', 'Weltweit'), n: R.world.n, lo: R.located, none: R.none, e: R.world.e.size, set: 'all' }; }
     if (c.cc === 'DE' && ed < 7 && ctr[0] >= BAV[0] && ctr[0] <= BAV[2] && ctr[1] >= BAV[1] && ctr[1] <= BAV[3] && D.n3code) return { name: api.pick('Bavaria', 'Bayern'), n: R.bav.n, lo: R.bav.n, e: R.bav.e.size, set: 'bavaria', note: api.pick('roles with a place in Bavaria; roles known only as Germany are counted under Germany', 'Stellen mit Ort in Bayern; Stellen nur mit Land Deutschland zählen unter Deutschland') };
     const o = R.cc.get(c.cc) || { n: 0, lo: 0, e: new Set() }; return { name: nameOf(c.cc, c.name), n: o.n, lo: o.lo, e: o.e.size, set: 'country:' + c.cc }; }
@@ -166,19 +184,62 @@ export function init(api) {
   function el(key, cls, tag = 'button') { let e = pool.get(key); if (!e) { e = document.createElement(tag); if (tag === 'button') e.type = 'button'; e.dataset.k = key; layer.appendChild(e); pool.set(key, e); } if (e.className !== cls) e.className = cls; e._used = true; return e; }
   const put = (e, x, y, html) => { if (e._h !== html) { e.innerHTML = html; e._h = html; } e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; };
 
+  // ---- hubs: the scope's hubs, drawn as circles (area = open roles) with labels for the largest
+  const cv2 = document.createElement('canvas').getContext('2d'), twM = new Map();
+  const tw = (t, px) => { const k = px + '|' + t; let w = twM.get(k); if (w == null) { cv2.font = `600 ${px}px 'Hanken Grotesk',system-ui,sans-serif`; w = cv2.measureText(t).width; if (twM.size > 4000) twM.clear(); twM.set(k, w); } return w; };
+  const hubName = (h) => (h.mem.length > 1 && h.n - h.own >= 0.1 * h.n ? api.pick(`${h.name} area`, `Raum ${h.name}`) : h.name);   // merged places: "Munich area"
+  const onMap = (lon, lat, m = 30) => { const [x, y] = api.project(lon, lat); return x >= -m && y >= -m && x <= api.W() + m && y <= api.H() + m; };
+  // the hubs of the selected scope: a country (its own hubs only), Bavaria (the German hubs on the map: Ulm and Stuttgart belong to the same labour market), Europe, worldwide
+  function regionHubs(R, deg, rg) { const all = hubsOf(R, deg), cc = rg.set.startsWith('country:') ? rg.set.slice(8) : null;
+    const ins = (h) => rg.set === 'all' || (rg.set === 'europe' ? inEurope(h.c) : rg.set === 'bavaria' ? h.c.cc === 'DE' : h.c.cc === cc);
+    const HR = all.filter((h) => ins(h) && (rg.set !== 'bavaria' || onMap(h.c.lon, h.c.lat)));
+    HR.out = rg.set === 'all' ? [] : all.filter((h) => !ins(h) && onMap(h.c.lon, h.c.lat, 10)).slice(0, 150);   // other countries in view: a faint dot with a name on hover, no label
+    return HR; }
+  function drawHubs(HR, rg, deg, Wd, Hd, fits, mark, mk) {
+    const o = { drawn: [], labels: 0, dots: 0, sum: 0, inView: 0, labelSum: 0, hidden: 0, over: 0 }, vis = [];
+    for (const h of HR) { o.sum += h.n; const [x, y] = api.project(h.c.lon, h.c.lat); if (x < -30 || y < -30 || x > Wd + 30 || y > Hd + 30) continue; vis.push({ h, x, y, n: h.n }); o.inView += h.n; }
+    vis.sort((a, b) => b.n - a.n); const maxN = Math.max(150, vis.length ? vis[0].n : 0);
+    const budget = deg >= 15 ? 18 : deg >= 8 ? 16 : deg >= 4 ? 14 : deg >= 2 ? 22 : deg >= 1 ? 34 : 70, minN = deg >= 2 ? Math.max(5, Math.ceil(0.003 * o.inView)) : deg >= 0.6 ? 2 : 1;
+    const phone = Wd < 600, rMax = phone ? 17 : 26, rMin = 3.5, kk = rMax / Math.sqrt(maxN), CAP = 400, unit = api.pick('open roles', 'offene Stellen');
+    const circles = [];
+    for (const h of HR.out || []) { const [x, y] = api.project(h.c.lon, h.c.lat), e = mk('o:' + h.c.id, 'gp-hub gp-out'), lab = `${hubName(h)}, ${nameOf(h.c.cc)}: ${fmt(h.n, de())} ${unit}`;
+      if (e._lab !== lab) { e.setAttribute('aria-label', lab); e.title = lab; e._lab = lab; } if (e._r !== 3) { e.style.width = e.style.height = '6px'; e._r = 3; } e.style.zIndex = '10'; put(e, x - 3, y - 3, '');
+      if (e._hk !== h.c.id) { e._hk = h.c.id; e.onclick = () => flyTo(h.c.lon, h.c.lat, cityDeg(api.deg())); } o.outDots = (o.outDots || 0) + 1; }
+    for (const q of vis) { if (circles.length >= CAP) { o.over++; continue; } const h = q.h, r = Math.max(rMin, Math.min(rMax, kk * Math.sqrt(q.n))), nm = hubName(h), num = fmt(q.n, de());
+      let lb = null;
+      if (o.labels < budget && q.n >= minN) { const fs = Math.round(12 * (1 + 0.3 * Math.sqrt(q.n / maxN)) * 10) / 10, w = tw(nm + ' ' + num, fs) + 14, hh = Math.round(fs + 7);
+        for (const [dx, dy] of [[r + 3, -hh / 2], [-r - 3 - w, -hh / 2], [-w / 2, -r - 3 - hh], [-w / 2, r + 3]]) { if (fits(q.x + dx, q.y + dy, w, hh)) { lb = { fs, w, hh, dx, dy }; break; } }
+        if (lb) { mark(q.x + lb.dx, q.y + lb.dy, lb.w, lb.hh); mark(q.x - r, q.y - r, 2 * r, 2 * r); o.labels++; o.labelSum += q.n; }
+        else o.hidden++; }
+      circles.push({ q, r, nm, num, lb }); }
+    for (const c of circles) { const { q, r, nm, num, lb } = c, h = q.h, e = mk('y:' + h.c.id, 'gp-hub' + (lb ? ' gp-lab' : ' gp-dot2'));
+      const lab = `${nm}: ${fmt(q.n, de())} ${unit}`; if (e._lab !== lab) { e.setAttribute('aria-label', lab); e.title = lab; e._lab = lab; }
+      if (e._r !== r) { e.style.width = e.style.height = 2 * r + 'px'; e._r = r; } e.style.zIndex = String((lb ? 60 : 20) - Math.round(r));
+      put(e, q.x - r, q.y - r, lb ? `<span class="gp-lb" style="left:${Math.round(lb.dx + r)}px;top:${Math.round(lb.dy + r)}px;font-size:${lb.fs}px;height:${lb.hh - 3}px;line-height:${lb.hh - 3}px">${esc(nm)} <b>${num}</b></span>` : '');
+      if (e._hk !== h.c.id) { e._hk = h.c.id; e.onclick = () => flyTo(h.c.lon, h.c.lat, cityDeg(api.deg())); }
+      if (lb) o.drawn.push({ kind: 'city', key: 'y:' + h.c.id, n: q.n, name: nm }); else { o.dots++; o.drawn.push({ kind: 'dot', key: 'y:' + h.c.id, n: q.n, name: nm }); } }
+    // the region context: the German states the canvas shades between 25 and 8.9 degrees, named where the view has room
+    if (S.tier === 'state' && rg.set === 'country:DE' && S.rec) for (const [sc, q] of S.rec.st) { const nm = DE_STATES[sc]; if (!nm || q.n < 20) continue;
+      if (!q.c) { const m = (a) => { a.sort((x, y) => x - y); return (a[Math.floor(a.length * 0.03)] + a[Math.min(a.length - 1, Math.floor(a.length * 0.97))]) / 2; }; q.c = [m(q.lo.slice()), m(q.la.slice())]; }
+      const [x, y] = api.project(q.c[0], q.c[1]), name = api.pick(nm[0], nm[1]), num = fmt(q.n, de()), w = (name.length + num.length + 1) * 6.95 + 16, hh = 18; const X = x - w / 2, Y = y - hh / 2;
+      if (!fits(X, Y, w, hh)) continue; mark(X, Y, w, hh); const e = mk('s:' + sc, 'gp-reg'); e.setAttribute('aria-label', `${name}: ${num} ${api.pick('open roles with a place', 'offene Stellen mit Ort')}`);
+      put(e, X, Y, `${esc(name)} <b>${num}</b>`); e.onclick = () => flyTo(q.c[0], q.c[1], 6); o.drawn.push({ kind: 'region', key: 's:' + sc, n: q.n, name }); }
+    return o; }
+
   function render() {
     if (!S.on) return; S.renders = (S.renders || 0) + 1; const Wd = api.W(), Hd = api.H(), deg = api.deg(), ctr = api.center(); S.deg = deg;
     if (!S.rec || S.key !== api.selKey()) { S.key = api.selKey(); S.rec = recount(); }
-    const R = S.rec, lv = level(deg), boxes = [], drawn = []; let pillSum = 0, hidden = 0; S.level = lv;
+    const R = S.rec, lv = level(deg), boxes = [], drawn = []; let pillSum = 0, hidden = 0; S.level = lv; S.tier = tierOf(deg);
     for (const e of pool.values()) e._used = false;
     const fits = (x, y, w, h) => x >= 4 && y >= 4 && x + w <= Wd - 4 && y + h <= Hd - 4 && !boxes.some((b) => x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]);
     const mark = (x, y, w, h) => boxes.push([x - 2, y - 2, x + w + 2, y + h + 2]);
     const items = []; if (Wd > 600) boxes.push([Wd - 52, 0, Wd, 190]);   // the zoom buttons
     const sh = sheetH(); if (sh) boxes.push([-1e4, Hd - sh - 4, 1e4, 1e4]);   // the phone sheet
+    const rg = region(R, ctr, deg); let HR = [], hubStat = { labels: 0, dots: 0, sum: 0, inView: 0 };
     if (lv === 'country') for (const [cc, o] of R.cc) { const c = countries.get(cc); if (!c || !o.n) { continue; }
       items.push({ k: 'c:' + cc, cls: 'gp-pill gp-country', n: o.n, name: nameOf(cc, c.name), cc, lon: c.lon, lat: c.lat, deg: flyDeg(c) });
     }
-    if (lv !== 'country') for (const h of hubsOf(R, deg)) items.push({ k: 'y:' + h.c.id, cls: 'gp-pill gp-city', n: h.n, name: h.name, lon: h.c.lon, lat: h.c.lat, deg: cityDeg(deg), hub: h.mem.length });   // one pill per hub (see hubsOf)
+    if (lv !== 'country') HR = regionHubs(R, deg, rg);
     items.sort((a, b) => b.n - a.n);
     // pins first (they sit on their site), then the pills that still fit; a pill hidden for room stays in the list
     const pins = [];
@@ -191,10 +252,12 @@ export function init(api) {
       if (c) { c.m.push(q); c.x += (x - c.x) / c.m.length; c.y += (y - c.y) / c.m.length; } else cl.push({ x, y, m: [q] }); }
     for (const c of cl) {
       if (c.m.length > 1) { const X = c.x - 19, Y = c.y - 19; if (!fits(X, Y, 38, 38)) { hidden++; continue; } mark(X, Y, 38, 38); const lon = c.m.reduce((t, q) => t + q.p.lon, 0) / c.m.length, lat = c.m.reduce((t, q) => t + q.p.lat, 0) / c.m.length;
-        const e = el('b:' + c.m.map((q) => q.p.slug).sort().join(',').slice(0, 80), 'gp-pin gp-bub'); e.setAttribute('aria-label', api.pick(`${c.m.length} companies, zoom in`, `${c.m.length} Firmen, hineinzoomen`)); put(e, X, Y, `<b>${c.m.length}</b>`); e.onclick = () => api.fly(lon, lat, Math.max(0.004, api.deg() / 3.5)); drawn.push({ kind: 'cluster', n: c.m.length }); continue; }
+        const e = el('b:' + c.m.map((q) => q.p.slug).sort().join(',').slice(0, 80), 'gp-pin gp-bub'); e.setAttribute('aria-label', api.pick(`${c.m.length} companies, zoom in`, `${c.m.length} Firmen, hineinzoomen`)); e.title = c.m.slice(0, 6).map((q) => q.p.name).join(', ') + (c.m.length > 6 ? ', …' : ''); put(e, X, Y, `<b>${c.m.length}</b>`); e.onclick = () => api.fly(lon, lat, Math.max(0.004, api.deg() / 3.5)); drawn.push({ kind: 'cluster', n: c.m.length }); continue; }
       const { p, n } = c.m[0], x = c.x, y = c.y, X = x - pinSize / 2, Y = y - pinSize / 2; if (!fits(X, Y, pinSize, pinSize)) { hidden++; continue; } mark(X, Y, pinSize, pinSize);
-      const e = el('p:' + p.slug, 'gp-pin' + (S.logos ? '' : ' gp-dot') + (n ? '' : ' gp-off') + (S.pin === p.slug ? ' gp-sel' : '')); e.setAttribute('aria-label', `${p.name}${n ? ' · ' + n : ''}`);
+      const e = el('p:' + p.slug, 'gp-pin' + (S.logos ? '' : ' gp-dot') + (n ? '' : ' gp-off') + (S.pin === p.slug ? ' gp-sel' : '')); e.setAttribute('aria-label', `${p.name}${n ? ' · ' + n : ''}`); e.title = p.name + (n ? ` · ${n} ${api.pick(n === 1 ? 'open role' : 'open roles', n === 1 ? 'offene Stelle' : 'offene Stellen')}` : ` · ${api.pick('no open roles', 'keine offenen Stellen')}`);
       put(e, X, Y, S.logos ? api.coLogo(p.slug, p.name) + (n ? `<span class="gp-n">${n}</span>` : '') : ''); e._pin = { p, n }; e.onclick = () => openCard(p, n, x, y); drawn.push({ kind: 'pin', slug: p.slug, n }); }
+    if (lv !== 'country') hubStat = drawHubs(HR, rg, deg, Wd, Hd, fits, mark, (k, cls) => el(k, cls));
+    hidden += hubStat.hidden || 0;
     for (const it of items) { const [x, y] = api.project(it.lon, it.lat), w = 26 + it.name.length * 6.6 + String(it.n).length * 8 + (it.cc ? 22 : 0), h = it.cc ? 26 : 24; let X = x - w / 2, Y = y - h / 2, ok = fits(X, Y, w, h);
       if (!ok && lv === 'pin') for (const [ox, oy] of [[0, -h - 22], [0, h + 22], [-w / 2 - 22, 0], [w / 2 + 22, 0]]) { if (fits(X + ox, Y + oy, w, h)) { X += ox; Y += oy; ok = true; break; } }   // beside the pins on its site
       if (!ok) { hidden++; continue; } mark(X, Y, w, h); pillSum += it.n;
@@ -202,8 +265,8 @@ export function init(api) {
       put(e, X, Y, `${it.cc ? `<span class="gp-cc">${esc(it.cc)}</span>` : ''}<span class="gp-nm">${esc(it.name)}</span><b>${fmt(it.n, de())}</b>`); e.onclick = () => flyTo(it.lon, it.lat, it.deg); drawn.push({ kind: it.cc ? 'country' : 'city', key: it.k, n: it.n }); }
     for (const [k, e] of pool) if (!e._used) { e.remove(); pool.delete(k); }
     if (S.card) positionCard();
-    S.drawn = drawn; S.pillSum = pillSum; S.hidden = hidden;
-    header(R, ctr, deg, lv, items, pins);
+    S.drawn = drawn.concat(hubStat.drawn || []); S.pillSum = pillSum + (hubStat.labelSum || 0); S.hidden = hidden; S.hub = hubStat;
+    header(R, ctr, deg, lv, items, pins, HR, rg);
     syncHash();
   }
 
@@ -218,27 +281,31 @@ export function init(api) {
       if (!cc) P.none++; else if (D.cat[i] === 1) { P.located++; if (isCounty(i)) P.atCounty++; if (roleCity[i] >= 0) { P.withCity++; P.cityN.set(roleCity[i], (P.cityN.get(roleCity[i]) || 0) + 1); } else P.noCity++; } else if (D.cat[i] === 2) P.countryOnly++; if (cc) P.ccN.set(cc, (P.ccN.get(cc) || 0) + 1); }
     S.pk = k; S.pv = P; return P; }
 
-  function header(R, ctr, deg, lv, items, pins) {
-    const rg = region(R, ctr, deg), f = (n) => fmt(n, de()), P = partsOf(rg);
+  function header(R, ctr, deg, lv, items, pins, HR, rgIn) {
+    const rg = rgIn || region(R, ctr, deg), f = (n) => fmt(n, de()), P = partsOf(rg), hubSum = HR.reduce((t, h) => t + h.n, 0), cross = rg.set === 'bavaria' ? Math.max(0, hubSum - P.withCity) : 0;
     rg.n = P.n; rg.e = P.e.size; S.region = rg; S.parts = { n: P.n, located: P.located, atCity: P.located - P.atCounty, atCounty: P.atCounty, withCity: P.withCity, noCity: P.noCity, countryOnly: P.countryOnly, none: P.none, ccSum: [...P.ccN.values()].reduce((t, v) => t + v, 0), citySum: [...P.cityN.values()].reduce((t, v) => t + v, 0) };
     $t.textContent = `${rg.name} · ${f(rg.e)} ${api.pick(rg.e === 1 ? 'employer' : 'employers', 'Arbeitgeber')} · ${f(rg.n)} ${rg.set === 'bavaria' ? api.pick(`roles placed in ${rg.name}`, `in ${rg.name} verortete Stellen`) : rg.set === 'all' ? api.pick(rg.n === 1 ? 'open role' : 'open roles', rg.n === 1 ? 'offene Stelle' : 'offene Stellen') : api.pick(`roles in ${rg.name} (by country)`, `Stellen in ${rg.name} (nach Land)`)}`;
-    $s.innerHTML = rg.set === 'bavaria' ? esc(api.pick(`${f(rg.n)} open roles with a place in Bavaria (NUTS region DE2). Roles known only as Germany count under Germany.`, `${f(rg.n)} offene Stellen mit Ort in Bayern (NUTS-Region DE2). Stellen nur mit Land Deutschland zählen unter Deutschland.`))
+    $s.innerHTML = rg.set === 'bavaria' ? esc(api.pick(`${f(rg.n)} open roles with a place in Bavaria (NUTS region DE2). Roles known only as Germany count under Germany.` + (lv === 'country' ? '' : ` The hubs on the map and in the list (${f(hubSum)} roles) also count places just across the state border, such as Ulm or Stuttgart${cross ? ` (${f(cross)} roles beyond the Bavarian ones)` : ''}.`), `${f(rg.n)} offene Stellen mit Ort in Bayern (NUTS-Region DE2). Stellen nur mit Land Deutschland zählen unter Deutschland.` + (lv === 'country' ? '' : ` Die Knoten auf der Karte und in der Liste (${f(hubSum)} Stellen) zählen auch Orte knapp hinter der Landesgrenze, etwa Ulm oder Stuttgart${cross ? ` (${f(cross)} Stellen zusätzlich zu den bayerischen)` : ''}.`))) 
       : esc(api.pick(`${f(P.n)} open roles in the public board: ${f(P.located)} with a place on the map${P.atCounty ? ` (${f(P.located - P.atCounty)} at city level, ${f(P.atCounty)} at county level)` : ''}, ${f(P.countryOnly)} known by country only${P.none ? `, ${f(P.none)} without a place` : ''}.` +
-          (lv === 'country' ? ' Country pills count every role of their country.' : ` City pills count the ${f(P.withCity)} roles with a place near a city; the rest are rows of the list.`),
+          (lv === 'country' ? ' Country pills count every role of their country.' : ` Circles are hubs (nearby places merged, area = open roles); the list has the same hubs and numbers (${f(hubSum)} roles at a hub); the rest are rows below them.`),
         `${f(P.n)} offene Stellen im öffentlichen Board: ${f(P.located)} mit Ort auf der Karte${P.atCounty ? ` (${f(P.located - P.atCounty)} auf Stadtebene, ${f(P.atCounty)} auf Kreisebene)` : ''}, ${f(P.countryOnly)} nur mit Land${P.none ? `, ${f(P.none)} ohne Ort` : ''}.` +
-          (lv === 'country' ? ' Länder-Pillen zählen alle Stellen ihres Landes.' : ` Städte-Pillen zählen die ${f(P.withCity)} Stellen mit Ort nahe einer Stadt; der Rest steht als Zeilen in der Liste.`)));
+          (lv === 'country' ? ' Länder-Pillen zählen alle Stellen ihres Landes.' : ` Kreise sind Knoten (nahe Orte zusammengefasst, Fläche = offene Stellen); die Liste hat dieselben Knoten und Zahlen (${f(hubSum)} Stellen an einem Knoten); der Rest steht als Zeilen darunter.`)));
+    S.hubSum = hubSum; S.cross = cross;
     // the list: the region's places at this level, biggest first, then what is not at a place (so the rows add up to the header); the pinned companies are a group of their own
-    const rows = [], info = [];
+    const rows = [], info = []; S.hubRest = 0; S.hubRestN = 0;
     if (lv === 'country') { for (const [cc, n] of P.ccN) { const c = countries.get(cc); rows.push({ n, name: nameOf(cc, c && c.name), sub: '', lon: c && c.lon, lat: c && c.lat, deg: c ? flyDeg(c) : 6 }); }
       if (P.none) info.push({ n: P.none, name: api.pick('No country given', 'Ohne Länderangabe') }); }
-    else { for (const [k, n] of P.cityN) { const c = cityList[k]; rows.push({ n, name: c.name, sub: c.county ? api.pick(`county · ${nameOf(c.cc)}`, `Kreis · ${nameOf(c.cc)}`) : nameOf(c.cc), lon: c.lon, lat: c.lat, deg: 0.8 }); }
+    else { const sorted = HR.slice().sort((x, y) => y.n - x.n); S.hubRows = sorted.length;
+      for (const h of sorted.slice(0, 80)) { const nm = h.mem.slice(0, 4).map((j) => cityList[j].name).join(', ') + (h.mem.length > 4 ? ', …' : '');
+        rows.push({ n: h.n, name: hubName(h), sub: h.mem.length > 1 ? api.pick(`${h.mem.length} places merged: ${nm}`, `${h.mem.length} Orte zusammengefasst: ${nm}`) : h.c.county ? api.pick(`county · ${nameOf(h.c.cc)}`, `Kreis · ${nameOf(h.c.cc)}`) : nameOf(h.c.cc), lon: h.c.lon, lat: h.c.lat, deg: cityDeg(api.deg()) }); }
+      S.hubRest = sorted.slice(80).reduce((t, h) => t + h.n, 0); S.hubRestN = Math.max(0, sorted.length - 80);
       if (P.noCity) info.push({ n: P.noCity, name: api.pick('Other places (no city within 40 km)', 'Andere Orte (keine Stadt im Umkreis von 40 km)') });
       if (P.countryOnly) info.push({ n: P.countryOnly, name: api.pick('Known by country only (no city)', 'Nur mit Land bekannt (ohne Stadt)') });
       if (P.none) info.push({ n: P.none, name: api.pick('Without a place', 'Ohne Ort') }); }
-    rows.sort((a, b) => b.n - a.n); S.listSum = rows.reduce((t, r) => t + r.n, 0) + info.reduce((t, r) => t + r.n, 0); S.listN = rows.length;
+    rows.sort((a, b) => b.n - a.n); S.listSum = rows.reduce((t, r) => t + r.n, 0) + S.hubRest + info.reduce((t, r) => t + r.n, 0); S.listN = rows.length + S.hubRestN;
     const inView = (lon, lat) => { const [x, y] = api.project(lon, lat); return x >= -20 && y >= -20 && x <= api.W() + 20 && y <= api.H() + 20; };
     const pinRows = lv === 'pin' ? pins.filter(({ p }) => inView(p.lon, p.lat)).map(({ p, n }) => ({ n, name: p.name, lon: p.lon, lat: p.lat, pin: p })) : [];
-    const top = rows.slice(0, 80), key = lv + '|' + rg.set + '|' + top.map((r) => r.name + r.n).join(',') + '|' + info.map((r) => r.n).join(',') + '|' + pinRows.map((r) => r.name + r.n).join(',');
+    const top = rows.slice(0, 80), key = lv + '|' + rg.set + '|' + S.hubRestN + '|' + top.map((r) => r.name + r.n).join(',') + '|' + info.map((r) => r.n).join(',') + '|' + pinRows.map((r) => r.name + r.n).join(',');
     if (S.listKey !== key) { S.listKey = key; $l.innerHTML = '';
       const head = (t) => { const li = document.createElement('li'); li.className = 'gp-gh'; li.textContent = t; $l.appendChild(li); };
       const add = (r) => { const li = document.createElement('li'), b = document.createElement(r.lon == null && !r.pin ? 'div' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button'; b.className = 'gp-row';
@@ -246,10 +313,11 @@ export function init(api) {
         if (b.tagName === 'BUTTON') b.onclick = () => { if (r.pin) { api.fly(r.lon, r.lat, 0.08); setTimeout(() => { const [x, y] = api.project(r.lon, r.lat); openCard(r.pin, r.n, x, y); }, 700); } else flyTo(r.lon, r.lat, r.deg); };
         li.appendChild(b); $l.appendChild(li); };
       if (pinRows.length) { head(api.pick('Companies with a verified site (all their open roles)', 'Firmen mit geprüftem Standort (alle ihre offenen Stellen)')); pinRows.forEach(add); head(api.pick(lv === 'country' ? 'Countries' : 'Places', lv === 'country' ? 'Länder' : 'Orte')); }
-      top.forEach(add); if (rows.length > top.length) { const li = document.createElement('li'); li.className = 'gp-gh'; li.textContent = api.pick(`+ ${rows.length - top.length} more places with fewer roles`, `+ ${rows.length - top.length} weitere Orte mit weniger Stellen`); $l.appendChild(li); }
+      top.forEach(add); if (rows.length > top.length || S.hubRestN) { const more = rows.length - top.length + S.hubRestN, li = document.createElement('li'); li.className = 'gp-gh'; li.textContent = api.pick(`+ ${more} more ${lv === 'country' ? 'countries' : 'hubs'} with fewer roles (${f(S.hubRest)} roles)`, `+ ${more} weitere ${lv === 'country' ? 'Länder' : 'Knoten'} mit weniger Stellen (${f(S.hubRest)} Stellen)`); $l.appendChild(li); }
       info.forEach(add); }
-    $f.textContent = api.pick(`${f(S.drawn ? S.drawn.filter((d) => d.kind === 'city' || d.kind === 'country').length : 0)} pills drawn${S.hidden ? `, ${f(S.hidden)} more kept off the map for room (all are in the list)` : ''}. Pins mark verified exact sites only and show a company's open roles in all; every other employer stays in its city's number.`,
-      `${f(S.drawn ? S.drawn.filter((d) => d.kind === 'city' || d.kind === 'country').length : 0)} Pillen gezeichnet${S.hidden ? `, ${f(S.hidden)} weitere aus Platzgründen nur in der Liste` : ''}. Pins zeigen nur geprüfte genaue Standorte und alle offenen Stellen der Firma; jeder andere Arbeitgeber steht in der Zahl seiner Stadt.`);
+    const hb = S.hub || {}, nl = (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country').length;
+    $f.textContent = api.pick(`${f(nl)} labelled ${lv === 'country' ? 'countries' : 'hubs'}${hb.dots ? `, ${f(hb.dots)} smaller hubs as unlabelled dots (hover or focus for the name)` : ''}${S.hidden ? `, ${f(S.hidden)} more kept off the map for room (all are in the list)` : ''}. Circle area = open roles. Pins mark verified exact sites only and show a company's open roles in all; every other employer stays in its hub's number.`,
+      `${f(nl)} ${lv === 'country' ? 'Länder' : 'Knoten'} beschriftet${hb.dots ? `, ${f(hb.dots)} kleinere Knoten als Punkte ohne Beschriftung (Name per Hover oder Fokus)` : ''}${S.hidden ? `, ${f(S.hidden)} weitere aus Platzgründen nur in der Liste` : ''}. Kreisfläche = offene Stellen. Pins zeigen nur geprüfte genaue Standorte und alle offenen Stellen der Firma; jeder andere Arbeitgeber steht in der Zahl seines Knotens.`);
     if (mq.matches) panel.style.height = api.H() + 'px'; else { const sc = stage.querySelector('.atlas-scrub:not([hidden])'); panel.style.bottom = (sc ? sc.offsetHeight : 0) + 'px'; }
   }
 
@@ -289,7 +357,7 @@ export function init(api) {
   addEventListener('hashchange', () => { if (S.on && location.hash !== S.lastHash) applyHash(); });
   place(); S.on = false;
   const api2 = { tick(on) { S.on = !!on; layer.hidden = !on; panel.hidden = !on; wrap.classList.toggle('gp-off', !on); if (on) { if (!S.hashApplied) { applyHash(); } schedule(); } },
-    state() { const rg = S.region || {}; return { level: S.level, deg: S.deg, region: rg.name, set: rg.set, employers: rg.e, roles: rg.n, pills: (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country'), pins: (S.drawn || []).filter((d) => d.kind === 'pin'), pillSum: S.pillSum, hidden: S.hidden, listSum: S.listSum, listN: S.listN, parts: S.parts,
+    state() { const rg = S.region || {}; return { level: S.level, deg: S.deg, region: rg.name, set: rg.set, employers: rg.e, roles: rg.n, tier: S.tier, hubCircles: true, hubs: S.hub ? { outDots: S.hub.outDots || 0, labels: S.hub.labels, dots: S.hub.dots, sum: S.hub.sum, inView: S.hub.inView, overCap: S.hub.over } : null, hubSum: S.hubSum, cross: S.cross, regions: (S.drawn || []).filter((d) => d.kind === 'region').length, dots: (S.drawn || []).filter((d) => d.kind === 'dot').length, labels: (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country').length, pills: (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country'), pins: (S.drawn || []).filter((d) => d.kind === 'pin'), pillSum: S.pillSum, hidden: S.hidden, listSum: S.listSum, listN: S.listN, parts: S.parts,
       world: S.rec ? { roles: S.rec.world.n, employers: S.rec.world.e.size, located: S.rec.located, none: S.rec.none, countrySum: [...S.rec.cc.values()].reduce((t, o) => t + o.n, 0), citySum: [...S.rec.city].reduce((t, n) => t + n, 0) } : null,
       hiringNow: S.hn, logos: S.logos, card: S.card ? S.card.p.slug : null, pinsLoaded: S.pins.length, pinsDropped: S.pinsDropped || [], pinsAll: S.pinsAll, pinsWhy: S.pinsWhy || [], clusters: (S.drawn || []).filter((d) => d.kind === 'cluster').length, ms: Math.round(performance.now() - S.t0), renders: S.renders }; },
     fly: api.fly, openPin(slug) { const p = S.pins.find((x) => x.slug === slug); if (p) openCard(p, (S.rec || (S.rec = recount())).co.get(slug) || 0); },
