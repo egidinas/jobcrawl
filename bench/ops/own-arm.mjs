@@ -95,6 +95,13 @@ if (st.phase === 'armed') {
     const logf = cycleLogOf(x.cycle);
     const text = logf && existsSync(logf) ? readFileSync(logf, 'utf8') : '';
     if (!/\[cycle\] result:/.test(text)) { log(`cycle ${x.cycle}: its log (${logf ?? 'none'}) has no result line yet; checked later`); break; }
+    // A cycle that STARTED before the arm read routing.json before own_armed was set: it ran legacy by design and is not
+    // judged (30 Nov: the 10:41:22 cycle, armed at 10:41:35, had no "[own]" line and disarmed the path). Its start is the
+    // log's "[cycle] start" stamp, not the report's scan clock, which begins minutes later.
+    const cs = /^(\S+) \[cycle\] start:/m.exec(text), cycleStart = cs ? new Date(cs[1]) : null;
+    if (cycleStart && !Number.isNaN(+cycleStart) && cycleStart <= new Date(st.armed_at)) {
+      log(`cycle ${x.cycle}: started ${cs[1]}, before the arm at ${st.armed_at}; not judged`); st.seen.push(x.name); continue;
+    }
     const v = verdict(x.r), why = v.why ? [v.why] : [];
     const own = /\[own\] boards owned (\d+)[^,]*, applied by the new path (\d+)/.exec(text);
     if (!own || Number(own[2]) === 0) why.push('no "[own] ... applied by the new path M>0" line in the cycle log');
