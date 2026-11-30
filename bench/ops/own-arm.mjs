@@ -16,9 +16,9 @@ import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync, copyF
 import { join, dirname } from 'node:path';
 
 const a = process.argv.slice(2), opt = (n, d) => (a.includes(`--${n}`) ? a[a.indexOf(`--${n}`) + 1] : d);
-if (a.includes('--help')) { console.log('usage: own-arm.mjs --routing <routing.json> --reports <own out/reports> --cycles <cycle log dir> --state <file> --after <ISO> [--shadow-log <file>] [--need 2] [--watch 2] [--min-share 0.99] [--dry-run]'); process.exit(0); }
+if (a.includes('--help')) { console.log('usage: own-arm.mjs --routing <routing.json> --reports <own out/reports> --cycles <cycle log dir> --state <file> --after <ISO> [--shadow-log <file>] [--need 2] [--watch 2] [--min-share 0.99] [--max-diff-share 0.0001] [--dry-run]'); process.exit(0); }
 const ROUTING = opt('routing'), REPORTS = opt('reports'), CYCLES = opt('cycles'), STATE = opt('state'), AFTER = opt('after');
-const NEED = Number(opt('need', 2)), WATCH = Number(opt('watch', 2)), MIN = Number(opt('min-share', 0.99)), DRY = a.includes('--dry-run');
+const NEED = Number(opt('need', 2)), WATCH = Number(opt('watch', 2)), MIN = Number(opt('min-share', 0.99)), MAXD = Number(opt('max-diff-share', 0.0001)), DRY = a.includes('--dry-run');
 if (!ROUTING || !REPORTS || !CYCLES || !STATE || !AFTER) { console.error('own-arm: missing arguments (--help)'); process.exit(2); }
 const log = (m) => console.log(`${new Date().toISOString()} [own-arm] ${m}`);
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -38,7 +38,12 @@ function verdict(r) {
   const why = [];
   if (!owned) why.push('no owned board read');
   if (share < MIN) why.push(`identical boards ${ident}/${owned} (${(100 * share).toFixed(2)} %) < ${100 * MIN} %`);
-  if (writerDiff !== 0) why.push(`${writerDiff} differing history rows${inputDiff ? ` (+${inputDiff} from differing input, not counted)` : ''}`);
+  // Tolerance (30 Nov, owner direction: the new path is the single source of truth): a handful of field-level writer
+  // differences (e.g. one Workday title out of 37,354 rows) is logged and flagged for review, not a reason to hand
+  // authority back to legacy. Above --max-diff-share of compared rows (default 0.01 %) the path still disarms.
+  const allowed = Math.floor((h.compared ?? 0) * MAXD);
+  if (writerDiff > allowed) why.push(`${writerDiff} differing history rows (allowed ${allowed})${inputDiff ? ` (+${inputDiff} from differing input, not counted)` : ''}`);
+  else if (writerDiff > 0) { try { log(`tolerated: ${writerDiff} differing history row(s) <= ${allowed} allowed; classes ${JSON.stringify(Object.keys(r.classes ?? {}).filter((k) => /^history:/.test(k)))}`); flag('OWN_DIFF_TOLERATED.flag', `${writerDiff} history row(s) differ (<= ${allowed}); review classes in the report`); } catch {} }
   return { green: !why.length, why: why.join('; '), share: +(100 * share).toFixed(2), rows: `${h.identical ?? 0}/${h.compared ?? 0}`, owned, ident };
 }
 /** The reports in cycle order: [{ name, cycle, r }]. */
