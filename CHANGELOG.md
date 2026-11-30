@@ -3,7 +3,25 @@
 Numbered releases start with 0.1.0 (git tag + GitHub release; not on npm before 1.0). Between releases `main` is the running version.
 This file groups the history by period, newest first. The commit log has the details of each change.
 
-## Unreleased
+## 0.3.0 (2026-11-30): the new path owns the crawl
+
+Install: `npm install github:egidinas/jobcrawl#v0.3.0` (Node 22.5+). No store change from 0.2 (`user_version` 2); new routing keys are
+ignored by older code.
+
+- **Strangler-fig end state**: `routing.json` `default: new`, provider routes `new`, `wide_new: off|eligible|baseline` (ledger eligibility
+  recomputed from parity records with cadence-aware windows); per-board fallback to the legacy rule, kill switch on top.
+- **Own path** (`own_boards`, `own_armed`): the new path reads each owned board itself and writes the legacy-format outputs through
+  `core/legacy/` (writer, board-processor, replay); live in the reference deployment since 30 Nov 00:44 UTC with identical history rows.
+- **Detector v2 is the default** (three frozen hold-outs tie; `--detector v1` remains).
+- **Providers**: 127 with fixture tests incl. the unreadable-board-throws case (62 providers now refuse a maintenance page instead of
+  returning an empty success); `docs/PROVIDERS.md` with ledger parity; `jobcrawl smoke` nightly status.
+- **Similarity**: optional `sqlite-vec` sidecar index (identical top-k, ~9.6x at 1M vectors), JS scan fallback.
+- **Frozen interfaces**: `Source`, `posting/v1`, `delta/v1` pinned by a contract test; `docs/SCHEMAS.md` generated; 0.1/0.2 stores migrate.
+- **Hardening**: egress guard on in the reference deployment; source-abort test over all providers (3 abort faults fixed); alert actions
+  (webhook, exec, flag file); raw capture indexes unstored answers; producer stamp = package version.
+- **Docs**: README rewrite, ROADMAP to 1.0, CONTRIBUTING, SECURITY, RELEASING; CI green on Linux.
+
+### Detail (was Unreleased)
 
 Changes since 0.2.0, grouped by area (the commit log has the detail). Targeted for 0.3.0.
 
