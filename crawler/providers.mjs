@@ -53,6 +53,15 @@ async function request(url, init = {}, { timeoutMs = 20000, retries = 2 } = {}) 
   }
 }
 
+// join.com company and job pages: the page data under either shape (see providers.join), or null when the page carries neither
+export function joinPageProps(html) {
+  const next = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (next) return JSON.parse(next[1]).props?.pageProps ?? null;
+  const island = html.match(/<script(?=[^>]*\bid="island-page-data")[^>]*>([\s\S]*?)<\/script>/);
+  if (island) return JSON.parse(island[1]);
+  return null;
+}
+
 async function get(url, { json = true, timeoutMs = 20000 } = {}) {
   const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs });
   if (json) return res.json();
@@ -2750,6 +2759,10 @@ export const providers = {
   },
 
   join: {
+    // Two page shapes (1 Dec 2026: about half the company pages moved): the Next.js pages router's <script id="__NEXT_DATA__"> with
+    // props.pageProps.{pageData|initialState}, and the newer <script type="application/json" id="island-page-data"> holding {pageData, intl}
+    // directly. Both carry the same pageData.jobs block (joinPageProps). The job urls keep the /jobs/<idParam> form (join.com answers it
+    // with a 308 to /companies/<slug>/<idParam>), so a board moving to the new page changes no posting's url.
     detect: (u) => {
       const m = u.match(/join\.com\/companies\/([\w-]+)/);
       return m ? m[1] : null;
@@ -2768,9 +2781,8 @@ export const providers = {
         if (page > 1) await new Promise((r) => setTimeout(r, 200));
         const url = `https://join.com/companies/${slug}${page > 1 ? `?page=${page}` : ''}`;
         const html = await get(url, { json: false });
-        const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-        if (!nextMatch) throw new Error('join: no __NEXT_DATA__ on the company page (page structure changed?)');
-        const pp = JSON.parse(nextMatch[1]).props?.pageProps;
+        const pp = joinPageProps(html);
+        if (!pp) throw new Error('join: neither __NEXT_DATA__ nor island-page-data on the company page (page structure changed?)');
         const jobs = pp?.pageData?.jobs ?? pp?.initialState?.jobs;
         if (!Array.isArray(jobs?.items)) throw new Error('join: unexpected page structure (no jobs.items in pageData or initialState)');
         const pageCount = Number(jobs.pagination?.pageCount) || 0;
@@ -2799,9 +2811,8 @@ export const providers = {
     async fetchDescription(job) {
       try {
         const html = await get(job.url, { json: false });
-        const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-        if (nextMatch) {
-          const pp = JSON.parse(nextMatch[1]).props?.pageProps;
+        const pp = joinPageProps(html);
+        if (pp) {
           const j = pp?.pageData?.job ?? pp?.initialState?.job;
           if (j?.sanitizedDescription || j?.description) {
             return plain(j.sanitizedDescription || j.description);

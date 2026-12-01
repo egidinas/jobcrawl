@@ -3,6 +3,7 @@
 // No network: fetch is stubbed.   Run: node --test crawler/tests/provider-join.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { providers } from '../providers.mjs';
 
 const item = (id, title, city = 'Weißensberg', country = 'Germany') => ({
@@ -78,7 +79,7 @@ test('join: a live board that lists nothing, or a page without the data, is a fa
   });
   // no Next.js data at all
   await withPages(['<html><body>Jobs</body></html>'], async () => {
-    await assert.rejects(providers.join.fetch('acme'), /no __NEXT_DATA__/);
+    await assert.rejects(providers.join.fetch('acme'), /neither __NEXT_DATA__ nor island-page-data/);
   });
   // the HTTP error surfaces (source health counts it)
   await withPages([], async () => {
@@ -92,5 +93,36 @@ test('join: a later page that repeats the previous one ends the walk without dup
     const jobs = await providers.join.fetch('acme');
     assert.equal(jobs.length, 1);
     assert.equal(asked.length, 2, 'stops after the first repeated page');
+  });
+});
+
+// 1 Dec 2026: about half the company pages moved to <script type="application/json" id="island-page-data"> ({pageData, intl}, no
+// __NEXT_DATA__); the breaker opened on join ("no __NEXT_DATA__"). Fixture: a real company page of that day, trimmed to its data script.
+const ISLAND = readFileSync(new URL('./fixtures/join-island-company.html', import.meta.url), 'utf8');
+
+test('join: the island-page-data page (real capture, 1 Dec) is read; urls keep the /jobs/<idParam> form', async () => {
+  await withPages([ISLAND], async (asked) => {
+    const jobs = await providers.join.fetch('ubitium');
+    assert.deepEqual(asked, ['https://join.com/companies/ubitium']);
+    assert.equal(jobs.length, 2);
+    assert.deepEqual(jobs.map((j) => j.url), [
+      'https://join.com/companies/ubitium/jobs/16970692-compiler-engineer-p-and-r-heuristics',
+      'https://join.com/companies/ubitium/jobs/16995556-senior-software-engineer-processor-software-stack']);
+    assert.equal(jobs[0].title, 'Compiler Engineer (P&R Heuristics)');
+    assert.equal(jobs[0].location, 'Karlsruhe, Germany');
+    assert.equal(jobs[0].department, 'Software Development');
+    assert.equal(jobs[0].postedAt.slice(0, 10), '2026-08-24');
+  });
+});
+
+test('join: a synthetic island page follows pages and reads the job page description', async () => {
+  const island = (jobs, job = null) => `<!doctype html><html><body><script type="application/json" id="island-page-data">${JSON.stringify({ pageData: { job, jobs }, intl: {} })}</script></body></html>`;
+  await withPages([island(jobsBlock([item(1, 'Systems Engineer')], { pageCount: 2 })), island(jobsBlock([item(2, 'Test Engineer')], { page: 2, pageCount: 2 }))], async () => {
+    const jobs = await providers.join.fetch('acme');
+    assert.deepEqual(jobs.map((j) => j.title), ['Systems Engineer', 'Test Engineer']);
+  });
+  await withPages([island(null, { sanitizedDescription: '<p>Build the <b>satellite</b> bus.</p>' })], async () => {
+    const d = await providers.join.fetchDescription({ url: 'https://join.com/companies/acme/jobs/1-systems-engineer' });
+    assert.match(d, /Build the satellite bus\./);
   });
 });

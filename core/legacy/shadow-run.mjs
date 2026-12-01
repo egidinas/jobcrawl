@@ -34,6 +34,35 @@ import { HEADER } from './filters.mjs';
 const OK_CLS = new Set(['OK', 'EMPTY_OK', 'SUSPECT_DROP']);
 const readJson = (f, d = null) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
 
+// The lifecycle mode the LIVE crawl of a cycle ran with (MADE_LIFECYCLE on the crawl unit, not on this one). With 'on' the crawl closes a
+// missed posting only at K counted misses and the time floor (crawler/lifecycle.mjs closable); the own writer must apply the same rule or
+// every missed posting differs as "legacy open / own gone" (1 Dec 2026: 47 / 411 / 117 rows, own path disarmed).
+// Order: an explicit mode (--lifecycle on|shadow|off), else the crawl's own line in the cycle log that ran this crawl ("[lifecycle] mode on"
+// or "[lifecycle] start: mode <m>": the newest cycle_*.log whose "[cycle] start" is not after the snapshot's post time), else 'shadow'.
+export function liveLifecycleMode({ explicit = null, cycleLogs = null, postMs = Date.now(), log = () => {} } = {}) {
+  const m = String(explicit ?? '').trim().toLowerCase();
+  if (['on', 'shadow', 'off'].includes(m)) return { mode: m, from: 'explicit' };
+  if (cycleLogs && existsSync(cycleLogs)) {
+    let best = null;
+    for (const f of readdirSync(cycleLogs).filter((x) => /^cycle_.*\.log$/.test(x))) {
+      let head = '';
+      try { head = readFileSync(join(cycleLogs, f), 'utf8').slice(0, 4096); } catch { continue; }
+      const st = head.match(/^(\S+) \[cycle\] start:/m);
+      const t = st ? Date.parse(st[1]) : NaN;
+      if (!Number.isFinite(t) || t > postMs) continue;
+      if (!best || t > best.t) best = { f, t };
+    }
+    if (best) {
+      const text = readFileSync(join(cycleLogs, best.f), 'utf8');
+      if (/^\[lifecycle\] mode on\b/m.test(text)) return { mode: 'on', from: best.f };
+      const s = text.match(/^\[lifecycle\] start: mode (\w+)/m);
+      if (s) return { mode: s[1], from: best.f };
+      log(`own-shadow: ${best.f} has no [lifecycle] line; the lifecycle mode falls back to shadow`);
+    }
+  }
+  return { mode: 'shadow', from: 'default' };
+}
+
 function withOverlay(cfg, file, log) {
   if (!file || !existsSync(file)) return cfg;
   let add;
@@ -88,12 +117,14 @@ function rowDiff(a, b) {
   return `fields ${cols.join('+')}`;
 }
 
-export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log, register = [] }) {
+export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log, register = [], lifecycle = null, cycleLogs = null }) {
   const t0 = Date.now();
   for (const d of [pre, post]) if (!existsSync(join(d, 'meta.json'))) throw new Error(`not a snapshot (no meta.json): ${d}`);
   const preMeta = readJson(join(pre, 'meta.json'), {}), postMeta = readJson(join(post, 'meta.json'), {});
   const cycle = postMeta.post ?? post;
   const report = { schema: 'own-shadow/v1', cycle, pre: preMeta.post ?? pre, post: cycle, boards: {}, classes: {}, files: {} };
+  const lcMode = liveLifecycleMode({ explicit: lifecycle, cycleLogs, postMs: postMeta.post_ms ?? Date.parse(cycle), log });
+  report.lifecycle = lcMode;
   // ---- the cycle's boards and their routes (the routing the crawl read, the triage rows it wrote) ----
   const profile = loadProfile(profileDir);
   useRelevance(profile.relevance);
@@ -158,6 +189,9 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   const lcDir = join(post, 'lifecycle');
   if (existsSync(lcDir)) for (const f of readdirSync(lcDir).filter((x) => /^ev-.*\.jsonl$/.test(x))) for (const l of readIndexRows(join(lcDir, f)).rows) if (l.kind === 'fetch') legacyFetch.set(l.board, l);
   const legacyState = readJson(join(post, 'crawl-state.json'), {});
+  // a failed board's triage row and lifecycle fetch line name the host the crawl's fetch went to (crawl.mjs crawlOne: e.host, e.provider);
+  // without them the own row fell back to hostOf(entry) with no slug, '' for slug-url providers (1 Dec: METAVONICS, intervieweb)
+  const failedAt = (t) => ({ ...(t.host ? { host: t.host } : {}), ...(t.provider ? { provider: t.provider } : {}) });
   try {
     for (const { entry, t, key } of slots) {
       const b = (report.boards[key] = { provider: t.provider, legacy: { cls: t.cls, jobs: t.jobs ?? null } });
@@ -168,11 +202,11 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
       const legacyOk = OK_CLS.has(t.cls);
       if (!legacyOk) {
         // a failed read leaves no capture: the new path's answer is the same failure (its own read would have met the same server)
-        results.push({ entry, error: t.detail || t.cls, triage: { cls: t.cls, code: t.code ?? '', detail: t.detail ?? '' } });
+        results.push({ entry, error: t.detail || t.cls, triage: { cls: t.cls, code: t.code ?? '', detail: t.detail ?? '' }, ...failedAt(t) });
         b.input = run.ok ? 'legacy failed, replay answered' : 'both failed'; parity[run.ok ? 'legacy_failed' : 'both_failed']++;
         continue;
       }
-      if (!run.ok) { results.push({ entry, error: run.error.detail, triage: { cls: run.error.cls, code: '', detail: run.error.detail } }); b.input = `replay failed (${run.error.cls})`; parity.replay_failed++; continue; }
+      if (!run.ok) { results.push({ entry, error: run.error.detail, triage: { cls: run.error.cls, code: '', detail: run.error.detail }, ...failedAt(t) }); b.input = `replay failed (${run.error.cls})`; parity.replay_failed++; continue; }
       // a page-fill source (sitemap, jsonld_direct) stops at a WALL-CLOCK page budget; the replay has no network latency, so it can finish
       // a fill the live read had to cut. The live cut is a property of that read's timing, not of the answer: when the cycle's lifecycle
       // line says the legacy read was INCOMPLETE and the own read is complete, the own answer is marked partial the same way (counted).
@@ -215,7 +249,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
     res = await runOwnCycle({ dataDir: work, jd, cfg, configPath: profile.companiesFile,   // title_release.employers_file resolves next to the live companies file (read only)
        profile, companies, results, history: history0,
       clock: { start: crawlStart, at: () => processedAt, end }, decide: auth ? (b, u) => authDecide(auth, b, u) : null, reached: auth ? (b) => authReached(auth, b) : null,
-      lazyJd, env: { MADE_LIFECYCLE: 'shadow' }, lifecycleMode: 'shadow', log: () => {} });
+      lazyJd, env: { MADE_LIFECYCLE: lcMode.mode }, lifecycleMode: lcMode.mode, log: () => {} });
   } finally { globalThis.fetch = realFetch; }
   if (auth) commitAuthority(auth, { log, now: () => end });
   writeFileSync(markFile, JSON.stringify({ last_post: cycle, at: new Date().toISOString() }) + '\n');
@@ -414,7 +448,9 @@ async function main() {
   if (a.includes('--help')) { console.log('usage: node core/legacy/shadow-run.mjs (--pre <snap> --post <snap> | --auto --snaps <root>) --raw <raw> --data <scan dir> --profile <dir> --out <root> [--keep-work 2]'); return 0; }
   const ts = () => new Date().toISOString();
   const log = (m) => console.log(`${ts()} ${m}`);
-  const out = resolve(opt('out')), common = { raw: resolve(opt('raw')), data: resolve(opt('data')), profileDir: resolve(opt('profile')), out, keepWork: Number(opt('keep-work', 2)), log, register: (opt('register') ?? '').split(',').filter(Boolean) };
+  const out = resolve(opt('out')), common = { raw: resolve(opt('raw')), data: resolve(opt('data')), profileDir: resolve(opt('profile')), out, keepWork: Number(opt('keep-work', 2)), log, register: (opt('register') ?? '').split(',').filter(Boolean),
+    // the live crawl's lifecycle mode: --lifecycle on|shadow|off, else read from its cycle log (--cycle-logs, default ~/atlas/logs/cycle)
+    lifecycle: opt('lifecycle') ?? null, cycleLogs: resolve(opt('cycle-logs') ?? join(process.env.HOME ?? '', 'atlas', 'logs', 'cycle')) };
   mkdirSync(join(out, 'reports'), { recursive: true });
   let pairs = [];
   if (a.includes('--auto')) {
