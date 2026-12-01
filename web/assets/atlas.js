@@ -26,7 +26,7 @@ function coLogo(slug, name) {
 const cfg = await loadConfig();
 // the geography's view (owner 2026-11-30, item 15): 'areas' (the shading and the hubs, default) or 'co' (one dot per company location); #...&m=co in
 // the address, read here so the first paint is already the chosen view
-const GEO_VIEW0 = /(^#|&)m=co(&|$)/.test(location.hash) ? 'co' : 'areas';
+const GEO_VIEW0 = /(^#|&)m=co(&|$)/.test(location.hash) || new URLSearchParams(location.search).get('kind') === 'co' ? 'co' : 'areas';   // ?kind=co: the companies' places (the Companies > Places view)
 PF.setPersonas(cfg.personas);
 const K = PF.keys();
 const mount = document.getElementById('atlas-mount'); if (!mount) throw new Error('no #atlas-mount');
@@ -1386,6 +1386,7 @@ function geoColAuto(Lg) { if (geo.colAuto || !CT || !CT.ids || !Lg.ents.length) 
   if (!Lg.ents.some((e) => !e.place && CT.ids[e.slug] && CT.ids[e.slug][0])) { sel.value = 'domain'; syncPills(); } }
 // switch the geography's view (the buttons, the pills module's address): areas or companies
 function geoSetView(v) { v = v === 'co' ? 'co' : 'areas'; if (geo.view === v) return; geo.view = v; hidePop();
+  try { const u = new URL(location.href); if (v === 'co') u.searchParams.set('kind', 'co'); else u.searchParams.delete('kind'); history.replaceState(null, '', u.href); window.dispatchEvent(new CustomEvent('atlas-gview', { detail: v })); } catch (e) { /* the address stays */ }
   document.querySelectorAll('#atlas-gview button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); if (st.mode === 'geo') { draw(); resample(); } }
 function geoStop() { if (geo.raf) cancelAnimationFrame(geo.raf); geo.raf = 0; geo.morph = false; }
 function geoSetT(t) { geo.t = Math.max(0, Math.min(1, t)); geoMarks(); draw(); }
