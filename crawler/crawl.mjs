@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, appendF
 import { loadLabels, saveLabels, merge as mergeLabel } from './board-labels.mjs';
 import { createHash } from 'node:crypto';
 import { resolve as pathResolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
@@ -433,9 +434,23 @@ async function scan() {
   // offset so the heavy boards do not all fall into the same cycle. --company, --all and --dry-run ignore the schedule.
   const crawlState = readState(STATE_FILE);
   const nowMs = Date.now();
-  const due = (c) => !c.interval_hours || only || flag('all') || flag('dry-run') || flag('force-due') || !crawlState[c.name] || Date.parse(crawlState[c.name]) <= nowMs;
+  // Optional interval hook (JOBCRAWL_INTERVAL_HOOK=<module>, set by the host; unset = nothing below changes): lets the host back off
+  // a board's interval (dead / empty / generic boards). Any failure to load it is fail-open: every board runs on its normal schedule.
+  let IH = null;
+  if (process.env.JOBCRAWL_INTERVAL_HOOK && !flag('dry-run')) {
+    try { IH = (await import(pathToFileURL(process.env.JOBCRAWL_INTERVAL_HOOK).href)).createIntervalHook({ dataDir: OUT_DIR, companies: cfg.tracked_companies, nowMs });
+      for (const k of ['seedHistory', 'due', 'observe', 'apply', 'sweepExempt']) { const f = IH[k]; IH[k] = (...a) => { try { return f(...a); } catch (e) { console.error(`crawl: interval hook ${k} failed (${e?.message ?? e})`); return undefined; } }; } }
+    catch (e) { console.error(`crawl: interval hook off (${e?.message ?? e})`); IH = null; }
+  }
+  const dueBase = (c) => !c.interval_hours || only || flag('all') || flag('dry-run') || flag('force-due') || !crawlState[c.name] || Date.parse(crawlState[c.name]) <= nowMs;
+  const due = !IH ? dueBase : (c) => {
+    if (only || flag('all') || flag('force-due')) return dueBase(c);
+    const v = IH.due(c, crawlState[c?.name]);
+    return v === undefined ? dueBase(c) : v;
+  };
   const stagger = (c) => (parseInt(createHash('md5').update(c.name).digest('hex').slice(0, 6), 16) / 0xffffff) * 0.4 + 0.8;   // 0.8..1.2 of the interval
   const history = loadHistory();
+  IH?.seedHistory(history);
   const metaSeen = new Map();   // url -> board metadata of this cycle (department, workplace type, employment type, ...); written to job-meta.json
   // Probation (relevance.mjs): state per probation company in <data>/probation-state.json. Protected employers (catalogue,
   // industry aggregators, directly tracked non-probation entries) are never gated or pruned. Entries without "probation": true are untouched.
@@ -490,6 +505,7 @@ async function scan() {
   let health = {};
   try { if (existsSync(HEALTH_FILE)) health = JSON.parse(readFileSync(HEALTH_FILE, 'utf8')); } catch {}
   function noteHealth(name, ok, n) {
+    IH?.observe(name, ok, n);
     const h = (health[name] ??= { fails: 0, zero: 0, last_jobs: 0, last_ok: '' });
     if (!ok) h.fails++;
     else { h.fails = 0; h.last_ok = today(); if (n > 0) { h.last_jobs = n; h.zero = 0; } else if (h.last_jobs > 0) h.zero++; }
@@ -704,6 +720,7 @@ async function scan() {
       const row = tr({ cls: t.cls, code: t.code, detail: t.detail });
       lc?.skippedOrFailed(name, row, t.cls);
       noteHealth(name, false, 0);
+      IH?.apply(name, crawlState);
       return problems.push(`${name}: ${res?.error ?? 'failed'} [${t.cls}${t.code ? ' ' + t.code : ''}]`);
     }
     const trow = tr({ cls: res.jobs.length ? 'OK' : 'EMPTY_OK', code: '', detail: '', jobs: res.jobs.length, kept: 0 });
@@ -741,6 +758,7 @@ async function scan() {
       if (res.jobs.incomplete.left > 0 && companies[i].interval_hours) crawlState[name] = new Date(nowMs).toISOString();
       filling.push(`${name}${res.jobs.incomplete.left ? ` ${res.jobs.incomplete.left} pages left` : ''}${res.jobs.incomplete.note ? ` (${res.jobs.incomplete.note})` : ''}`);
     }
+    IH?.apply(name, crawlState);   // a backed-off board's weekly due time (or its reset), after the crawl's own write above
     // Optional per-site whitelist (entry.only_locations): for big employers whose boards list the whole world, keep
     // only the places this audience cares about. Roles elsewhere are treated as filtered.
     const siteOnly = companies[i].only_locations?.map(norm);
@@ -1119,6 +1137,7 @@ async function scan() {
   const lcOn = lc?.mode === 'on';
   for (const row of history.values()) {
     if (!((row.status === 'open' || row.status === 'dup' || row.status === 'extra') && row.last_seen < cutoff)) continue;
+    if (IH?.sweepExempt(row)) continue;   // a board crawled less often keeps its roles until its own (longer) cutoff
     if (!lcOn) row.status = 'gone';
     else if (lc.closable(row.url)) row.status = 'gone';
     else if (lc.unknownSince(row.url, row.last_seen)) row.status = 'unknown';
@@ -1168,6 +1187,7 @@ async function scan() {
   if (existsSync(JD_DIR) && jdRows.size) jdCleanup(jdRows, false);
   if (labelsDirty) saveLabels(OUT_DIR, boardLabels);
   writeFileSync(STATE_FILE, JSON.stringify(crawlState, null, 1) + '\n');
+  try { IH?.save(); } catch (e) { console.error(`crawl: backoff state not written (${e?.message ?? e})`); }
   for (const k of Object.keys(health)) if (!cfg.tracked_companies.some((c) => c.name === k)) delete health[k];
   writeFileSync(HEALTH_FILE, JSON.stringify(health, null, 1) + '\n');
   for (const k of Object.keys(guardState)) if (!cfg.tracked_companies.some((c) => c.name === k)) delete guardState[k];
