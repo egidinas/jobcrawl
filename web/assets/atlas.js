@@ -61,6 +61,7 @@ style.textContent = `
 .atlas-views button[aria-pressed=true],.atlas-pills button[aria-pressed=true],.atlas-fields button[aria-pressed=true]{border-color:var(--accent-text);color:var(--accent-text);font-weight:600}
 .atlas-fieldbox{margin-bottom:10px}.atlas-fieldbox summary{cursor:pointer;font-size:13px;color:var(--text)}.atlas-fieldbox summary>span:first-child{font-weight:600}.atlas-fieldbox[open] summary{margin-bottom:8px}
 .atlas-gopts{flex:1 1 100%}.atlas-gopts>summary{cursor:pointer;font-size:12.5px;color:var(--accent-text);list-style:none;width:max-content}.atlas-gopts>summary::-webkit-details-marker{display:none}.atlas-gopts .gopts{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:6px}.atlas-gopts .gopt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.atlas-gopts .gopt input[type=range]{width:min(220px,40vw)}
+.atlas-mount.al-pre{display:flex;flex-direction:column}.atlas-mount.al-pre>.atlas-grid{order:1}.atlas-mount.al-pre>.atlas-bar{order:2;margin:10px 0 0}.atlas-mount.al-pre>.atlas-fieldbox{order:3}   /* a site module puts the map first and the controls under it: the same order from the first paint, so nothing jumps when it arrives */
 .atlas-method{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}.atlas-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.atlas-method>summary::-webkit-details-marker{display:none}.atlas-method .gm{max-width:70ch;margin-top:4px}
 .atlas-fields button[hidden]{display:none}.atlas-views{display:flex;gap:6px;flex-wrap:wrap}.atlas-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.atlas-ctl-l{font-size:12.5px;color:var(--muted);margin-right:2px}.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}.atlas-hide{display:none!important}.atlas-fields{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .atlas-stage{user-select:none;-webkit-user-select:none;position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
@@ -115,6 +116,7 @@ style.textContent = `
 .atlas-pop-go{all:unset;cursor:pointer;align-self:flex-start;margin-top:4px;font-size:12.5px;padding:4px 10px;border:1px solid var(--accent-text);border-radius:12px;color:var(--accent-text)}.atlas-pop-go:focus-visible{outline:2px solid var(--accent)}
 `;
 document.head.appendChild(style);
+if (cfg.atlas_links && cfg.atlas_links.module && (mount.dataset.mode || 'roles') !== 'geo') mount.classList.add('al-pre');
 mount.innerHTML = `<div class="atlas-bar">
 <div class="atlas-views" id="atlas-mode" role="group"><button type="button" data-m="roles" aria-pressed="true">${L('Roles', 'Stellen')}</button><button type="button" data-m="companies" aria-pressed="false">${L('Companies', 'Firmen')}</button>${cfg.geomap ? `<button type="button" data-m="geo" aria-pressed="false">${L('Geography', 'Geografie')}</button>` : ''}</div>
 <div class="atlas-ctl"><span class="atlas-ctl-l">${L('Where', 'Wo')}</span><span class="atlas-pills" data-for="atlas-scope" role="group"></span><select id="atlas-scope" class="atlas-hide" aria-hidden="true" tabindex="-1">${scopeOpts}</select></div>
@@ -137,7 +139,7 @@ mount.innerHTML = `<div class="atlas-bar">
 <ul class="atlas-list" id="atlas-list"></ul>
 <p class="atlas-note">${L('Big employers do not crowd the sample: roles are drawn with a weight that falls with the number of roles the employer has in the lens.' + (SHAPE ? ' ▲ more like this, ● ignore, ▼ less like this. Marks stay on this device and carry over to Match me.' : ''), 'Große Arbeitgeber verdrängen die Stichprobe nicht: Die Auswahl gewichtet nach der Zahl der Stellen des Arbeitgebers in der Lupe.' + (SHAPE ? ' ▲ mehr davon, ● ignorieren, ▼ weniger davon. Markierungen bleiben auf diesem Gerät und gelten auch in „Passende Stellen für mich“.' : ''))}</p></div></div>`;
 const $ = (id) => mount.querySelector('#' + id);
-const hookEv = new EventTarget(), hk = { filter: null, mask: null, ownLabels: false, own: false };   // the module hook's events and settings (see hook below)
+const hookEv = new EventTarget(), hk = { filter: null, mask: null, ownLabels: !!(cfg.atlas_links && cfg.atlas_links.module) && (mount.dataset.mode || 'roles') !== 'geo', own: false };   // ownLabels: with a site module the map draws no area names of its own from the first frame, so they are not swapped for the module's when it arrives   // the module hook's events and settings (see hook below)
 function emit(t, d) { hookEv.dispatchEvent(new CustomEvent(t, { detail: d })); }
 if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) $('atlas-fieldbox').open = false;
 
@@ -2423,7 +2425,7 @@ const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), c
   card: (id) => { const Ly = lay(), k = Ly.ents.findIndex((e) => e.id === id); if (k < 0) { hidePop(); return; } showPop(k); draw(); }, closeCard: () => { hidePop(); draw(); } };
 if (cfg.atlas_links && cfg.atlas_links.module) {   // the module's address: next to this file, with this file's version and the data's build
   const u = new URL(cfg.atlas_links.module, import.meta.url); u.search = new URL(import.meta.url).search; if (cfg.atlas_links.v) u.searchParams.set('b', cfg.atlas_links.v);
-  import(u.href).then((m) => (m && m.default ? m.default(hook) : null)).catch((e) => console.warn('[atlas] module not loaded', e)); }
+  import(u.href).then((m) => (m && m.default ? m.default(hook) : null)).catch((e) => { console.warn('[atlas] module not loaded', e); hk.ownLabels = false; draw(); }); }
 // first the titles, neighbours, tags and company files (the cards and labels), then the vectors; a view, a link or a selection set
 // meanwhile (a deep link) stays: the layers are refreshed in place, nothing is refitted
 (async () => {
