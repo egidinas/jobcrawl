@@ -3,7 +3,7 @@
 // and placed on the plane by relaxing that network (UMAP). Labels name each group by its distinctive title words, fields
 // and the statements it leans to. Roles newer than the layout are placed at the mean position of their nearest mapped roles.
 // Nothing is uploaded; no model download unless a CV is read.
-import { loadConfig, dataUrl, roleLink, companyLink, defaultScope, modelCache, L, esc, isDe, pick } from './app.js';
+import { loadConfig, dataUrl, roleLink, companyLink, defaultScope, modelCache, L, esc, isDe, pick, cleanCo, coHtml } from './app.js';
 import { makeIndex, tasteScores, tasteWeight } from './match.js';
 import * as PF from './profile.js';
 // company tile: the stored logo (via company-index.json when available, avoiding 404s), else the site's monogram tile
@@ -486,7 +486,7 @@ function themeFor() {
 // the display name of an employer or company on the map (labels only; the data keeps the full name): a trailing "(via ...)"
 // and a legal form at the end (GmbH, Ltd., S.A.S. ...) are dropped, repeatedly
 const LEGAL_END = /[\s,]+(gmbh\s*&\s*co\.?\s*kg|gmbh|mbh|ag|se|kg|pte\.?\s*ltd\.?|ltd\.?|limited|inc\.?|llc|s\.a\.s\.|s\.a\.|sas|sa|b\.v\.|bv|kft\.?|s\.r\.l\.|srl|oy|ab|plc)[\s,.]*$/i;
-const shortName = (name) => { const full = String(name || ''); let s = full.replace(/\s*\(via [^)]*\)\s*$/i, '').replace(/[\s,.]+$/, '');
+const shortName = (name) => { const full = cleanCo(name || ''); let s = full.replace(/\s*\(via [^)]*\)\s*$/i, '').replace(/[\s,.]+$/, '');
   for (let q = 0; q < 8; q++) { const t = s.replace(LEGAL_END, '').replace(/[\s,.]+$/, ''); if (!t || t === s) break; s = t; }
   return s || full; };
 // a label is a list of lines: [{t, fs, face, alpha, color}] (fs in logical px; p is the text scale). Its box: the widest line,
@@ -2084,7 +2084,7 @@ function cardHtml(k) {
   if (e.past) return tlCardHtml(k, e);
   if (e.place) return placeCardHtml(k, e);
   if (st.mode === 'roles') { const i = e.idx[0], r = rows[i], reg = ix.regions[ix.attrs[i][3]] || '';
-    return `<li class="atlas-item${open ? ' open' : ''}" data-k="${k}" data-id="${e.id}"><button type="button" class="hd" aria-expanded="${open}">${esc(r[1])}${newBadge(i)}</button><div class="m">${esc(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}${linkRoleTag(i)}</div>${roleTags(e.id)}<div class="snip"></div><div class="more"></div>${voteHtml(e.id)}</li>`; }
+    return `<li class="atlas-item${open ? ' open' : ''}" data-k="${k}" data-id="${e.id}"><button type="button" class="hd" aria-expanded="${open}">${esc(r[1])}${newBadge(i)}</button><div class="m">${coHtml(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}${linkRoleTag(i)}</div>${roleTags(e.id)}<div class="snip"></div><div class="more"></div>${voteHtml(e.id)}</li>`; }
   const co = coRows[e.slug] || [e.about || ''];
   const desc = (isDe() && co[1]) ? co[1] : (co[0] || co[2] || e.about || '');
   const cti = CT ? coInfo(e.slug, 'type') : null, cv = CT && CT.ids && CT.ids[e.slug];
@@ -2100,7 +2100,7 @@ function cardHtml(k) {
   const facts = [loc && `📍 ${loc}`, archName && `🏛 ${archName}`, tracked && `✓ ${pick('Tracked ATS', 'Überwachtes Portal')}`, ...tags.slice(0, 3).map((t) => `#${t}`)].filter(Boolean);
 
   return `<li class="atlas-item${open ? ' open' : ''}" data-k="${k}" data-id="${e.id}">`
-    + `<button type="button" class="hd" aria-expanded="${open}">${coLogo(e.slug, e.name)}${esc(e.name)}${archName ? ` <span class="atlas-tag-tier" style="background:${archCol}">${esc(archName)}</span>` : ''}${tracked ? ` <span class="atlas-badge-tracked">● ${L('Tracked', 'Überwacht')}</span>` : ''}</button>`
+    + `<button type="button" class="hd" aria-expanded="${open}">${coLogo(e.slug, e.name)}${coHtml(e.name)}${archName ? ` <span class="atlas-tag-tier" style="background:${archCol}">${esc(archName)}</span>` : ''}${tracked ? ` <span class="atlas-badge-tracked">● ${L('Tracked', 'Überwacht')}</span>` : ''}</button>`
     + `<div class="m">${loc ? esc(loc) + ' · ' : ''}${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : vr.length ? `<span class="co-has-roles">${vr.length} ${L('open roles', 'offene Stellen')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}${flds.length ? ' · ' + esc(flds.join(', ')) : (e.field ? ' · ' + esc(e.field) : '')}</div>`
     + `<div class="snip">${esc(snip(desc, 170))}</div>`
     + `<div class="more">`
@@ -2118,8 +2118,8 @@ async function fillRole(li) {
   box.innerHTML = `<div class="facts">${[d && d.l, d && d.r, d && (d.tg || []).join(' · '), d && d.d && 'listed ' + d.d].filter(Boolean).map((f) => `<span>${esc(f)}</span>`).join('')}</div>`
     + (text ? `<div class="txt" tabindex="0">${esc(text)}</div>` : `<p class="atlas-note">${L('No description was saved for this role.', 'Für diese Stelle wurde keine Beschreibung gespeichert.')}</p>`)
     + (() => { const dups = ix.dupsOf(i), nb = ix.nbOf(i).slice(0, 5);
-        return (dups.length ? `<p class="atlas-note">${L(`Also listed ${dups.length} more time${dups.length > 1 ? 's' : ''}`, `Noch ${dups.length}-mal ausgeschrieben`)}: ${dups.slice(0, 4).map((j) => esc(rows[j][2] + (ix.regions[ix.attrs[j][3]] ? ' · ' + ix.regions[ix.attrs[j][3]] : ''))).join(', ')}</p>` : '')
-          + (nb.length ? `<div class="atlas-note">${L('Similar roles:', 'Ähnliche Stellen:')}<ul class="co-roles">${nb.map((x) => `<li><a class="link" href="${roleLink(ix.ids[x.i], rows[x.i][3])}">${esc(rows[x.i][1])}</a> · ${esc(rows[x.i][2])}</li>`).join('')}</ul></div>` : ''); })()
+        return (dups.length ? `<p class="atlas-note">${L(`Also listed ${dups.length} more time${dups.length > 1 ? 's' : ''}`, `Noch ${dups.length}-mal ausgeschrieben`)}: ${dups.slice(0, 4).map((j) => esc(cleanCo(rows[j][2]) + (ix.regions[ix.attrs[j][3]] ? ' · ' + ix.regions[ix.attrs[j][3]] : ''))).join(', ')}</p>` : '')
+          + (nb.length ? `<div class="atlas-note">${L('Similar roles:', 'Ähnliche Stellen:')}<ul class="co-roles">${nb.map((x) => `<li><a class="link" href="${roleLink(ix.ids[x.i], rows[x.i][3])}">${esc(rows[x.i][1])}</a> · ${coHtml(rows[x.i][2])}</li>`).join('')}</ul></div>` : ''); })()
     + `<div class="links"><a class="link" href="${roleLink(id, rows[i][3])}">${cfg.role_url ? L('Full role page →', 'Ganze Stellenseite →') : L('Details in the job list →', 'Details in der Stellenliste →')}</a>${d && companyLink(d.cs) ? `<a class="link" href="${companyLink(d.cs)}">${L('About ' + row[2] + ' →', 'Über ' + row[2] + ' →')}</a>` : ''}<a class="link" href="${esc(row[3])}" target="_blank" rel="noopener">${L('Apply ↗', 'Bewerben ↗')}</a></div>`;
 }
 function renderList() {
@@ -2229,7 +2229,7 @@ function popHtml(k) { const e = lay().ents[k], close = `<button type="button" cl
   if (e.past) return close + `<div class="t tl-t">…</div><div class="m tl-c"></div><div class="m">${esc(tlDates(e))}</div>`;
   if (e.place) { const cs = placeCos(k); return close + `<div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${L('open roles here', 'offene Stellen hier')}</div>` + (cs.length ? `<div class="m" style="margin-top:4px;">${esc(cs.slice(0, 8).map((c) => shortName(c.name)).join(' · '))}${cs.length > 8 ? ' …' : ''}</div>` : ''); }
   if (st.mode === 'roles') { const i = e.idx[0], r = rows[i], reg = ix.regions[ix.attrs[i][3]] || '', age = ageText(i);
-    return close + `<a class="t link" href="${roleLink(e.id, r[3])}">${esc(r[1])}</a><div class="m">${esc(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}</div>${age ? `<div class="m">${esc(age)}</div>` : ''}<button type="button" class="atlas-pop-go">${L('Show the company', 'Firma zeigen')}</button>${voteHtml(e.id)}`; }
+    return close + `<a class="t link" href="${roleLink(e.id, r[3])}">${esc(r[1])}</a><div class="m">${coHtml(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}</div>${age ? `<div class="m">${esc(age)}</div>` : ''}<button type="button" class="atlas-pop-go">${L('Show the company', 'Firma zeigen')}</button>${voteHtml(e.id)}`; }
   const co = coRows[e.slug] || [e.about || ''];
   const desc = (isDe() && co[1]) ? co[1] : (co[0] || co[2] || e.about || '');
   const cti = CT ? coInfo(e.slug, 'type') : null, cv = CT && CT.ids && CT.ids[e.slug];
@@ -2241,7 +2241,7 @@ function popHtml(k) { const e = lay().ents[k], close = `<button type="button" cl
   const vr = visibleRoles(e), lk = linkInfo(e);
   const link = companyLink(e.slug);
   return close
-    + (link ? `<a class="t link" href="${link}">${esc(e.name)}</a>` : `<div class="t">${esc(e.name)}</div>`)
+    + (link ? `<a class="t link" href="${link}">${coHtml(e.name)}</a>` : `<div class="t">${coHtml(e.name)}</div>`)
     + (archName || loc ? `<div class="m" style="margin-top:2px;">${archName ? `<span style="color:${archCol};font-weight:600;">${esc(archName)}</span>` : ''}${loc ? (archName ? ' · ' : '') + esc(loc) : ''}</div>` : '')
     + `<div class="m">${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : e.idx.length ? `<span class="co-has-roles">${vr.length} ${L('open roles here', 'offene Stellen hier')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}</div>`
     + (desc ? `<div class="m" style="margin-top:4px;">${esc(snip(desc, 150))}</div>` : '')
@@ -2290,32 +2290,18 @@ const zAt = () => (lensOn() ? [sx(st.lens.x), sy(st.lens.y)] : [W / 2, H / 2]); 
 $('atlas-zin').addEventListener('click', () => viewChange(() => zoom(1.5, ...zAt())));
 $('atlas-zout').addEventListener('click', () => viewChange(() => zoom(1 / 1.5, ...zAt())));
 $('atlas-zreset').addEventListener('click', () => viewChange(() => { fitOrWhole(); resample(); }));
+// the header of each view: its eyebrow, its own title and a one-line subtitle (the page shells carry the same words for the first paint)
+const HEADERS = {
+  roles: [['ATLAS · ROLES BY MEANING', 'ATLAS · STELLEN NACH BEDEUTUNG'], ['Role atlas', 'Stellen-Atlas'], ['Open roles by meaning: every role is a point, and similar work sits together.', 'Offene Stellen nach Bedeutung: jede Stelle ist ein Punkt, ähnliche Arbeit liegt beieinander.']],
+  companies: [['ATLAS · COMPANIES BY DOMAIN & CAPABILITIES', 'ATLAS · FIRMEN NACH FACHGEBIET & KOMPETENZEN'], ['Company atlas', 'Firmen-Atlas'], ['Companies by domain and capabilities: every employer is a point, and companies with similar work sit together.', 'Firmen nach Fachgebiet und Kompetenzen: jeder Arbeitgeber ist ein Punkt, Firmen mit ähnlicher Arbeit liegen beieinander.']],
+  geo: [['ATLAS · GEOGRAPHY OF ROLES', 'ATLAS · GEOGRAFIE DER STELLEN'], ['Geography of roles', 'Geografie der Stellen'], ['Where the open roles and the companies are, from the world down to districts.', 'Wo die offenen Stellen und die Firmen sind, von der Welt bis zu den Landkreisen.']],
+};
 function updateModeHeader() {
-  const eyebrow = document.querySelector('.section.atlas .eyebrow');
-  const h2 = document.querySelector('.section.atlas h2');
-  const intro = document.querySelector('.section.atlas .intro');
-  if (st.mode === 'companies') {
-    if (eyebrow) eyebrow.textContent = pick('ATLAS · COMPANIES BY DOMAIN & CAPABILITIES', 'ATLAS · FIRMEN NACH FACHGEBIET & KOMPETENZEN');
-    if (h2) h2.textContent = pick('The company atlas', 'Der Firmen-Atlas');
-    if (intro) intro.textContent = pick(
-      'Every employer in the Bavarian aerospace and deep-tech ecosystem is a point. Companies with similar engineering capabilities, subsystems, and focus areas sit together. Move the lens over an area, inspect company profiles, and explore the ecosystem.',
-      'Jeder Arbeitgeber im bayerischen Luft- und Raumfahrt- sowie Deep-Tech-Ökosystem ist ein Punkt. Firmen mit ähnlichen technischen Fähigkeiten, Subsystemen und Schwerpunkten liegen beieinander. Verschieben Sie die Lupe, sehen Sie Firmenprofile und entdecken Sie Akteure im Ökosystem.'
-    );
-  } else if (st.mode === 'geo') {
-    if (eyebrow) eyebrow.textContent = pick('ATLAS · GEOGRAPHY OF ROLES', 'ATLAS · GEOGRAFIE DER STELLEN');
-    if (h2) h2.textContent = pick('The geography of roles', 'Die Geografie der Stellen');
-    if (intro) intro.textContent = pick(
-      'One map from the world down to districts: zoom through continents, countries, states and districts, or jump with Where. Areas are coloured by their open roles per area; every company is a dot in the colour of its type, filled when it has open roles. Switch the distortion on to size each area by its roles. Everything runs in your browser.',
-      'Eine Karte von der Welt bis zu den Landkreisen: zoomen Sie durch Kontinente, Länder, Bundesländer und Kreise, oder springen Sie mit Wo. Flächen sind nach ihren offenen Stellen je Fläche gefärbt; jede Firma ist ein Punkt in der Farbe ihres Typs, gefüllt mit offenen Stellen. Mit der Verzerrung wird jede Fläche nach ihren Stellen groß. Alles läuft in Ihrem Browser.'
-    );
-  } else {
-    if (eyebrow) eyebrow.textContent = pick('ATLAS · ROLES BY MEANING', 'ATLAS · STELLEN NACH BEDEUTUNG');
-    if (h2) h2.textContent = pick('The role atlas', 'Der Stellen-Atlas');
-    if (intro) intro.textContent = pick(
-      'Every open role is a point. Roles with similar work are linked, and that network is relaxed onto the plane, the way maps of science are drawn: regions are groups of closely linked roles, named by what they have in common. Move the lens, see a sample and mark what you like; it feeds Match me. Everything runs in your browser.',
-      'Jede offene Stelle ist ein Punkt. Stellen mit ähnlicher Arbeit sind miteinander verbunden, und dieses Netz wird auf die Fläche entspannt, so wie Karten der Wissenschaften gezeichnet werden: Regionen sind Gruppen eng verbundener Stellen, benannt nach dem, was sie gemeinsam haben. Verschieben Sie die Lupe, sehen Sie eine Stichprobe und markieren Sie, was Ihnen gefällt; das fließt in „Passende Stellen für mich“ ein. Alles läuft in Ihrem Browser.'
-    );
-  }
+  const H3 = HEADERS[st.mode] || HEADERS.roles, sec = document.querySelector('.section.atlas');
+  const eyebrow = sec && sec.querySelector('.atl-eyebrow, .eyebrow'), h = sec && sec.querySelector('.atl-h1, h1, h2');
+  const sub = sec && sec.querySelector('.atl-about > summary > span:first-child'), intro = sec && sec.querySelector('.intro');
+  const set = (el, pair) => { if (el) { el.textContent = pick(pair[0], pair[1]); el.dataset.de = pair[1]; } };
+  set(eyebrow, H3[0]); set(h, H3[1]); set(sub, H3[2]); if (intro) set(intro, H3[2]);
   if (PAGES && PAGES[st.mode]) {   // the view's own page: its address, its title, and the page links marking it
     const url = new URL(PAGES[st.mode], location.href); url.hash = location.hash; if (url.href !== location.href) history.replaceState(null, '', url.href);
     if (TITLES && TITLES[st.mode]) document.title = TITLES[st.mode];
@@ -2409,7 +2395,7 @@ else updateModeHeader();
 // 'draw' (after every frame, also the frames of a change of view), 'tap' (a point, or id null for the empty map), 'escape', 'data' (late files in);
 // setFilter(fn of a role's board index | null) narrows the roles like a field filter; setMask(Set of entity ids | null) lights those and dims the rest
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
-const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
+const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,

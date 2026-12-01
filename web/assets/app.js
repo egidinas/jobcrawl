@@ -76,6 +76,18 @@ export const pick = (en, de) => (isDe() && de ? de : en);
 export const labelText = (l) => (l ? pick(l.en, l.de) : '');
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** Bilingual HTML text: the current language is shown, both are kept for the language switch. */
+// An employer's display name without the source it came from. The board's names carry their ATS or aggregator in a trailing bracket
+// ("Jobgether (lever)", "Airbus (Workday, all sites)", "OHB-System AG (via Space Individuals)", "Micron [External]"); the lists and labels show the
+// plain name and keep the raw one as a hover title (coTitle). Only a closing bracket whose content names a source is cut, so "Foo (Bar) GmbH" stays.
+const CO_SRC = /^(?:via\b.*|external|internal|extern|careers?|jobs?|karriere|all sites\b.*|alle standorte.*|(?:lever|greenhouse|workday|myworkdayjobs|avature|ashby|smartrecruiters|personio|teamtailor|recruitee|workable|successfactors|icims|taleo|bamboohr|softgarden|eures|jobtech|linkedin|indeed|space[- ]?careers|spaceindividuals|hardlist|germantechjobs|stepstone|xing|jobvite|breezy|pinpoint|rippling|cornerstone|umantis|d\.vinci|rexx|haufe|coveto|onlyfy|prescreen|heyjobs|careerbuilder|dayforce|paylocity|paycor|jazzhr|comeet|talentry|beesite|eightfold|phenom|brassring|jobylon|varbi|reachmee|homerun|kenjo|factorial|freshteam)\b.*)$/i;
+const rawCo = new Map();
+export const cleanCo = (name) => { const raw = String(name ?? ''); let s = raw;
+  for (let q = 0; q < 3; q++) { const t = s.replace(/\s*[([]([^()[\]]*)[)\]]\s*$/, (m, c) => (CO_SRC.test(c.trim()) ? '' : m)); if (t === s) break; s = t; }
+  s = s.replace(/[\s,]+$/, '').trim(); if (!s) return raw; if (s !== raw) rawCo.set(s, raw); return s; };
+/** The raw name behind a cleaned one, as a title attribute (or ''), for the lists. */
+export const coTitle = (name) => { const r = rawCo.get(String(name ?? '')); return r && r !== name ? ` title="${esc(r)}"` : ''; };
+/** A company name as markup: cleaned, with the raw name as hover title when they differ. */
+export const coHtml = (name) => { const c = cleanCo(name); return rawCo.has(c) ? `<span class="co-n"${coTitle(c)}>${esc(c)}</span>` : esc(c); };
 export const L = (en, de) => `<span data-en="${esc(en)}" data-de="${esc(de ?? en)}">${esc(pick(en, de))}</span>`;
 /** Bilingual placeholder attributes. */
 export const LP = (en, de) => `placeholder="${esc(pick(en, de))}" data-en-placeholder="${esc(en)}" data-de-placeholder="${esc(de ?? en)}"`;
