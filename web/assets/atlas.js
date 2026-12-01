@@ -37,13 +37,13 @@ const FAMKEY = { 'Software & Data': 'software', 'IT & Cybersecurity': 'it', 'Sys
 const NEON = { n: 0, cap: 1800 };   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
-function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true) {
+function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true, ringK = 1) {
   const G = TK.glow, C = TK.company_circle, r = C.r_base + C.r_per_sqrt_roles * Math.sqrt(Math.max(0, n)), [R0, G0, B0] = hexRgb(hex), rgba = (al) => `rgba(${R0},${G0},${B0},${Math.max(0, al)})`;
   ctx.save(); ctx.globalCompositeOperation = G.blend || 'lighter';
   if (halo && NEON.n < NEON.cap) { const hr = r * G.halo_radius_k + G.halo_radius_add, ha = G.halo_alpha * ((G.halo_domain_factor || {})[dom] || 1) * a, gd = ctx.createRadialGradient(X, Y, 0, X, Y, hr);
     gd.addColorStop(0, rgba(ha)); gd.addColorStop(G.halo_mid_stop, rgba(ha * G.halo_mid_factor)); gd.addColorStop(1, rgba(0)); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X, Y, hr, 0, 7); ctx.fill(); NEON.n++; }
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = rgba(C.fill_alpha * a * 1.6); ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();   // the disc is drawn over the shading (the glow is under the rings)
-  ctx.strokeStyle = rgba(C.ring_alpha * a); ctx.lineWidth = C.ring_px; ctx.stroke();
+  ctx.strokeStyle = rgba(C.ring_alpha * a); ctx.lineWidth = C.ring_px * ringK; ctx.stroke();
   const cr = Math.max(C.centre_min, C.centre_k * r), mix = C.centre_white_mix; ctx.fillStyle = `rgba(${Math.round(R0 + (255 - R0) * mix)},${Math.round(G0 + (255 - G0) * mix)},${Math.round(B0 + (255 - B0) * mix)},${C.centre_alpha * a})`; ctx.beginPath(); ctx.arc(X, Y, cr, 0, 7); ctx.fill();
   ctx.restore();
 }
@@ -655,17 +655,21 @@ function fxGlow(ctx, P, vis, cn) {
   const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain);
   const key = [Ly.kind, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
   if (fxCache.key !== key) {
-    const pts = [], count = new Float64Array(cats.length);
+    const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
       const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q < 0 ? cats.length - 1 : q; })(); if (d == null || d < 0 || d >= cats.length) return;
-      const w = roles ? 1 : Math.max(1, cn[k] || 0); pts.push({ x, y, d, w, e: roles ? 0 : 1 }); count[d] += w; });
+      const w = roles ? 1 : Math.max(1, cn[k] || 0); count[d] += w;
+      // points of one category in the same field cell are one splat (their weights^0.6 summed, as the field adds them): the same field, a fraction of the work
+      const cx = Math.round(x * TK.field.grid), cy = Math.round(y * TK.field.grid), bk = d + ':' + cx + ':' + cy; let bp = bins.get(bk);
+      if (!bp) { bp = { x: cx / TK.field.grid, y: cy / TK.field.grid, d, a: 0, e: 0 }; bins.set(bk, bp); } bp.a += Math.pow(w, TK.field.weight_exp); bp.e += roles ? 0 : 1; });
+    bins.forEach((bp) => pts.push({ x: bp.x, y: bp.y, d: bp.d, w: Math.pow(bp.a, 1 / TK.field.weight_exp), e: bp.e }));
     const six = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the labelled families keep full brightness, the others run at region.dim
     // territories as the deck: every role family (company map: the deck's three domains), a wide KDE field (sigma x territory.sigma_scale, no size clamp), the same scale (canvas width / 1180)
     const only = roles ? [...count.keys()].filter((d) => count[d] > 0) : ['defence', 'aviation', 'space'].map((k) => dkeys.indexOf(k)).filter((d) => d >= 0 && count[d] > 0);
     const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || six.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
     const F = TK.field, TT = TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
     const res = FX.paint(fd, cols, F, { ...TT, only }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
-    sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm;
+    sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm; if (location.search.indexOf('fxlog') >= 0) console.log('fx ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
   ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fxCache.img, 0, 0, W, H); ctx.restore();
 }
@@ -722,7 +726,7 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
-    if (TK && !T.multiply && domOf(e)) { neonDot(ctx, X0, Y0, cn[k], TK.domain[domOf(e)], domOf(e), Math.min(1, a)); return; }
+    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1), !ls, ls ? 0.6 : 1); return; }
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
@@ -1161,6 +1165,8 @@ function geoShapeOf(Lg, e) { if (e.shp !== undefined) return e.shp; const rank =
   return (e.shp = best); }
 // a company's colour on the map: its company type (the colour of its type on its card), grey when it has none
 const coColBy = () => ($('atlas-cocol') ? $('atlas-cocol').value : 'type');
+const srcOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], q = CT && CT.fields ? CT.fields.indexOf('domain_src') : -1; return v && q >= 0 ? v[q] || '' : ''; };   // declared | roles | lists | empty (company-types.json from the 1 Dec night build)
+const NODOM = () => (TK && TK.domain && TK.domain.none) || '#5E6878';   // no domain: the token's neutral grey
 const domOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], d = v && v[3]; return d && TK && TK.domain[d] ? d : ''; };   // the company's domain id when the tokens know it
 const coTypeCol = (e) => { if (CT) return coInfo(e.slug, coColBy()).color; const co = coRows[e.slug]; return (co && co[5]) || '#94a3b8'; };
 // the legend of the company dots: the company types on the map (most companies first), and what filled, ring and size mean
@@ -1280,7 +1286,9 @@ function paintGeo(ctx, P, o) {
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 70);   // the soft clamp: only the 70 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
-  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0; neonDot(ctx, X0, Y0, cn[k] || 0, dm ? TK.domain[dm] : '#8A929B', dm, dm ? (on ? 1 : 0.55) : 0.5, !!dm && on && qi >= haloFrom); });   // no domain: neutral grey at context brightness, no halo
+  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
+    if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
+    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, ls ? 0.5 : on ? 1 : 0.55, !ls && on && qi >= haloFrom, ls ? 0.6 : 1); });
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
@@ -2352,6 +2360,7 @@ function popHtml(k) { const e = lay().ents[k], close = `<button type="button" cl
   const link = companyLink(e.slug);
   return close
     + (link ? `<a class="t link" href="${link}">${coHtml(e.name)}</a>` : `<div class="t">${coHtml(e.name)}</div>`)
+    + (srcOf(e) === 'lists' ? `<div class="m" style="margin-top:2px;">${L('field from programme lists', 'Fachgebiet aus Programmlisten')}</div>` : '')
     + (archName || loc ? `<div class="m" style="margin-top:2px;">${archName ? `<span style="color:${archCol};font-weight:600;">${esc(archName)}</span>` : ''}${loc ? (archName ? ' · ' : '') + esc(loc) : ''}</div>` : '')
     + `<div class="m">${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : e.idx.length ? `<span class="co-has-roles">${vr.length} ${L('open roles here', 'offene Stellen hier')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}</div>`
     + (desc ? `<div class="m" style="margin-top:4px;">${esc(snip(desc, 150))}</div>` : '')
