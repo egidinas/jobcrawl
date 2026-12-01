@@ -178,6 +178,9 @@ export function init(api) {
   const level = (deg) => { const e = deg * Math.min(1, api.H() / Math.max(1, api.W())); return e < PIN_DEG ? 'pin' : deg > TIER_STATE_DEG ? 'country' : 'city'; };   // 'city' = the hub levels (see tierOf)
   const tierOf = (deg) => (deg > TIER_STATE_DEG ? 'country' : deg > TIER_COUNTY_DEG || !PA.detail ? 'state' : 'county');   // what the canvas shades (paTier in atlas.js)
   function region(R, ctr, deg) {   // the named set the header counts: worldwide, Europe, one country, Bavaria (located roles, NUTS1 DE2)
+    const sid = api.scopeId ? api.scopeId() : '';   // the selected Where scope names the header while the view still shows it whole (Europe, Germany): it must not read Worldwide
+    if (sid === 'europe' && deg > TIER_STATE_DEG) return { name: api.pick('Europe', 'Europa'), n: R.europe.n, lo: R.europe.lo, e: R.europe.e.size, set: 'europe' };
+    if (sid === 'germany' && deg > TIER_STATE_DEG && deg < 95) { const o = R.cc.get('DE') || { n: 0, lo: 0, e: new Set() }; return { name: nameOf('DE', 'Germany'), n: o.n, lo: o.lo, e: o.e.size, set: 'country:DE' }; }
     if (deg >= 95) return { name: api.pick('Worldwide', 'Weltweit'), n: R.world.n, lo: R.located, none: R.none, e: R.world.e.size, set: 'all' };
     const c = countryAt(ctr[0], ctr[1]), ed = deg * Math.min(1, api.H() / Math.max(1, api.W()));   // the span of the shorter side
     if (deg > TIER_STATE_DEG || !c) { const inEu = ctr[0] >= EUROPE[0] && ctr[0] <= EUROPE[2] && ctr[1] >= EUROPE[1] && ctr[1] <= EUROPE[3]; if (inEu && ed >= 12 || (!c && inEu)) return { name: api.pick('Europe', 'Europa'), n: R.europe.n, lo: R.europe.lo, e: R.europe.e.size, set: 'europe' };

@@ -1243,7 +1243,7 @@ function paintGeo(ctx, P, o) {
   // role galaxy's supernovas), its count once it is big enough; hover names the place, the count and the top companies; a click zooms in. At city
   // level (a view narrower than about 2 degrees) a place splits into its companies: each at a seeded angle and distance from the site (a hash of
   // the company, never a spiral or a lattice), pushed apart a few rounds so no two dots touch.
-  const stacks = new Map(), piles = [];
+  const neonQ = [], stacks = new Map(), piles = [];
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
   if (bothMode && TK && TK.district_scale) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
@@ -1272,6 +1272,15 @@ function paintGeo(ctx, P, o) {
   Lg.ents.forEach((e, k) => { e.ox = e.oy = 0; e.grp = null; e.noHit = false; if (e.place || !vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (!inBox(X0, Y0)) return;
     const linkedK = lw && lw[k] > 0; if (!linkedK && (!dotsOn || (clOn && covered(X0, Y0)))) { e.noHit = true; return; } nCo++;
     const key = dotsOn ? e.spot || k : k; let g = stacks.get(key); if (!g) stacks.set(key, g = []); g.push(k); });
+  // the areas look at the country and continent scope: the top companies of the focus as individual neon circles on top of the hubs (which stay as the quiet sum of their parts):
+  // about 50 at Germany, 30 at Europe, by open roles; coincident sites spread on a sunflower
+  const topLabels = [], scopeId = (cfg.scopes[st.scope] || {}).id;
+  if (TK && FX && look === 'areas' && geoUni() && (scopeId === 'germany' || scopeId === 'europe')) {
+    const N = scopeId === 'germany' ? 50 : 30, cand = [];
+    Lg.ents.forEach((e, k) => { if (e.place || !vis[k] || !(cn[k] > 0) || !domOf(e) || !coScopeOk(e)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (inBox(X0, Y0)) cand.push([k, X0, Y0]); });
+    cand.sort((a, b) => cn[b[0]] - cn[a[0]]); const sp = new Map();
+    cand.slice(0, N).forEach(([k, X0, Y0], i) => { const key = Math.round(X0 / 6) + ':' + Math.round(Y0 / 6), n = sp.get(key) || 0; sp.set(key, n + 1); const an = n * 2.39996, d = 5 * Math.sqrt(n);
+      const X = X0 + Math.cos(an) * d, Y = Y0 + Math.sin(an) * d; neonQ.push([k, X, Y]); if (i < 10) topLabels.push({ k, x: X, y: Y }); }); }
   const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < (bothMode ? 8 : 2.2);   // Both: every company is its own circle from the Bavaria zoom (a view up to 8 degrees wide), not a count bubble
   const hh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const G0 = [...stacks.values()].map((ks) => { const e = Lg.ents[ks[0]]; return { x: sx(e.x), y: sy(e.y), ks }; }).sort((p, q) => q.ks.length - p.ks.length);
@@ -1282,7 +1291,7 @@ function paintGeo(ctx, P, o) {
       for (let dx = -1; dx <= 1 && !m; dx++) for (let dy = -1; dy <= 1 && !m; dy++) for (const q of cell.get((cx0 + dx) + ',' + (cy0 + dy)) || []) if (Math.abs(q.x - g.x) < MG && Math.abs(q.y - g.y) < MG) { m = q; break; }
       if (m) m.ks.push(...g.ks); else { const q = { x: g.x, y: g.y, ks: [...g.ks] }; grps.push(q); const k2 = ck(g.x, g.y); (cell.get(k2) || cell.set(k2, []).get(k2)).push(q); } } }
   const plOf = new Map(); Lg.coAt.forEach((arr, pi) => arr.forEach((j) => plOf.set(j, pi)));
-  const novas = [], logoCand = [], neonQ = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
+  const novas = [], logoCand = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
   const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2;
     const w = lw ? lw[k] : -1; if (w > 0) { linked.push(k); return; }
     if ((coMode || bothMode) && viewDeg < 2.2 && on) logoCand.push({ k, x: X0, y: Y0, n: cn[k] });
@@ -1313,6 +1322,15 @@ function paintGeo(ctx, P, o) {
     if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
     const inFocus = coScopeOk(e);   // the focus is the selected place (Where); outside it the circles are context: dim, no halo, a thin ring
     neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, !FX && inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
+  if (screen && topLabels.length) {   // the ten largest named, compact two-line pills in the domain colour, none over another
+    const brk = (t) => { t = String(t); if (t.length <= 14) return [t]; let b = -1, bs = 1e9; for (let i = 3; i < t.length - 3; i++) { if (t[i] !== ' ') continue; const sc = Math.abs(i - (t.length - i)); if (sc < bs) { bs = sc; b = i; } } return b < 0 ? [t] : [t.slice(0, b).trim(), t.slice(b).trim()]; };
+    ctx.save(); ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const used = [];
+    for (const l of topLabels) { const e = Lg.ents[l.k], ln = brk(coBy.has(e.slug) ? shortName(coBy.get(e.slug).name) : shortName(e.name)), w = Math.max(...ln.map((t) => ctx.measureText(t).width)) + 12, h = ln.length * 12 + 6;
+      for (const [dx, dy] of [[0, -(h / 2 + 9)], [0, h / 2 + 9], [w / 2 + 9, 0], [-(w / 2 + 9), 0]]) { const x = l.x + dx, y = l.y + dy, bx = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+        if (bx[0] < 4 || bx[1] < 4 || bx[2] > W - 4 || bx[3] > H - 4 || used.some((q) => !(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3]))) continue; used.push(bx);
+        const col = TK.domain[domOf(e)]; ctx.globalAlpha = 0.86; ctx.fillStyle = TK.color.bg; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(bx[0], bx[1], w, h, 8); ctx.fill(); ctx.globalAlpha = 0.7; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = col; ln.forEach((t, i) => ctx.fillText(t, x, y - (ln.length - 1) * 6 + i * 12)); break; } }
+    ctx.restore(); }
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
@@ -1474,7 +1492,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
   let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2, x = an[0] + (p[0] - an[0]) * mid, y = an[1] + (p[1] - an[1]) * mid; if (inRings(s.mr, x, y)) lo = mid; else hi = mid; }
   lo *= 0.85; return [an[0] + (p[0] - an[0]) * lo, an[1] + (p[1] - an[1]) * lo]; }   // a step back from the outline, so it stays inside when drawn (rounded to pixels)
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
-const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
+const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), scopeId: () => (cfg.scopes[st.scope] || {}).id || '', viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
   project: (lon, lat, cc) => geoProject(lon, lat, cc),   // cc: the country the point belongs to (keeps it on that country's land under a distortion)
   center: () => { const v = geoView(); return [v.x * 360 - 180, 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * v.y)))]; },
   fly: (lon, lat, deg, instant) => { const F = geoFrame(), r = lat * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2, z1 = { s: Math.min(maxZoom(), 360 * W / (F.p * deg)), cx: 0.5 + (wx - F.mx) * F.p / BW, cy: 0.5 + (wy - F.my) * F.p / BH };
