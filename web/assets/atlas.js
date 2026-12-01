@@ -27,6 +27,13 @@ const cfg = await loadConfig();
 // the shared design tokens (site/assets/design-tokens.json, the one source for the live pages and the deck): the domain palette and the glow of a company circle.
 // Without the file (a standalone jobcrawl page) the map keeps its own colours.
 const TK = await fetch(new URL('design-tokens.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// atlas-fx.js (the deck's renderer, site asset next to this file): colour-preserving glow, KDE territories. Without it (a standalone page) the map keeps its own field.
+const FX = await new Promise((ok) => { if (!TK || !TK.field) return ok(null); if (globalThis.AtlasFX) return ok(globalThis.AtlasFX); const u = new URL('atlas-fx.js', import.meta.url); u.search = new URL(import.meta.url).search;
+  const sc = document.createElement('script'); sc.src = u.href; sc.onload = () => ok(globalThis.AtlasFX || null); sc.onerror = () => ok(null); document.head.appendChild(sc); });
+// the role families' own palette (tokens region.*, the PRINT_FAMILIES hues drawn vivid) keyed by the region label
+const FAMKEY = { 'Software & Data': 'software', 'IT & Cybersecurity': 'it', 'Systems & Mission Engineering': 'systems', 'Electronics & RF': 'electronics', 'Optics, Photonics & Quantum': 'optics', 'Mechanical & Structures': 'mechanical',
+  'Propulsion & Thermal': 'propulsion', 'Manufacturing & Production': 'manufacturing', 'Test & Verification': 'test', 'Quality & Product Assurance': 'quality', 'Supply Chain & Procurement': 'supply', 'Facilities & EHS': 'facilities',
+  'Programmes, Projects & Product': 'programmes', 'Business, Sales & Communications': 'business', 'Corporate, Finance & People': 'corporate', 'Research & Academia': 'research' };
 const NEON = { n: 0, cap: 1800 };   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
@@ -35,8 +42,8 @@ function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true) {
   ctx.save(); ctx.globalCompositeOperation = G.blend || 'lighter';
   if (halo && NEON.n < NEON.cap) { const hr = r * G.halo_radius_k + G.halo_radius_add, ha = G.halo_alpha * ((G.halo_domain_factor || {})[dom] || 1) * a, gd = ctx.createRadialGradient(X, Y, 0, X, Y, hr);
     gd.addColorStop(0, rgba(ha)); gd.addColorStop(G.halo_mid_stop, rgba(ha * G.halo_mid_factor)); gd.addColorStop(1, rgba(0)); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X, Y, hr, 0, 7); ctx.fill(); NEON.n++; }
-  ctx.globalAlpha = 1; ctx.fillStyle = rgba(C.fill_alpha * a); ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();
-  ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = rgba(C.ring_alpha * a); ctx.lineWidth = C.ring_px; ctx.stroke();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = rgba(C.fill_alpha * a * 1.6); ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();   // the disc is drawn over the shading (the glow is under the rings)
+  ctx.strokeStyle = rgba(C.ring_alpha * a); ctx.lineWidth = C.ring_px; ctx.stroke();
   const cr = Math.max(C.centre_min, C.centre_k * r), mix = C.centre_white_mix; ctx.fillStyle = `rgba(${Math.round(R0 + (255 - R0) * mix)},${Math.round(G0 + (255 - G0) * mix)},${Math.round(B0 + (255 - B0) * mix)},${C.centre_alpha * a})`; ctx.beginPath(); ctx.arc(X, Y, cr, 0, 7); ctx.fill();
   ctx.restore();
 }
@@ -44,7 +51,7 @@ function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true) {
 // the address, read here so the first paint is already the chosen view
 // how the roles and companies are drawn (owner 2026-12-01, "I like the dot view"): 'dots' = every point on its own (the default), 'clusters' = the
 // colour field and glow behind the points. Read before the first paint and kept per visitor, so the map never starts in one look and swaps to the other.
-const VIEWM = { mode: (() => { try { const q = new URLSearchParams(location.search).get('look'), v = q || localStorage.getItem(storageKey('atlas-look')); return v === 'clusters' ? 'clusters' : 'dots'; } catch (e) { return 'dots'; } })() };
+const VIEWM = { mode: (() => { try { const q = new URLSearchParams(location.search).get('look'), v = q || localStorage.getItem(storageKey('atlas-look')); return v === 'dots' ? 'dots' : 'clusters'; } catch (e) { return 'clusters'; } })() };   // the galaxy (glow and territories) is the default (owner 2026-12-01); Dots stays as the other look
 const GEO_VIEW0 = /(^#|&)m=co(&|$)/.test(location.hash) ? 'co' : /(^#|&)m=areas(&|$)/.test(location.hash) ? 'areas' : 'both';   // the geography opens on Both: district shading and company dots (owner 2026-12-01); #m=co: the companies alone (?kind=co only says the page belongs to Companies: it opens on Both too); #m=areas: the areas alone
 PF.setPersonas(cfg.personas);
 const K = PF.keys();
@@ -633,6 +640,29 @@ function star(ctx, X0, Y0, R, w, c1, spark, T, ink, a, tier = 3) {   // tier (ro
 }
 // the company label: its name and, when it has open roles in the filter, their number: "Name (4)"
 const coLabel = (nm, n) => (n ? `${nm} (${n})` : nm);
+// the deck's glow and territories on a role or company map: one density field per category (role family, or company domain), the hue of the weighted mix, tone-mapped
+// brightness, and for the six largest categories a KDE territory tint; cached while the view and the selection do not change
+const fxCache = { key: '', img: null };
+function fxCats(Ly, roles) {
+  if (roles) return Ly.regions.map((r) => { const hx = r && r.label ? TK.region[FAMKEY[r.label[0]]] : null; return hx || '#8E9BC0'; });
+  return [...Object.keys(TK.domain), 'none'].map((k) => TK.domain[k] || TK.color.context_dot);
+}
+function fxGlow(ctx, P, vis, cn) {
+  const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain);
+  const key = [Ly.kind, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
+  if (fxCache.key !== key) {
+    const pts = [], count = new Float64Array(cats.length);
+    Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
+      const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q < 0 ? cats.length - 1 : q; })(); if (d == null || d < 0 || d >= cats.length) return;
+      const w = roles ? 1 : Math.max(1, cn[k] || 0); pts.push({ x, y, d, w, e: roles ? 0 : 1 }); count[d] += w; });
+    const only = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the territories of the six largest categories only
+    const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || only.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
+    const F = TK.field, TT = TK.territory, fd = FX.field(W, H, pts, cols, F, 1), fdT = FX.field(W, H, pts, cols, F, TT.sigma_scale);
+    const res = FX.paint(fd, cols, F, { only, mass: TT.mass, alpha: TT.alpha, edge_alpha: TT.edge_alpha }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
+    sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm;
+  }
+  ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fxCache.img, 0, 0, W, H); ctx.restore();
+}
 function paintMap(ctx, P, o) {
   NEON.n = 0;
   const { Ly, roles, T, ink, paper, stat, cn, cw, lw } = P, screen = o.screen, many = o.names === 'many', zoomed = st.z.s >= 2.2, ff = o.ff || 1, ks = Math.max(1, W * H / (900 * 640));   // ks: the label caps grow with the area
@@ -655,6 +685,7 @@ function paintMap(ctx, P, o) {
     Ly.ents.forEach((e, k) => { if (!vis[k]) return; const X0 = sx(e.x) / W, Y0 = sy(e.y) / H; if (X0 < 0 || X0 >= 1 || Y0 < 0 || Y0 >= 1) return; raw[Math.floor(Y0 * GH) * GW + Math.floor(X0 * GW)]++; });
     const nz = [...raw].filter((x) => x > 0).sort((a, b) => a - b), typical = nz.length ? nz[Math.floor(nz.length / 2)] : 1;
     densAt = (px, py) => Math.max(1, raw[Math.min(GH - 1, Math.max(0, Math.floor(py / H * GH))) * GW + Math.min(GW - 1, Math.max(0, Math.floor(px / W * GW)))] / typical); }
+  else if (FX && !lw && (roles || Ly.kind === 'companies')) fxGlow(ctx, P, vis, cn);   // the deck's glow and territories
   else { if (T.glow) { colourField(ctx, Ly, fl); colourField(ctx, Ly, { ...fl, strength: T.glow.strength, extra: T.glow.extra, additive: true }); }
   else colourField(ctx, Ly, fl);
   if (lw) colourField(ctx, Ly, { ...fo, wt: (k) => lw[k] }); }
@@ -680,9 +711,9 @@ function paintMap(ctx, P, o) {
     // crowded spots get fainter points so a dense cluster does not glare; sparse ones keep full strength
     const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1) * (P.heat ? 0.45 : 1);
     if (a <= 0.003) return;
-    const rgb = regionRgb(e, act[k] || lk > 0 ? T.pointL : T.dimL, T.C);
+    let rgb = regionRgb(e, act[k] || lk > 0 ? T.pointL : T.dimL, T.C); const fxr = FX && roles && Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : null; if (fxr) rgb = hexRgb(fxr);
     if (roles) {   // the role points go into one path per colour and alpha (a fill each, not one per point)
-      const q = Math.round(a * 20), key = `${Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
+      const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
     if (TK && !T.multiply && domOf(e)) { neonDot(ctx, X0, Y0, cn[k], TK.domain[domOf(e)], domOf(e), Math.min(1, a)); return; }
@@ -1201,6 +1232,9 @@ function paintGeo(ctx, P, o) {
   // level (a view narrower than about 2 degrees) a place splits into its companies: each at a seeded angle and distance from the site (a hash of
   // the company, never a spiral or a lattice), pushed apart a few rounds so no two dots touch.
   const stacks = new Map(), piles = [];
+  // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
+  // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
+  if (bothMode && TK && TK.district_scale) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   // place map A: below the cluster zoom no company dots (areas, names and figures only; the linked ones keep their halo); from the cluster zoom the
   // clusters of located roles, and a company's dot where no cluster covers it (from zoom 12 every site), as before
   const clusters = clOn ? paClusters(zc) : [], one = (p) => !p.properties.cluster;   // up to zoom 11 every group of two or more roles is a cluster (one site included, as MapLibre's); beyond, the companies' dots
