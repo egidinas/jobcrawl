@@ -53,6 +53,10 @@ const CSS = `
 .gp-row .gp-rn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gp-row b{color:var(--accent-text);font-variant-numeric:tabular-nums}.gp-row .gp-rs{display:block;font-size:11.5px;color:var(--muted);white-space:normal}
 .gp-row .atlas-co-logo{width:24px;height:24px;margin:0;flex:none}
 .gp-gh{padding:8px 14px 3px;font:700 11px/1.3 'Martian Mono',ui-monospace,monospace;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.gp-tot{font-size:11px;color:var(--muted);margin-left:-4px}
+.gp-method{font-size:12.5px;color:var(--muted);line-height:1.45}.gp-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.gp-method>summary::-webkit-details-marker{display:none}
+.gp-method[open]>summary{margin-bottom:4px}.gp-ms,.gp-mf{max-width:70ch}.gp-mf{margin-top:6px;font-size:11.5px}
+.gp-list{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 55%,transparent) transparent}.gp-list::-webkit-scrollbar{width:8px}.gp-list::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:4px}
 .gp-foot{padding:8px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}
 .gp-grab{display:none}.gp-panel[hidden],.gp-layer[hidden]{display:none}
 @media(max-width:1099px){.gp-wrap{display:block}
@@ -91,7 +95,12 @@ export function init(api) {
 <ul class="gp-list" role="list"></ul><div class="gp-foot"></div>`;
   const wrap = document.createElement('div'); wrap.className = 'gp-wrap'; stage.parentNode.insertBefore(wrap, stage); wrap.appendChild(stage);
   const mq = matchMedia('(min-width:1100px)'), place = () => { if (mq.matches) { if (panel.parentNode !== wrap) wrap.appendChild(panel); } else if (panel.parentNode !== stage) stage.appendChild(panel); sync(); };
-  const $t = panel.querySelector('.gp-title'), $s = panel.querySelector('.gp-sub'), $l = panel.querySelector('.gp-list'), $f = panel.querySelector('.gp-foot'), $hn = panel.querySelector('#gp-hn'), $lg = panel.querySelector('#gp-logos'), $g = panel.querySelector('.gp-grab');
+  const $t = panel.querySelector('.gp-title'), $s0 = panel.querySelector('.gp-sub'), $l = panel.querySelector('.gp-list'), $f = panel.querySelector('.gp-foot'), $hn = panel.querySelector('#gp-hn'), $lg = panel.querySelector('#gp-logos'), $g = panel.querySelector('.gp-grab');
+  // the method prose (what is counted, how, the scale) is in ONE toggle, "Counts & method", at most 70 characters wide (owner 2026-12-01: the same text stood three times)
+  const $det = document.createElement('details'); $det.className = 'gp-method';
+  $det.innerHTML = `<summary>${esc(api.pick('Counts & method', 'Zahlen & Methode'))}</summary><div class="gp-ms"></div><div class="gp-mf"></div>`;
+  $s0.replaceWith($det); const $s = $det.querySelector('.gp-ms'), $mf = $det.querySelector('.gp-mf');
+  panel.querySelector('.gp-foot').hidden = true;
   mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place);
 
   // ---- data: the countries, the cities, the located roles' nearest city
@@ -320,16 +329,17 @@ export function init(api) {
     if (S.listKey !== key) { S.listKey = key; $l.innerHTML = '';
       const head = (t) => { const li = document.createElement('li'); li.className = 'gp-gh'; li.textContent = t; $l.appendChild(li); };
       const add = (r) => { const li = document.createElement('li'), b = document.createElement(r.lon == null && !r.pin ? 'div' : 'button'); if (b.tagName === 'BUTTON') b.type = 'button'; b.className = 'gp-row';
-        b.innerHTML = `${r.pin ? api.coLogo(r.pin.slug, r.pin.name) : ''}<span class="gp-rn">${esc(r.name)}${r.sub ? `<span class="gp-rs">${esc(r.sub)}</span>` : ''}</span><b>${f(r.n)}</b>`;
+        b.innerHTML = `${r.pin ? api.coLogo(r.pin.slug, r.pin.name) : ''}<span class="gp-rn">${esc(r.name)}${r.sub ? `<span class="gp-rs">${esc(r.sub)}</span>` : ''}</span><b>${f(r.n)}</b>${r.pin ? `<span class="gp-tot">${esc(api.pick('total', 'gesamt'))}</span>` : ''}`;
         if (b.tagName === 'BUTTON') b.onclick = () => { if (r.pin) { api.fly(r.lon, r.lat, 0.08); setTimeout(() => { const [x, y] = api.project(r.lon, r.lat); openCard(r.pin, r.n, x, y); }, 700); } else flyTo(r.lon, r.lat, r.deg); };
         li.appendChild(b); $l.appendChild(li); };
       if (pinRows.length) { head(api.pick('Companies with a verified site (all their open roles)', 'Firmen mit geprüftem Standort (alle ihre offenen Stellen)')); pinRows.forEach(add); head(api.pick(lv === 'country' ? 'Countries' : 'Places', lv === 'country' ? 'Länder' : 'Orte')); }
+      if (rg.set === 'bavaria' && lv !== 'country' && cross > 0) head(api.pick('Hubs in view: Bavaria and places just across its border', 'Knoten im Blick: Bayern und Orte knapp hinter der Landesgrenze'));
       top.forEach(add); if (rows.length > top.length || S.hubRestN) { const more = rows.length - top.length + S.hubRestN, li = document.createElement('li'); li.className = 'gp-gh'; li.textContent = api.pick(`+ ${more} more ${lv === 'country' ? 'countries' : 'hubs'} with fewer roles (${f(S.hubRest)} roles)`, `+ ${more} weitere ${lv === 'country' ? 'Länder' : 'Knoten'} mit weniger Stellen (${f(S.hubRest)} Stellen)`); $l.appendChild(li); }
       info.forEach(add); }
     const hb = S.hub || {}, nl = (S.drawn || []).filter((d) => d.kind === 'city' || d.kind === 'country').length;
-    $f.textContent = api.pick(`${f(nl)} labelled ${lv === 'country' ? 'countries' : 'hubs'}${hb.dots ? `, ${f(hb.dots)} smaller hubs as unlabelled dots (hover or focus for the name)` : ''}${S.hidden ? `, ${f(S.hidden)} more kept off the map for room (all are in the list)` : ''}. Circle area = open roles. Pins mark verified exact sites only and show a company's open roles in all; every other employer stays in its hub's number.`,
+    $mf.textContent = api.pick(`${f(nl)} labelled ${lv === 'country' ? 'countries' : 'hubs'}${hb.dots ? `, ${f(hb.dots)} smaller hubs as unlabelled dots (hover or focus for the name)` : ''}${S.hidden ? `, ${f(S.hidden)} more kept off the map for room (all are in the list)` : ''}. Circle area = open roles. Pins mark verified exact sites only and show a company's open roles in all; every other employer stays in its hub's number.`,
       `${f(nl)} ${lv === 'country' ? 'Länder' : 'Knoten'} beschriftet${hb.dots ? `, ${f(hb.dots)} kleinere Knoten als Punkte ohne Beschriftung (Name per Hover oder Fokus)` : ''}${S.hidden ? `, ${f(S.hidden)} weitere aus Platzgründen nur in der Liste` : ''}. Kreisfläche = offene Stellen. Pins zeigen nur geprüfte genaue Standorte und alle offenen Stellen der Firma; jeder andere Arbeitgeber steht in der Zahl seines Knotens.`);
-    if (S.view === 'co') $f.textContent = api.pick('Companies view: each dot on the map is a company location (headquarters or branch) in the colour chosen under Colour; overlapping dots are one circle with their number, which splits as you zoom in. The list counts open roles by place.', 'Firmenansicht: jeder Punkt auf der Karte ist ein Firmenstandort (Sitz oder Niederlassung) in der unter Farbe gewählten Farbe; überlappende Punkte sind ein Kreis mit ihrer Zahl, der beim Hineinzoomen zerfällt. Die Liste zählt offene Stellen nach Ort.');
+    if (S.view === 'co') $mf.textContent = api.pick('Companies view: each dot on the map is a company location (headquarters or branch) in the colour chosen under Colour; overlapping dots are one circle with their number, which splits as you zoom in. The list counts open roles by place.', 'Firmenansicht: jeder Punkt auf der Karte ist ein Firmenstandort (Sitz oder Niederlassung) in der unter Farbe gewählten Farbe; überlappende Punkte sind ein Kreis mit ihrer Zahl, der beim Hineinzoomen zerfällt. Die Liste zählt offene Stellen nach Ort.');
     if (mq.matches) panel.style.height = api.H() + 'px'; else { const sc = stage.querySelector('.atlas-scrub:not([hidden])'); panel.style.bottom = (sc ? sc.offsetHeight : 0) + 'px'; }
   }
 
