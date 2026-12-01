@@ -65,7 +65,7 @@ if __name__ == '__main__':
 
 
 # 1 Dec 2026 (Micron, Workday): site codes are no places, a dash part after "<place>, <country>" naming a place abroad is a site, and the
-# region comes from the PRIMARY place only (further places add facets, never move the region)
+# region: any Bavarian place -> Munich & Bavaria, else any German place -> Germany (Other), else the first-named place
 SITES = {
     'Fab 10N/X, Singapore': ([('', '', 'SG')], 'Singapore', 'Singapore'),
     'Fab 10A, Singapore': ([('', '', 'SG')], 'Singapore', 'Singapore'),
@@ -77,9 +77,15 @@ SITES = {
     'Manassas, VA -  Fab 6': ([('Manassas', 'Virginia', 'US')], 'Manassas, Virginia', 'United States'),
     # unchanged: two real places stay two places
     'Munich, Germany - Berlin': ([('Munich', 'Bavaria', 'DE'), ('Berlin', 'Berlin', 'DE')], 'Munich, Bavaria +1', 'Munich & Bavaria'),
-    # the primary place decides the region; the German second place is a facet only
-    'Penang, Malaysia; Munich, Germany': ([('Penang', '', 'MY'), ('Munich', 'Bavaria', 'DE')], 'Penang, Malaysia +1', 'Japan & Asia-Pacific'),
+    # any real place in Bavaria -> Munich & Bavaria; else any in Germany -> Germany (Other); else the first-named place (policy 1 Dec)
+    'Penang, Malaysia; Munich, Germany': ([('Penang', '', 'MY'), ('Munich', 'Bavaria', 'DE')], 'Penang, Malaysia +1', 'Munich & Bavaria'),
     'Berlin, Germany; Penang, Malaysia': ([('Berlin', 'Berlin', 'DE'), ('Penang', '', 'MY')], 'Berlin +1', 'Germany (Other)'),
+    'Köln, / München, / Berlin, / Hamburg, / Bonn': (None, None, 'Munich & Bavaria'),
+    'Paris | London | Munich | Stockholm HQ': (None, None, 'Munich & Bavaria'),
+    'Zürich | Berlin': (None, None, 'Germany (Other)'),
+    'Paris | Tokyo': (None, None, 'Europe'),
+    'Tokyo | Paris': (None, None, 'Japan & Asia-Pacific'),
+    'USA - New York - Malta': (None, None, 'United States'),
 }
 
 
@@ -87,11 +93,16 @@ class SiteCodesAndPrimaryRegionTest(unittest.TestCase):
     def test_sites_and_primary_region(self):
         for text, (places, label, region) in SITES.items():
             g = geo.resolve(text)
-            self.assertEqual([(p['city'], p['state'], p['country']) for p in g['places']], places, text)
-            self.assertEqual(geo.display(g), label, text)
+            if places is not None:
+                self.assertEqual([(p['city'], p['state'], p['country']) for p in g['places']], places, text)
+            if label is not None:
+                self.assertEqual(geo.display(g), label, text)
             self.assertEqual(geo.region_of(g), region, text)
 
     def test_second_place_still_counts_in_the_scopes(self):
-        g = geo.resolve('Penang, Malaysia; Munich, Germany')
-        self.assertIn('germany', geo.scopes_of(g))
+        g = geo.resolve('Paris | Tokyo')
+        self.assertEqual(geo.region_of(g), 'Europe')
+        # a site of a place is no place: "Grande" must not pull Penang into a German region or scope
+        g = geo.resolve('Penang, Malaysia - Grande')
         self.assertEqual(geo.region_of(g), 'Japan & Asia-Pacific')
+        self.assertNotIn('germany', geo.scopes_of(g))

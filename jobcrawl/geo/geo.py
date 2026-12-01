@@ -932,16 +932,19 @@ _MIDDLE_EAST = {'AE', 'SA', 'QA', 'IL', 'JO'}
 
 
 def region_of(geo):
-    """One of the board's regions from the posting's PRIMARY (first-named) place, or '' when the posting names none.
-    Policy (coordinator 2026-12-01): further places add to the place facets (scopes_of, area tokens) but never move the region; before,
-    the region was the place closest to Munich among all of them, so "Penang, Malaysia" plus a German place landed in Germany (Other)."""
+    """One of the board's regions, or '' when the posting names no place. Policy (coordinator 2026-12-01; the board is focused on Bavaria):
+    a posting with ANY real place in Bavaria is in Munich & Bavaria (a role you can take in Munich belongs in that view); else with any
+    place in Germany it is in Germany (Other); otherwise the FIRST-named place decides (further places abroad never move it: "Paris |
+    Tokyo" is Europe). Sites of a place are no places (resolve: "Penang, Malaysia - Grande" is Penang only), so they cannot pull a
+    posting into a German region."""
     if geo.get('inferred'):
         return 'Remote' if geo.get('remote') else ''
-    places = geo.get('places', [])[:1]
-    if any(p['country'] == 'DE' and p['state'] == 'Bavaria' for p in places):
+    every = geo.get('places', [])
+    if any(p['country'] == 'DE' and p['state'] == 'Bavaria' for p in every):
         return 'Munich & Bavaria'
-    if any(p['country'] == 'DE' for p in places):
+    if any(p['country'] == 'DE' for p in every):
         return 'Germany (Other)'
+    places = every[:1]
     if any(p['continent'] == 'EU' for p in places):
         return 'Europe'
     for p in places:
