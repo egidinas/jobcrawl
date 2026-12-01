@@ -1248,11 +1248,16 @@ function paintGeo(ctx, P, o) {
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
   if (bothMode && TK && TK.district_scale) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   // the focus is the selected place (Where): outside it the shading is dimmed to the token's context opacity, and the focus gets a crisp outline with a faint outer glow (deck slide 3)
-  if (bothMode && TK && TK.focus && TK.context) {
-    const sc = (cfg.scopes[st.scope] || {}).id, inFocus = (sh) => { const id = String(sh.id); return sc === 'bavaria' ? id.startsWith('DE2') : sc === 'germany' ? id.startsWith('DE') : sc === 'europe' ? CONTINENT[id.slice(0, 2)] === 'EU' : true; };
+  if ((bothMode || look === 'areas') && geoUni() && TK && TK.focus && TK.context && (cfg.scopes[st.scope] || {}).id !== 'worldwide') {   // the focus and context apply to the areas look at the wider zooms too (Germany, Europe)
+    const sc = (cfg.scopes[st.scope] || {}).id, inFocus = (sh) => { const id = String(sh.id); return sc === 'bavaria' ? id.startsWith('DE2') : sc === 'germany' ? id.startsWith('DE') : sc === 'europe' ? CONTINENT[id.slice(0, 2)] === 'EU' && !['RU', 'BY', 'TR', 'KZ'].includes(id.slice(0, 2)) : true; };   // Europe's focus leaves out Russia and Belarus (their box edge is a straight line in the data)
     const mem = Lg.shapes.filter((sh) => sh.path && inFocus(sh)), oth = Lg.shapes.filter((sh) => sh.path && !inFocus(sh));
     if (mem.length && oth.length) {
+      // context: desaturated (the token), then darkened to its opacity
+      ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.globalAlpha = TK.context.desaturate; for (const sh of oth) ctx.fill(sh.path); ctx.restore();
       ctx.save(); ctx.fillStyle = TK.color.bg; ctx.globalAlpha = 1 - TK.context.opacity; for (const sh of oth) ctx.fill(sh.path); ctx.restore();
+      // the district borders inside the focus: the bright lines the shading was drawn with are covered, then redrawn thin and faint (about a quarter of the outline's brightness, no glow)
+      ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = TK.color.bg; ctx.globalAlpha = 0.8; ctx.lineWidth = 2.4; for (const sh of mem) ctx.stroke(sh.path);
+      ctx.strokeStyle = TK.focus.outline_color; ctx.globalAlpha = 0.22; ctx.lineWidth = 0.7; for (const sh of mem) ctx.stroke(sh.path); ctx.restore();
       const tc = document.createElement('canvas'); tc.width = ctx.canvas.width; tc.height = ctx.canvas.height; const t2 = tc.getContext('2d'); t2.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
       t2.strokeStyle = TK.focus.outline_color; t2.lineWidth = TK.focus.outline_px * 2; t2.lineJoin = 'round'; for (const sh of mem) t2.stroke(sh.path);
       t2.globalCompositeOperation = 'destination-out'; for (const sh of mem) t2.fill(sh.path);   // only the outer half of the stroke is left: the outline of the whole focus
