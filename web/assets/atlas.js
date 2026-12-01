@@ -24,6 +24,22 @@ function coLogo(slug, name) {
   return `<span class="atlas-co-logo" aria-hidden="true"><img src="assets/company/${esc(slug)}.png" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;const s=this.parentElement;s.className='atlas-co-logo mono';s.style.setProperty('--h','${hue}');s.textContent='${esc(letters).replace(/'/g, '')}'"></span>`;
 }
 const cfg = await loadConfig();
+// the shared design tokens (site/assets/design-tokens.json, the one source for the live pages and the deck): the domain palette and the glow of a company circle.
+// Without the file (a standalone jobcrawl page) the map keeps its own colours.
+const TK = await fetch(new URL('design-tokens.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const NEON = { n: 0, cap: 1800 };   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
+// one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
+// n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
+function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true) {
+  const G = TK.glow, C = TK.company_circle, r = C.r_base + C.r_per_sqrt_roles * Math.sqrt(Math.max(0, n)), [R0, G0, B0] = hexRgb(hex), rgba = (al) => `rgba(${R0},${G0},${B0},${Math.max(0, al)})`;
+  ctx.save(); ctx.globalCompositeOperation = G.blend || 'lighter';
+  if (halo && NEON.n < NEON.cap) { const hr = r * G.halo_radius_k + G.halo_radius_add, ha = G.halo_alpha * ((G.halo_domain_factor || {})[dom] || 1) * a, gd = ctx.createRadialGradient(X, Y, 0, X, Y, hr);
+    gd.addColorStop(0, rgba(ha)); gd.addColorStop(G.halo_mid_stop, rgba(ha * G.halo_mid_factor)); gd.addColorStop(1, rgba(0)); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X, Y, hr, 0, 7); ctx.fill(); NEON.n++; }
+  ctx.globalAlpha = 1; ctx.fillStyle = rgba(C.fill_alpha * a); ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = rgba(C.ring_alpha * a); ctx.lineWidth = C.ring_px; ctx.stroke();
+  const cr = Math.max(C.centre_min, C.centre_k * r), mix = C.centre_white_mix; ctx.fillStyle = `rgba(${Math.round(R0 + (255 - R0) * mix)},${Math.round(G0 + (255 - G0) * mix)},${Math.round(B0 + (255 - B0) * mix)},${C.centre_alpha * a})`; ctx.beginPath(); ctx.arc(X, Y, cr, 0, 7); ctx.fill();
+  ctx.restore();
+}
 // the geography's view (owner 2026-11-30, item 15): 'areas' (the shading and the hubs, default) or 'co' (one dot per company location); #...&m=co in
 // the address, read here so the first paint is already the chosen view
 // how the roles and companies are drawn (owner 2026-12-01, "I like the dot view"): 'dots' = every point on its own (the default), 'clusters' = the
@@ -231,6 +247,10 @@ function roleLayer(R = LAY.roles, scope = ANY) {
     for (const k of mapped) { const w = ents[k], u = vecOf(w.idx[0]); let s = 0; for (let d = 0; d < D; d++) s += v[d] * u[d]; if (best.length < 8 || s > best[best.length - 1][0]) { best.push([s, k]); best.sort((a, b) => b[0] - a[0]); if (best.length > 8) best.pop(); } }
     const mode = (f) => { const c = new Map(); best.forEach(([, k]) => c.set(ents[k][f], (c.get(ents[k][f]) || 0) + 1)); return [...c].sort((a, b) => b[1] - a[1])[0][0]; };
     ents.push({ id: ix.ids[i], idx: [i], x: best.reduce((t, [, k]) => t + ents[k].x, 0) / best.length, y: best.reduce((t, [, k]) => t + ents[k].y, 0) / best.length, c1: mode('c1'), c2: mode('c2'), late: true }); placed++; }
+  // roles that share an exact layout point (near-identical postings, or clamped to the edge) are spread deterministically, a sunflower by index around the point,
+  // so they do not stack into one bar or one hot spot (13,912 roles shared a spot on 1 Dec)
+  const spot = new Map(); ents.forEach((e) => { const key = Math.round(e.x * 2e5) + ',' + Math.round(e.y * 2e5); let g = spot.get(key); if (!g) spot.set(key, g = []); g.push(e); });
+  for (const g of spot.values()) if (g.length > 1) g.forEach((e, i) => { if (!i) return; const an = i * 2.399963, d = 0.0011 * Math.sqrt(i); e.x = Math.min(1, Math.max(0, e.x + Math.cos(an) * d)); e.y = Math.min(1, Math.max(0, e.y + Math.sin(an) * d)); });
   return { kind: 'roles', ents, n: ents.length, regions: R.regions, hoods: R.hoods, links: R.links, placed };
 }
 function companyLayer() {
@@ -614,6 +634,7 @@ function star(ctx, X0, Y0, R, w, c1, spark, T, ink, a, tier = 3) {   // tier (ro
 // the company label: its name and, when it has open roles in the filter, their number: "Name (4)"
 const coLabel = (nm, n) => (n ? `${nm} (${n})` : nm);
 function paintMap(ctx, P, o) {
+  NEON.n = 0;
   const { Ly, roles, T, ink, paper, stat, cn, cw, lw } = P, screen = o.screen, many = o.names === 'many', zoomed = st.z.s >= 2.2, ff = o.ff || 1, ks = Math.max(1, W * H / (900 * 640));   // ks: the label caps grow with the area
   const light = !!o.noLabels;   // a frame kept for a change of view: the field and the points, no labels
   const ts = screen ? fsk() : (o.ts || 1), zf = Math.min(2.5, Math.sqrt(st.z.s)), dot = (VIEWM.mode === 'dots' ? 2.2 : 2) * zf;
@@ -664,6 +685,7 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
+    if (TK && !T.multiply && domOf(e)) { neonDot(ctx, X0, Y0, cn[k], TK.domain[domOf(e)], domOf(e), Math.min(1, a)); return; }
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
@@ -1102,6 +1124,7 @@ function geoShapeOf(Lg, e) { if (e.shp !== undefined) return e.shp; const rank =
   return (e.shp = best); }
 // a company's colour on the map: its company type (the colour of its type on its card), grey when it has none
 const coColBy = () => ($('atlas-cocol') ? $('atlas-cocol').value : 'type');
+const domOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], d = v && v[3]; return d && TK && TK.domain[d] ? d : ''; };   // the company's domain id when the tokens know it
 const coTypeCol = (e) => { if (CT) return coInfo(e.slug, coColBy()).color; const co = coRows[e.slug]; return (co && co[5]) || '#94a3b8'; };
 // the legend of the company dots: the company types on the map (most companies first), and what filled, ring and size mean
 function geoLegend(Lg) { const n = new Map(); Lg.ents.forEach((e, k) => { if (e.place || !vis[k]) return;
@@ -1113,6 +1136,7 @@ function geoLegend(Lg) { const n = new Map(); Lg.ents.forEach((e, k) => { if (e.
 // the geography's paint: the shapes in their colours (a thin ink outline), the companies as small dots (a linked one with a halo), the places on top
 // like the stars, then the names: the shapes' first, the places' after them (in the lens first, then the biggest)
 function paintGeo(ctx, P, o) {
+  NEON.n = 0;
   const { Ly: Lg, T, ink, paper, lw, cn } = P, screen = o.screen, many = o.names === 'many', light = !!o.noLabels, ts = screen ? fsk() : (o.ts || 1), zf = Math.min(2.5, Math.sqrt(st.z.s)), ks = Math.max(1, W * H / (900 * 640)), zoomed = st.z.s >= 2.2;
   const bg = T.bg || paper, halo = T.halo || paper, inBox = (X, Y) => X >= -5 && Y >= -5 && X <= W + 5 && Y <= H + 5;
   ctx.globalCompositeOperation = 'source-over';
@@ -1196,10 +1220,11 @@ function paintGeo(ctx, P, o) {
       for (let dx = -1; dx <= 1 && !m; dx++) for (let dy = -1; dy <= 1 && !m; dy++) for (const q of cell.get((cx0 + dx) + ',' + (cy0 + dy)) || []) if (Math.abs(q.x - g.x) < MG && Math.abs(q.y - g.y) < MG) { m = q; break; }
       if (m) m.ks.push(...g.ks); else { const q = { x: g.x, y: g.y, ks: [...g.ks] }; grps.push(q); const k2 = ck(g.x, g.y); (cell.get(k2) || cell.set(k2, []).get(k2)).push(q); } } }
   const plOf = new Map(); Lg.coAt.forEach((arr, pi) => arr.forEach((j) => plOf.set(j, pi)));
-  const novas = [], logoCand = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
+  const novas = [], logoCand = [], neonQ = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
   const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2;
     const w = lw ? lw[k] : -1; if (w > 0) { linked.push(k); return; }
     if ((coMode || bothMode) && viewDeg < 2.2 && on) logoCand.push({ k, x: X0, y: Y0, n: cn[k] });
+    if (TK && (coMode || bothMode)) { neonQ.push([k, X0, Y0]); return; }   // the deck's company circle (design tokens): drawn after the plain dots
     const col = coTypeCol(e), al = (on ? 0.95 : 0.75) * (w === 0 ? 0.3 : 1), key = col + '|' + on + '|' + r + '|' + al;
     let b = dots.get(key); if (!b) dots.set(key, b = { col, on, a: al, r, p: new Path2D() }); b.p.moveTo(X0 + r, Y0); b.p.arc(X0, Y0, r, 0, 7); };
   for (const G of grps) {
@@ -1214,6 +1239,8 @@ function paintGeo(ctx, P, o) {
     for (let it = 0; it < 30; it++) for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const dx = P[j][0] - P[i][0], dy = P[j][1] - P[i][1], d = Math.hypot(dx, dy) || 0.01, want = rr[i] + rr[j] + 2.5;
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
+  neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 70);   // the soft clamp: only the 70 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
+  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0; neonDot(ctx, X0, Y0, cn[k] || 0, dm ? TK.domain[dm] : TK.color.context_dot, dm, on ? 1 : 0.55, on && qi >= haloFrom); });
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
