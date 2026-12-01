@@ -28,7 +28,7 @@ const CSS = `
 .gp-hub.gp-out{background:color-mix(in srgb,var(--muted) 45%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--muted) 70%,transparent);opacity:.7}
 .gp-hub.gp-dot2{background:color-mix(in srgb,var(--accent) 28%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--accent-text) 55%,transparent)}
 .gp-hub .gp-lb{position:absolute;white-space:normal;text-align:center;width:max-content;max-width:150px;line-height:1.08!important;height:auto!important;padding:1px 7px;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-weight:600;font-family:'Hanken Grotesk',system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.4);pointer-events:auto}.gp-hub .gp-lb b{color:var(--accent-text);font-weight:700;font-variant-numeric:tabular-nums}
-.gp-reg{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap;padding:1px 6px;border-radius:9px;color:var(--ink);opacity:.8;font:700 10.5px/16px 'Martian Mono',ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 0 4px var(--paper),0 0 4px var(--paper);will-change:transform}.gp-reg:hover,.gp-reg:focus-visible{opacity:1;outline:none;background:color-mix(in srgb,var(--paper) 80%,transparent)}.gp-reg b{color:var(--accent-text);font-weight:700}
+.gp-reg{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:normal;text-align:center;line-height:1.1!important;padding:1px 6px;border-radius:9px;color:var(--ink);opacity:.8;font:700 10.5px/16px 'Martian Mono',ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 0 4px var(--paper),0 0 4px var(--paper);will-change:transform}.gp-reg:hover,.gp-reg:focus-visible{opacity:1;outline:none;background:color-mix(in srgb,var(--paper) 80%,transparent)}.gp-reg b{color:var(--accent-text);font-weight:700}
 .gp-pin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;width:36px;height:36px;border-radius:50%;background:#fff;border:2px solid var(--accent-text);box-shadow:0 3px 10px rgba(0,0,0,.45);will-change:transform;display:flex;align-items:center;justify-content:center;z-index:2}
 .gp-pin:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.gp-pin.gp-off{opacity:.6;border-style:dashed;border-color:var(--muted)}.gp-pin.gp-sel{z-index:4;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent),0 3px 10px rgba(0,0,0,.45)}
 .gp-pin .atlas-co-logo{margin:0;width:100%;height:100%;border-radius:50%;background:#fff}.gp-pin .atlas-co-logo img{padding:4px}.gp-pin .atlas-co-logo.mono{font-size:12px}
@@ -234,14 +234,14 @@ export function init(api) {
       if (!q.c) { const m = (a) => { a.sort((x, y) => x - y); return (a[Math.floor(a.length * 0.03)] + a[Math.min(a.length - 1, Math.floor(a.length * 0.97))]) / 2; }; q.c = [m(q.lo.slice()), m(q.la.slice())]; }
       const [x, y] = api.project(q.c[0], q.c[1], 'DE'), name = api.pick(nm[0], nm[1]), num = fmt(q.n, de()), w = (name.length + num.length + 1) * 6.95 + 16, hh = 18; const X = x - w / 2, Y = y - hh / 2;
       if (!fits(X, Y, w, hh)) continue; mark(X, Y, w, hh); const e = mk('s:' + sc, 'gp-reg'); e.setAttribute('aria-label', `${name}: ${num} ${api.pick('open roles with a place', 'offene Stellen mit Ort')}`);
-      put(e, X, Y, `${esc(name)}`); e.onclick = () => flyTo(q.c[0], q.c[1], 6); o.drawn.push({ kind: 'region', key: 's:' + sc, n: q.n, name }); }
+      put(e, X, Y, wrap2(name)); e.onclick = () => flyTo(q.c[0], q.c[1], 6); o.drawn.push({ kind: 'region', key: 's:' + sc, n: q.n, name }); }
     if (S.tier === 'state' && api.regions) { const rcc = rg.set.startsWith('country:') ? rg.set.slice(8) : null, U = 1e6;
       const regs = api.regions().filter((r) => r.n >= 3 && (rg.set === 'all' || (rcc ? r.cc === rcc : rg.set === 'europe' ? countries.has(r.cc) && inEurope(countries.get(r.cc)) : false))).sort((a, b) => b.n - a.n);
       let nl = 0; for (const r of regs) { if (nl >= 16) break; const lon = mercLon(r.mx), lat = mercLat(r.my); if (!onMap(lon, lat, 0, r.cc)) continue;
         const name = de() ? r.de || r.name : r.name, num = fmt(r.n, de()), w = (name.length + num.length + 1) * 6.95 + 16, hh = 18, [x, y] = api.project(lon, lat, r.cc), X = x - w / 2, Y = y - hh / 2;
         if (!fits(X, Y, w, hh)) continue; mark(X, Y, w, hh); nl++; const e = mk('r:' + r.id, 'gp-reg'); e.setAttribute('aria-label', `${name}: ${num} ${api.pick('open roles with a place', 'offene Stellen mit Ort')}`);
         const fd = Math.max(1.5, Math.min(12, (r.bb[2] - r.bb[0]) / U * 360 * 1.4));
-        put(e, X, Y, `${esc(name)}`); e.onclick = () => flyTo(lon, lat, fd); o.drawn.push({ kind: 'region', key: 'r:' + r.id, n: r.n, name, cc: r.cc }); } }
+        put(e, X, Y, wrap2(name)); e.onclick = () => flyTo(lon, lat, fd); o.drawn.push({ kind: 'region', key: 'r:' + r.id, n: r.n, name, cc: r.cc }); } }
     return o; }
 
   function render() {

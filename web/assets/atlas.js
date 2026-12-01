@@ -646,7 +646,7 @@ function star(ctx, X0, Y0, R, w, c1, spark, T, ink, a, tier = 3) {   // tier (ro
 const coLabel = (nm, n) => (n ? `${nm} (${n})` : nm);
 // the deck's glow and territories on a role or company map: one density field per category (role family, or company domain), the hue of the weighted mix, tone-mapped
 // brightness, and for the six largest categories a KDE territory tint; cached while the view and the selection do not change
-const fxCache = { key: '', img: null };
+const fxCache = { key: '', img: null }, fxGeo = { key: '', img: null };
 function fxCats(Ly, roles) {
   if (roles) return Ly.regions.map((r) => { const hx = r && r.label ? TK.region[FAMKEY[r.label[0]]] : null; return hx || '#8E9BC0'; });
   return [...Object.keys(TK.domain), 'none'].map((k) => TK.domain[k] || TK.color.context_dot);
@@ -1247,6 +1247,17 @@ function paintGeo(ctx, P, o) {
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
   if (bothMode && TK && TK.district_scale) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  // the focus is the selected place (Where): outside it the shading is dimmed to the token's context opacity, and the focus gets a crisp outline with a faint outer glow (deck slide 3)
+  if (bothMode && TK && TK.focus && TK.context) {
+    const sc = (cfg.scopes[st.scope] || {}).id, inFocus = (sh) => { const id = String(sh.id); return sc === 'bavaria' ? id.startsWith('DE2') : sc === 'germany' ? id.startsWith('DE') : sc === 'europe' ? CONTINENT[id.slice(0, 2)] === 'EU' : true; };
+    const mem = Lg.shapes.filter((sh) => sh.path && inFocus(sh)), oth = Lg.shapes.filter((sh) => sh.path && !inFocus(sh));
+    if (mem.length && oth.length) {
+      ctx.save(); ctx.fillStyle = TK.color.bg; ctx.globalAlpha = 1 - TK.context.opacity; for (const sh of oth) ctx.fill(sh.path); ctx.restore();
+      const tc = document.createElement('canvas'); tc.width = ctx.canvas.width; tc.height = ctx.canvas.height; const t2 = tc.getContext('2d'); t2.setTransform(ctx.canvas.width / W, 0, 0, ctx.canvas.height / H, 0, 0);
+      t2.strokeStyle = TK.focus.outline_color; t2.lineWidth = TK.focus.outline_px * 2; t2.lineJoin = 'round'; for (const sh of mem) t2.stroke(sh.path);
+      t2.globalCompositeOperation = 'destination-out'; for (const sh of mem) t2.fill(sh.path);   // only the outer half of the stroke is left: the outline of the whole focus
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.shadowColor = TK.focus.glow_color; ctx.shadowBlur = TK.focus.glow_px * (ctx.canvas.width / W); ctx.globalAlpha = 1; ctx.drawImage(tc, 0, 0); ctx.shadowBlur = 0; ctx.drawImage(tc, 0, 0); ctx.restore();
+    } }
   // place map A: below the cluster zoom no company dots (areas, names and figures only; the linked ones keep their halo); from the cluster zoom the
   // clusters of located roles, and a company's dot where no cluster covers it (from zoom 12 every site), as before
   const clusters = clOn ? paClusters(zc) : [], one = (p) => !p.properties.cluster;   // up to zoom 11 every group of two or more roles is a cluster (one site included, as MapLibre's); beyond, the companies' dots
@@ -1286,11 +1297,17 @@ function paintGeo(ctx, P, o) {
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
   if (location.search.indexOf('fxlog') >= 0 && neonQ.length) { const miss = neonQ.filter(([k]) => !domOf(Lg.ents[k])).map(([k]) => Lg.ents[k].slug + '|' + (CT && CT.ids ? (CT.ids[Lg.ents[k].slug] ? 'inCT' : 'noCT') : 'CTnull')); console.warn('geo neon ' + neonQ.length + ' circles, ' + (neonQ.length - miss.length) + ' with a domain; misses ' + miss.slice(0, 12).join(', ')); }
+  if (FX && TK && neonQ.length) {   // the glow of the circles accumulates per domain and keeps its hue (atlas-fx.js, as the deck), so a dense city reads many-coloured, not white
+    const dk = Object.keys(TK.domain).filter((k) => k !== 'none'), cols = dk.map((k) => TK.domain[k]), pts = [];
+    for (const [k, X0, Y0] of neonQ) { const e = Lg.ents[k], dm = domOf(e); if (!dm) continue; pts.push({ x: X0, y: Y0, d: dk.indexOf(dm), w: Math.max(0.6, cn[k] || 0) * (srcOf(e) === 'lists' ? 0.5 : 1) * (coScopeOk(e) ? 1 : 0.25), e: 1 }); }
+    if (pts.length) { const gk = [W, H, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), pts.length, Math.round(pts.reduce((t, q) => t + q.x + q.y, 0))].join('|');
+      if (fxGeo.key !== gk) { const fd = FX.field(W, H, pts, cols, { ...TK.field, glow_alpha: TK.field.glow_alpha * 0.8 }, W / 1180), res = FX.paint(fd, cols, TK.field, null, null), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h; sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxGeo.key = gk; fxGeo.img = sm; }
+      ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.drawImage(fxGeo.img, 0, 0, W, H); ctx.restore(); } }
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 24);   // the soft clamp: only the 24 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
   neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
     if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
     const inFocus = coScopeOk(e);   // the focus is the selected place (Where); outside it the circles are context: dim, no halo, a thin ring
-    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
+    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, !FX && inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
