@@ -226,7 +226,7 @@ export function init(api) {
     for (const c of circles) { const { q, r, nm, num, lb } = c, h = q.h, e = mk('y:' + h.c.id, 'gp-hub' + (lb ? ' gp-lab' : ' gp-dot2'));
       const lab = `${nm}: ${fmt(q.n, de())} ${unit}`; if (e._lab !== lab) { e.setAttribute('aria-label', lab); e.title = lab; e._lab = lab; }
       if (e._r !== r) { e.style.width = e.style.height = 2 * r + 'px'; e._r = r; } e.style.zIndex = String((lb ? 60 : 20) - Math.round(r));
-      put(e, q.x - r, q.y - r, lb ? `<span class="gp-lb" style="left:${Math.round(lb.dx + r)}px;top:${Math.round(lb.dy + r)}px;font-size:${lb.fs}px;height:${lb.hh - 3}px;line-height:${lb.hh - 3}px">${esc(nm)} <b>${num}</b></span>` : '');
+      put(e, q.x - r, q.y - r, lb ? `<span class="gp-lb" style="left:${Math.round(lb.dx + r)}px;top:${Math.round(lb.dy + r)}px;font-size:${lb.fs}px;height:${lb.hh - 3}px;line-height:${lb.hh - 3}px">${esc(nm)}</span>` : '');
       if (e._hk !== h.c.id) { e._hk = h.c.id; e.onclick = () => flyTo(h.c.lon, h.c.lat, cityDeg(api.deg())); }
       if (lb) o.drawn.push({ kind: 'city', key: 'y:' + h.c.id, n: q.n, name: nm }); else { o.dots++; o.drawn.push({ kind: 'dot', key: 'y:' + h.c.id, n: q.n, name: nm }); } }
     // the region context: the German states the canvas shades between 25 and 8.9 degrees, named where the view has room
@@ -234,14 +234,14 @@ export function init(api) {
       if (!q.c) { const m = (a) => { a.sort((x, y) => x - y); return (a[Math.floor(a.length * 0.03)] + a[Math.min(a.length - 1, Math.floor(a.length * 0.97))]) / 2; }; q.c = [m(q.lo.slice()), m(q.la.slice())]; }
       const [x, y] = api.project(q.c[0], q.c[1], 'DE'), name = api.pick(nm[0], nm[1]), num = fmt(q.n, de()), w = (name.length + num.length + 1) * 6.95 + 16, hh = 18; const X = x - w / 2, Y = y - hh / 2;
       if (!fits(X, Y, w, hh)) continue; mark(X, Y, w, hh); const e = mk('s:' + sc, 'gp-reg'); e.setAttribute('aria-label', `${name}: ${num} ${api.pick('open roles with a place', 'offene Stellen mit Ort')}`);
-      put(e, X, Y, `${esc(name)} <b>${num}</b>`); e.onclick = () => flyTo(q.c[0], q.c[1], 6); o.drawn.push({ kind: 'region', key: 's:' + sc, n: q.n, name }); }
+      put(e, X, Y, `${esc(name)}`); e.onclick = () => flyTo(q.c[0], q.c[1], 6); o.drawn.push({ kind: 'region', key: 's:' + sc, n: q.n, name }); }
     if (S.tier === 'state' && api.regions) { const rcc = rg.set.startsWith('country:') ? rg.set.slice(8) : null, U = 1e6;
       const regs = api.regions().filter((r) => r.n >= 3 && (rg.set === 'all' || (rcc ? r.cc === rcc : rg.set === 'europe' ? countries.has(r.cc) && inEurope(countries.get(r.cc)) : false))).sort((a, b) => b.n - a.n);
       let nl = 0; for (const r of regs) { if (nl >= 16) break; const lon = mercLon(r.mx), lat = mercLat(r.my); if (!onMap(lon, lat, 0, r.cc)) continue;
         const name = de() ? r.de || r.name : r.name, num = fmt(r.n, de()), w = (name.length + num.length + 1) * 6.95 + 16, hh = 18, [x, y] = api.project(lon, lat, r.cc), X = x - w / 2, Y = y - hh / 2;
         if (!fits(X, Y, w, hh)) continue; mark(X, Y, w, hh); nl++; const e = mk('r:' + r.id, 'gp-reg'); e.setAttribute('aria-label', `${name}: ${num} ${api.pick('open roles with a place', 'offene Stellen mit Ort')}`);
         const fd = Math.max(1.5, Math.min(12, (r.bb[2] - r.bb[0]) / U * 360 * 1.4));
-        put(e, X, Y, `${esc(name)} <b>${num}</b>`); e.onclick = () => flyTo(lon, lat, fd); o.drawn.push({ kind: 'region', key: 'r:' + r.id, n: r.n, name, cc: r.cc }); } }
+        put(e, X, Y, `${esc(name)}`); e.onclick = () => flyTo(lon, lat, fd); o.drawn.push({ kind: 'region', key: 'r:' + r.id, n: r.n, name, cc: r.cc }); } }
     return o; }
 
   function render() {

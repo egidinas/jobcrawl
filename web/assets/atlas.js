@@ -34,11 +34,11 @@ const FX = await new Promise((ok) => { if (!TK || !TK.field) return ok(null); if
 const FAMKEY = { 'Software & Data': 'software', 'IT & Cybersecurity': 'it', 'Systems & Mission Engineering': 'systems', 'Electronics & RF': 'electronics', 'Optics, Photonics & Quantum': 'optics', 'Mechanical & Structures': 'mechanical',
   'Propulsion & Thermal': 'propulsion', 'Manufacturing & Production': 'manufacturing', 'Test & Verification': 'test', 'Quality & Product Assurance': 'quality', 'Supply Chain & Procurement': 'supply', 'Facilities & EHS': 'facilities',
   'Programmes, Projects & Product': 'programmes', 'Business, Sales & Communications': 'business', 'Corporate, Finance & People': 'corporate', 'Research & Academia': 'research' };
-const NEON = { n: 0, cap: 1800 };   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
+const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
 function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true, ringK = 1) {
-  const G = TK.glow, C = TK.company_circle, r = C.r_base + C.r_per_sqrt_roles * Math.sqrt(Math.max(0, n)), [R0, G0, B0] = hexRgb(hex), rgba = (al) => `rgba(${R0},${G0},${B0},${Math.max(0, al)})`;
+  const G = TK.glow, C = TK.company_circle, r = Math.min(NEON.rMax, C.r_base + C.r_per_sqrt_roles * Math.sqrt(Math.max(0, n))), [R0, G0, B0] = hexRgb(hex), rgba = (al) => `rgba(${R0},${G0},${B0},${Math.max(0, al)})`;
   ctx.save(); ctx.globalCompositeOperation = G.blend || 'lighter';
   if (halo && NEON.n < NEON.cap) { const hr = r * G.halo_radius_k + G.halo_radius_add, ha = G.halo_alpha * ((G.halo_domain_factor || {})[dom] || 1) * a, gd = ctx.createRadialGradient(X, Y, 0, X, Y, hr);
     gd.addColorStop(0, rgba(ha)); gd.addColorStop(G.halo_mid_stop, rgba(ha * G.halo_mid_factor)); gd.addColorStop(1, rgba(0)); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X, Y, hr, 0, 7); ctx.fill(); NEON.n++; }
@@ -657,8 +657,8 @@ function fxGlow(ctx, P, vis, cn) {
   if (fxCache.key !== key) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
-      const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q < 0 ? cats.length - 1 : q; })(); if (d == null || d < 0 || d >= cats.length) return;
-      const w = roles ? 1 : Math.max(1, cn[k] || 0); count[d] += w;
+      const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q; })(); if (d == null || d < 0 || d >= cats.length) return;   // companies without a domain (watch list, no roles) add no glow and no territory
+      const w = (roles ? 1 : Math.max(1, cn[k] || 0)) * (!roles && srcOf(e) === 'lists' ? 0.5 : 1); count[d] += w;   // a domain from programme lists counts at half weight
       // points of one category in the same field cell are one splat (their weights^0.6 summed, as the field adds them): the same field, a fraction of the work
       const cx = Math.round(x * TK.field.grid), cy = Math.round(y * TK.field.grid), bk = d + ':' + cx + ':' + cy; let bp = bins.get(bk);
       if (!bp) { bp = { x: cx / TK.field.grid, y: cy / TK.field.grid, d, a: 0, e: 0 }; bins.set(bk, bp); } bp.a += Math.pow(w, TK.field.weight_exp); bp.e += roles ? 0 : 1; });
@@ -726,7 +726,7 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
-    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1), !ls, ls ? 0.6 : 1); return; }
+    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1), false, ls ? 0.6 : 1); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
@@ -1285,6 +1285,7 @@ function paintGeo(ctx, P, o) {
     for (let it = 0; it < 30; it++) for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const dx = P[j][0] - P[i][0], dy = P[j][1] - P[i][1], d = Math.hypot(dx, dy) || 0.01, want = rr[i] + rr[j] + 2.5;
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
+  if (location.search.indexOf('fxlog') >= 0 && neonQ.length) { const miss = neonQ.filter(([k]) => !domOf(Lg.ents[k])).map(([k]) => Lg.ents[k].slug + '|' + (CT && CT.ids ? (CT.ids[Lg.ents[k].slug] ? 'inCT' : 'noCT') : 'CTnull')); console.warn('geo neon ' + neonQ.length + ' circles, ' + (neonQ.length - miss.length) + ' with a domain; misses ' + miss.slice(0, 12).join(', ')); }
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 70);   // the soft clamp: only the 70 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
   neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
     if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
@@ -2516,6 +2517,7 @@ else updateModeHeader();
 // 'draw' (after every frame, also the frames of a change of view), 'tap' (a point, or id null for the empty map), 'escape', 'data' (late files in);
 // setFilter(fn of a role's board index | null) narrows the roles like a field filter; setMask(Set of entity ids | null) lights those and dims the rest
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
+globalThis.__atlasDom = () => { const Ly = lay(), ents = Ly.ents.filter((e) => !e.place && e.slug), miss = ents.filter((e) => !domOf(e)); const hiring = Ly.ents.map((e, k) => [e, k]).filter(([e, k]) => !e.place && e.slug && (coN && coN[k] > 0)), hMiss = hiring.filter(([e]) => !domOf(e)); return { hiring: hiring.length, hiringWithDomain: hiring.length - hMiss.length, hiringMiss: hMiss.slice(0, 6).map(([e]) => e.slug), ctLoaded: !!CT, ctN: CT && CT.ids ? Object.keys(CT.ids).length : 0, kind: Ly.kind, n: ents.length, withDomain: ents.length - miss.length, missSample: miss.slice(0, 8).map((e) => e.slug + '|' + (CT && CT.ids && CT.ids[e.slug] ? JSON.stringify(CT.ids[e.slug]) : 'noCT')) }; };   // a check of the domain lookup (used by the page checks)
 const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
