@@ -10,7 +10,7 @@
 const HREF = typeof location !== 'undefined' ? location.href : 'http://localhost/';
 const PARAMS = new URL(HREF).searchParams;
 const DEFAULT_PREFIX = 'jobcrawl';
-const PAGE_NAMES = { index: { en: 'Jobs', de: 'Stellen' }, match: { en: 'Match me', de: 'Passende Stellen' }, atlas: { en: 'Atlas', de: 'Atlas' } };
+const PAGE_NAMES = { index: { en: 'Jobs', de: 'Stellen' }, match: { en: 'Match me', de: 'Passende Stellen' }, atlas: { en: 'Atlas', de: 'Atlas' }, 'career-flows': { en: 'Career flows', de: 'Karrierewege' } };
 const NAV = [['index', 'index.html', 'Jobs', 'Stellen'], ['match', 'match.html', 'Match me', 'Passende Stellen'], ['atlas', 'atlas.html', 'Atlas', 'Atlas']];
 
 const META_DATA = (() => { try { return document.querySelector('meta[name="jobcrawl-data"]')?.content || null; } catch (e) { return null; } })();   // no document: null

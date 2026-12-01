@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Career flows</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<a class="skip" href="#main" data-de="Zum Inhalt springen">Skip to content</a>
+<header class="site-header" id="site-header"></header>
+<main id="main" class="wrap">
+  <h1 data-de="Karrierewege">Career flows</h1>
+  <p class="lead" data-de="Wohin Menschen als Nächstes wechseln: beobachtete Wechsel zwischen zwei aufeinanderfolgenden Stellen in öffentlichen Datensätzen von Lebensläufen. Spalten: Berufsgruppen des Atlas, nach Bereich geordnet; Zeilen: Stufe. Pfeile: Nettowechsel, jeweils mindestens fünf Personen.">Where people move next: observed moves between two consecutive jobs in public career datasets. Columns: occupation groups of the Atlas, ordered by area; rows: level. Arrows: net moves, at least five persons each.</p>
+  <div id="cf-mount" class="cf-mount"></div>
+</main>
+<footer class="site-footer" id="site-footer"></footer>
+<script type="module">
+import { boot } from './assets/app.js';
+await boot('career-flows');
+await import('./assets/career-flows.js');
+</script>
+</body>
+</html>
