@@ -43,8 +43,15 @@ function verdict(r) {
   const policyDiff = Object.entries(r.classes ?? {}).filter(([k]) => /^history:/.test(k) && !/\[input:/.test(k))
     .reduce((a, [, v]) => a + Object.entries((v && v.boards) || {}).filter(([b]) => policyBoards.has(b)).reduce((x, [, c]) => x + Number(c || 0), 0), 0);
   const writerDiff = Math.max(0, diff - inputDiff - policyDiff);
-  const judged = Math.max(0, owned - policyBoards.size), shareJ = judged ? Math.min(1, ident / judged) : share;
+  // Boards the LIVE fetch failed (a timeout under the board budget) while the replay of the capture answered (report input "legacy failed,
+  // replay answered", no row differs): the shadow applies the legacy failure to its writer, so both writers saw the same input and wrote
+  // the same rows; only the shadow's own read differs. An input difference, not a writer fault: not judged, logged (1 Dec 09:11Z: 3 such
+  // boards out of 375 owned, all TIMEOUT_TLS, history 26,894/26,894 identical, held the arm at 98.93 %).
+  const inputBoards = new Set(Object.entries(r.boards ?? {}).filter(([b, v]) => v && v.identical === false && !policyBoards.has(b)
+    && /^legacy failed, replay answered/.test(String(v.input ?? '')) && !Number(v.row_diffs || 0)).map(([b]) => b));
+  const judged = Math.max(0, owned - policyBoards.size - inputBoards.size), shareJ = judged ? Math.min(1, ident / judged) : share;
   if (policyBoards.size) { try { log(`policy differences on ${policyBoards.size} board(s) (admission/probation), ${policyDiff} history row(s): not judged`); } catch {} }
+  if (inputBoards.size) { try { log(`input differences on ${inputBoards.size} board(s) (legacy fetch failed, replay answered, no row differs): not judged (${[...inputBoards].slice(0, 5).join(', ')})`); } catch {} }
   const why = [];
   if (!owned) why.push('no owned board read');
   if (shareJ < MIN) why.push(`identical boards ${ident}/${judged} (${(100 * shareJ).toFixed(2)} %) < ${100 * MIN} %${policyBoards.size ? ` (${policyBoards.size} policy-difference boards not judged)` : ''}`);

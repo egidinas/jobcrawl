@@ -60,3 +60,29 @@ test('own-arm: a red cycle among the first two blocks the arm', () => {
     assert.ok(existsSync(join(d, 'jcx', 'OWN_ARM_BLOCKED.flag')));
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('own-arm: boards the live fetch failed but the replay answered (no row differs) are input differences, not judged (1 Dec 09:11Z)', () => {
+  const { d, run, routing, state } = setup();
+  try {
+    // the 09:11Z report: 375 owned, 371 identical (98.93 %): 3 TIMEOUT_TLS boards answered by the replay, 1 real non-identical board
+    const boards = { tsn: { input: 'legacy failed, replay answered', row_diffs: 0, identical: false }, echo: { input: 'legacy failed, replay answered', row_diffs: 0, identical: false },
+      data: { input: 'legacy failed, replay answered', row_diffs: 0, identical: false }, eures: { input: 'same', row_diffs: 0, identical: false } };
+    const write = (name, start, b) => writeFileSync(join(d, 'reports', `${name}.json`), JSON.stringify({ cycle: start, clock: { start }, boards_owned: 375, boards_identical: 371, boards: b,
+      files: { 'scan-history.tsv': { compared: 26894, identical: 26894, differ: 0 } } }));
+    write('20000101T001000Z', '2000-01-01T00:10:00Z', boards);
+    write('20000101T003500Z', '2000-01-01T00:35:00Z', boards);
+    const out = run();
+    assert.match(out, /input differences on 3 board\(s\)/);
+    assert.equal(routing().own_armed, true, out);
+    assert.equal(state().phase, 'armed');
+    // replays that answered with DIFFERENT rows are not excused
+    const { d: d2, run: run2, state: state2 } = setup();
+    try {
+      const bad = Object.fromEntries(Object.entries(boards).map(([k, v]) => [k, v.input === 'same' ? v : { ...v, row_diffs: 2 }]));   // replays that wrote other rows
+      writeFileSync(join(d2, 'reports', '20000101T001000Z.json'), JSON.stringify({ cycle: '2000-01-01T00:10:00Z', clock: { start: '2000-01-01T00:10:00Z' }, boards_owned: 375, boards_identical: 371, boards: bad, files: { 'scan-history.tsv': { compared: 26894, identical: 26894, differ: 0 } } }));
+      writeFileSync(join(d2, 'reports', '20000101T003500Z.json'), JSON.stringify({ cycle: '2000-01-01T00:35:00Z', clock: { start: '2000-01-01T00:35:00Z' }, boards_owned: 375, boards_identical: 371, boards: bad, files: { 'scan-history.tsv': { compared: 26894, identical: 26894, differ: 0 } } }));
+      assert.match(run2(), /BLOCKED/);
+      assert.equal(state2().phase, 'blocked');
+    } finally { rmSync(d2, { recursive: true, force: true }); }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
