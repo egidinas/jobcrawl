@@ -9,7 +9,7 @@
 //                    hiring organisation). Config in the entry: slug = the list URL, optional pages, job_url_pattern, sitemap, max_jobs (default 1000),
 //                    jsonld_only (a posting page without JobPosting markup is skipped instead of read by the generic page parser).
 //
-// The pure pieces (jsonPath, itemsOf, fieldsOf, jobLinks, jobsFromJsonLd) are exported so the tests run them on captured documents.
+// The pure pieces (jsonPath, itemsOf, fieldsOf, jobLinks, jobsFromJsonLd, jsonLdMeta) are exported so the tests run them on captured documents.
 import { UA } from './useragent.mjs';
 import { requireMarkup } from './parse-guard.mjs';
 // providers.mjs imports this module and merges genericProviders at its top level; importing it back statically would be a cycle whose
@@ -134,6 +134,29 @@ export function parseJsonLd(raw) {
 }
 
 /**
+ * What a JobPosting declares beyond title and place: pay, contract type and workplace, as the board metadata of the role (job.meta, written to job-meta.json).
+ * baseSalary (schema.org MonetaryAmount: currency + value {value | minValue/maxValue, unitText}) becomes "EUR 70000 85000 year", the same shape the ATS
+ * providers give (see tools/declared_salary.py), so the board shows the employer's own figure with the right period. A figure the markup does not
+ * state clearly (no currency, no unit, a unit of DAY, a non-numeric value) is left out: no salary is better than a guessed one.
+ */
+export function jsonLdMeta(jp) {
+  const out = {};
+  const bs = [].concat(jp?.baseSalary ?? []).find((x) => x && typeof x === 'object');
+  if (bs) {
+    const v = bs.value && typeof bs.value === 'object' ? bs.value : { value: bs.value };
+    const unit = { YEAR: 'year', MONTH: 'month', WEEK: 'week', HOUR: 'hour' }[String(v.unitText ?? bs.unitText ?? '').toUpperCase()];
+    const num = (x) => { const n = Number(String(x ?? '').replace(/[ ,]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
+    const lo = num(v.minValue ?? v.value), hi = num(v.maxValue ?? v.value ?? v.minValue);
+    const cur = String(bs.currency ?? '').toUpperCase();
+    if (unit && /^[A-Z]{3}$/.test(cur) && lo && hi && lo <= hi) out.salary = `${cur} ${lo} ${hi} ${unit}`;
+  }
+  const et = [].concat(jp?.employmentType ?? []).filter((x) => typeof x === 'string' && x.trim()).join(', ');
+  if (et) out.employment = et;
+  if (String(jp?.jobLocationType ?? '').toUpperCase() === 'TELECOMMUTE') out.workplace = 'remote';
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
  * Every JobPosting in a page's JSON-LD (a single node, @graph, or an ItemList of postings) -> jobs with a URL.
  * `ownPage`: the page is itself one posting's page (a detail page). Most employers' JobPosting nodes carry no url/sameAs/@id
  * (Google does not require one), so a detail page's node falls back to the page's own URL; a list page's nodes need their own.
@@ -156,7 +179,8 @@ export function jobsFromJsonLd(html, pageUrl, { ownPage = false } = {}) {
       if (!url || !/^https?:/.test(url)) continue;
       const loc = [].concat(jp.jobLocation ?? []).map((l) => [l?.address?.addressLocality, l?.address?.addressCountry?.name ?? l?.address?.addressCountry].filter(Boolean).join(', ')).filter(Boolean).join(' | ');
       const org = [].concat(jp.hiringOrganization ?? []).map((o) => (typeof o === 'string' ? o : o?.name ?? '')).find(Boolean) ?? '';
-      out.push({ title: text(jp.title ?? ''), url, location: loc, department: '', postedAt: isoDate(jp.datePosted ?? ''), description: plainText(jp.description ?? ''), ...(org ? { organization: text(org) } : {}) });
+      const meta = jsonLdMeta(jp);
+      out.push({ title: text(jp.title ?? ''), url, location: loc, department: '', postedAt: isoDate(jp.datePosted ?? ''), description: plainText(jp.description ?? ''), ...(org ? { organization: text(org) } : {}), ...(meta ? { meta } : {}) });
     }
   }
   return out.filter((j) => j.title);

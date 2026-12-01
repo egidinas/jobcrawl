@@ -5,6 +5,10 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **JSON-LD pay and contract type** (`jsonLdMeta`, `crawler/providers-generic.mjs`): a JobPosting's `baseSalary` (currency, min/max or value, unit YEAR/MONTH/WEEK/HOUR),
+  `employmentType` and `jobLocationType: TELECOMMUTE` become the role's board metadata (`job.meta.salary` as `"EUR 70000 85000 year"`, `employment`, `workplace`), the same
+  shape the ATS providers give. Pay that the markup does not state clearly (no currency or unit, a day rate, min above max, a non-numeric value) is left out.
+
 - **Own-site careers pages** (`careers_page`, `crawler/careers-page.mjs`): a company's own careers page read structurally every cycle:
   schema.org JobPosting JSON-LD and microdata, job arrays in embedded JSON (script blobs, HTML-escaped `data-*` / Inertia `data-page`
   attributes), posting links titled by their own text or the heading they sit under (root-level detail slugs too), and postings written

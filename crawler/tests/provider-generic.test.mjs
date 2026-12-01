@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { providers, setCacheDir } from '../providers.mjs';
 import { configurePolicy, installGuard, resetPolicy, policyStats, policySettled } from '../policy.mjs';
-import { jsonPath, itemsOf, fieldsOf, jobLinks, jobsFromJsonLd, parseJsonLd } from '../providers-generic.mjs';
+import { jsonPath, itemsOf, fieldsOf, jobLinks, jobsFromJsonLd, jsonLdMeta, parseJsonLd } from '../providers-generic.mjs';
 
 const text = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 
@@ -221,4 +221,25 @@ test('paginated_list html url_from anchor: on-page tabs become distinct jobs wit
   const bare = fieldsOf('<div>x</div><h2>Räddningschef Ö</h2>', { kind: 'html', url_from: 'anchor', url_base: PAGE, fields: { title: '<h2>([^<]*)</h2>' } });
   assert.equal(bare.url, `${PAGE}#raddningschef-o`);
   assert.equal(fieldsOf('<a href="/j/1">T</a>', { kind: 'html', url_base: PAGE, fields: {} }).url, 'https://wpmsweden.se/j/1');
+});
+
+test('jsonLdMeta: declared baseSalary, employment type and remote flag become job.meta; unclear pay is left out', () => {
+  const sal = (bs) => jsonLdMeta({ baseSalary: bs })?.salary;
+  assert.equal(sal({ '@type': 'MonetaryAmount', currency: 'EUR', value: { '@type': 'QuantitativeValue', minValue: 70000, maxValue: 85000, unitText: 'YEAR' } }), 'EUR 70000 85000 year');
+  assert.equal(sal({ currency: 'usd', value: { value: '45.5', unitText: 'HOUR' } }), 'USD 45.5 45.5 hour');
+  assert.equal(sal({ currency: 'EUR', value: { minValue: '3,500', maxValue: '4,200', unitText: 'month' } }), 'EUR 3500 4200 month');
+  assert.equal(sal([{ currency: 'GBP', value: { value: 52000, unitText: 'YEAR' } }]), 'GBP 52000 52000 year');
+  assert.equal(sal({ currency: 'EUR', value: { value: 300, unitText: 'DAY' } }), undefined, 'a day rate has no period the board can show');
+  assert.equal(sal({ value: { value: 60000, unitText: 'YEAR' } }), undefined, 'no currency');
+  assert.equal(sal({ currency: 'EUR', value: { value: 60000 } }), undefined, 'no unit');
+  assert.equal(sal({ currency: 'EUR', value: { minValue: 90000, maxValue: 70000, unitText: 'YEAR' } }), undefined, 'min above max');
+  assert.equal(sal({ currency: 'EUR', value: { value: 'competitive', unitText: 'YEAR' } }), undefined);
+  assert.deepEqual(jsonLdMeta({ employmentType: ['FULL_TIME', 'CONTRACTOR'], jobLocationType: 'TELECOMMUTE' }), { employment: 'FULL_TIME, CONTRACTOR', workplace: 'remote' });
+  assert.equal(jsonLdMeta({ title: 'x' }), undefined);
+  const page = '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@type': 'JobPosting', title: 'Test Engineer', url: 'https://x.example/j/1',
+    datePosted: '2026-11-20', description: '<p>Do tests</p>', hiringOrganization: { name: 'X GmbH' }, jobLocation: { address: { addressLocality: 'Munich', addressCountry: 'DE' } },
+    baseSalary: { '@type': 'MonetaryAmount', currency: 'EUR', value: { minValue: 60000, maxValue: 72000, unitText: 'YEAR' } }, employmentType: 'FULL_TIME' }) + '</script>';
+  const jobs = jobsFromJsonLd(page, 'https://x.example/j/1');
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(jobs[0].meta, { salary: 'EUR 60000 72000 year', employment: 'FULL_TIME' });
 });
