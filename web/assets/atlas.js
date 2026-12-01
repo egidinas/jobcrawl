@@ -256,8 +256,12 @@ function roleLayer(R = LAY.roles, scope = ANY) {
     ents.push({ id: ix.ids[i], idx: [i], x: best.reduce((t, [, k]) => t + ents[k].x, 0) / best.length, y: best.reduce((t, [, k]) => t + ents[k].y, 0) / best.length, c1: mode('c1'), c2: mode('c2'), late: true }); placed++; }
   // roles that share an exact layout point (near-identical postings, or clamped to the edge) are spread deterministically, a sunflower by index around the point,
   // so they do not stack into one bar or one hot spot (13,912 roles shared a spot on 1 Dec)
-  const spot = new Map(); ents.forEach((e) => { const key = Math.round(e.x * 2e5) + ',' + Math.round(e.y * 2e5); let g = spot.get(key); if (!g) spot.set(key, g = []); g.push(e); });
-  for (const g of spot.values()) if (g.length > 1) g.forEach((e, i) => { if (!i) return; const an = i * 2.399963, d = 0.0011 * Math.sqrt(i); e.x = Math.min(1, Math.max(0, e.x + Math.cos(an) * d)); e.y = Math.min(1, Math.max(0, e.y + Math.sin(an) * d)); });
+  // the deck's spread(): points the layout clamped to the frame edge share one edge group, the others group on a 0.0004 grid; a group's members take a sunflower around
+  // its centre (an edge group's centre is pulled inside to 0.025..0.975), step 0.0012 * sqrt(index)
+  const spot = new Map(); ents.forEach((e) => { const key = (e.x >= 1 || e.x <= 0 || e.y >= 1 || e.y <= 0) ? 'edge' + (e.x >= 1 ? 'R' : e.x <= 0 ? 'L' : e.y >= 1 ? 'B' : 'T') : Math.round(e.x / 0.0004) + ':' + Math.round(e.y / 0.0004); let g = spot.get(key); if (!g) spot.set(key, g = []); g.push(e); });
+  for (const [key, g] of spot) { if (g.length < 2) continue; let cx = g.reduce((t, e) => t + e.x, 0) / g.length, cy = g.reduce((t, e) => t + e.y, 0) / g.length;
+    if (key.startsWith('edge')) { cx = Math.min(0.975, Math.max(0.025, cx)); cy = Math.min(0.975, Math.max(0.025, cy)); }
+    g.forEach((e, n) => { const r = 0.0012 * Math.sqrt(n), a = n * 2.39996; e.x = cx + r * Math.cos(a); e.y = cy + r * Math.sin(a); }); }
   return { kind: 'roles', ents, n: ents.length, regions: R.regions, hoods: R.hoods, links: R.links, placed };
 }
 function companyLayer() {
@@ -655,10 +659,12 @@ function fxGlow(ctx, P, vis, cn) {
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
       const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q < 0 ? cats.length - 1 : q; })(); if (d == null || d < 0 || d >= cats.length) return;
       const w = roles ? 1 : Math.max(1, cn[k] || 0); pts.push({ x, y, d, w, e: roles ? 0 : 1 }); count[d] += w; });
-    const only = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the territories of the six largest categories only
-    const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || only.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
-    const F = TK.field, TT = TK.territory, fd = FX.field(W, H, pts, cols, F, 1), fdT = FX.field(W, H, pts, cols, F, TT.sigma_scale);
-    const res = FX.paint(fd, cols, F, { only, mass: TT.mass, alpha: TT.alpha, edge_alpha: TT.edge_alpha }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
+    const six = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the labelled families keep full brightness, the others run at region.dim
+    // territories as the deck: every role family (company map: the deck's three domains), a wide KDE field (sigma x territory.sigma_scale, no size clamp), the same scale (canvas width / 1180)
+    const only = roles ? [...count.keys()].filter((d) => count[d] > 0) : ['defence', 'aviation', 'space'].map((k) => dkeys.indexOf(k)).filter((d) => d >= 0 && count[d] > 0);
+    const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || six.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
+    const F = TK.field, TT = TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
+    const res = FX.paint(fd, cols, F, { ...TT, only }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
     sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm;
   }
   ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fxCache.img, 0, 0, W, H); ctx.restore();
@@ -1274,7 +1280,7 @@ function paintGeo(ctx, P, o) {
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 70);   // the soft clamp: only the 70 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
-  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0; neonDot(ctx, X0, Y0, cn[k] || 0, dm ? TK.domain[dm] : TK.color.context_dot, dm, on ? 1 : 0.55, on && qi >= haloFrom); });
+  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0; neonDot(ctx, X0, Y0, cn[k] || 0, dm ? TK.domain[dm] : '#8A929B', dm, dm ? (on ? 1 : 0.55) : 0.5, !!dm && on && qi >= haloFrom); });   // no domain: neutral grey at context brightness, no halo
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
@@ -1504,8 +1510,10 @@ function placeLogos(list) {
     for (const c of list.slice().sort((a, b) => b.n - a.n)) { if (keep.size >= cap) break; const e = Ly.ents[c.k]; if (!e || !e.slug) continue; const x = c.x * f + ox, y = c.y * f + oy;
       if (c.x < 18 || c.y < 18 || c.x > W - 18 || c.y > H - 18 || (c.x > W - 60 && c.y < 190)) continue;   // inside the map, clear of the zoom buttons
       if (boxes.some((q) => Math.abs(q[0] - x) < 32 && Math.abs(q[1] - y) < 32)) continue; boxes.push([x, y]);
-      let el = logoEls.get(e.slug); if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'atlas-lg'; el.innerHTML = coLogo(e.slug, e.name); el.title = e.name; el.setAttribute('aria-label', e.name);
+      const ent = coIdx && coIdx[e.slug]; if (!ent || !ent[1]) continue;   // a real logo image only: no initials badge
+      let el = logoEls.get(e.slug); if (!el) { el = document.createElement('button'); el.type = 'button'; el.className = 'atlas-lg'; const src = ent[1].startsWith('/') ? ent[1] : '/' + ent[1]; el.innerHTML = `<span class="atlas-co-logo" aria-hidden="true"><img src="${esc(src)}" alt="" loading="lazy" decoding="async"></span>`; el.querySelector('img').addEventListener('error', () => { el.remove(); logoEls.delete(e.slug); }); el.title = e.name; el.setAttribute('aria-label', e.name);
         el.addEventListener('click', (ev) => { ev.stopPropagation(); const L2 = lay(), k = L2.ents.findIndex((q) => q.slug === e.slug); if (k >= 0) { showPop(k); draw(); } }); logoEls.set(e.slug, el); logoLayer.appendChild(el); }
+      const dmk = domOf(e); el.style.borderColor = dmk ? TK.domain[dmk] : '#8A929B';   // the ring in the domain colour
       el.style.transform = `translate(${Math.round(x - 15)}px,${Math.round(y - 15)}px)`; el.hidden = false; keep.add(e.slug); } }
   for (const [slug, el] of logoEls) if (!keep.has(slug)) el.hidden = true;
 }
