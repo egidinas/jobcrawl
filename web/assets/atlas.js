@@ -646,7 +646,7 @@ function star(ctx, X0, Y0, R, w, c1, spark, T, ink, a, tier = 3) {   // tier (ro
 const coLabel = (nm, n) => (n ? `${nm} (${n})` : nm);
 // the deck's glow and territories on a role or company map: one density field per category (role family, or company domain), the hue of the weighted mix, tone-mapped
 // brightness, and for the six largest categories a KDE territory tint; cached while the view and the selection do not change
-const fxCache = { key: '', img: null }, fxGeo = { key: '', img: null };
+const fxCache = { key: '', img: null }, fxGeo = { key: '', img: null }; const placeLabelsMemo = { n: -1 };
 function fxCats(Ly, roles) {
   if (roles) return Ly.regions.map((r) => { const hx = r && r.label ? TK.region[FAMKEY[r.label[0]]] : null; return hx || '#8E9BC0'; });
   return [...Object.keys(TK.domain), 'none'].map((k) => TK.domain[k] || TK.color.context_dot);
@@ -1324,12 +1324,23 @@ function paintGeo(ctx, P, o) {
     neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, !FX && inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
   if (screen && topLabels.length) {   // the ten largest named, compact two-line pills in the domain colour, none over another
     const brk = (t) => { t = String(t); if (t.length <= 14) return [t]; let b = -1, bs = 1e9; for (let i = 3; i < t.length - 3; i++) { if (t[i] !== ' ') continue; const sc = Math.abs(i - (t.length - i)); if (sc < bs) { bs = sc; b = i; } } return b < 0 ? [t] : [t.slice(0, b).trim(), t.slice(b).trim()]; };
-    ctx.save(); ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const used = [];
+    ctx.save(); ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // one joint layout with the hub and region labels (DOM elements of the pills module): their boxes are obstacles that keep priority, the company pills move first, with a leader to
+    // the circle when they had to move away; a long name wraps to two lines, never truncated
+    const cr = cv.getBoundingClientRect(), sr0 = stage.getBoundingClientRect(), fx = W / Math.max(1, cr.width), obst = [];
+    stage.querySelectorAll('.gp-lb, .gp-reg, .gp-pill, .atlas-zoom').forEach((el) => { if (el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2) return; obst.push([(r.left - cr.left) * fx - 3, (r.top - cr.top) * fx - 3, (r.right - cr.left) * fx + 3, (r.bottom - cr.top) * fx + 3]); });
+    if (placeLabelsMemo.n !== obst.length) { placeLabelsMemo.n = obst.length; requestAnimationFrame(() => draw()); }   // the hub labels land after this frame: once more with their boxes
+    const used = obst.slice(), hit = (b) => used.some((q) => !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]));
+    // the circles themselves are obstacles too (a pill never covers another company's circle)
+    for (const [k2, X2, Y2] of neonQ) { const r2 = 5 + 1.3 * Math.sqrt(cn[k2] || 0) * 0.6; used.push([X2 - r2, Y2 - r2, X2 + r2, Y2 + r2]); }
     for (const l of topLabels) { const e = Lg.ents[l.k], ln = brk(coBy.has(e.slug) ? shortName(coBy.get(e.slug).name) : shortName(e.name)), w = Math.max(...ln.map((t) => ctx.measureText(t).width)) + 12, h = ln.length * 12 + 6;
-      for (const [dx, dy] of [[0, -(h / 2 + 9)], [0, h / 2 + 9], [w / 2 + 9, 0], [-(w / 2 + 9), 0]]) { const x = l.x + dx, y = l.y + dy, bx = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
-        if (bx[0] < 4 || bx[1] < 4 || bx[2] > W - 4 || bx[3] > H - 4 || used.some((q) => !(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3]))) continue; used.push(bx);
-        const col = TK.domain[domOf(e)]; ctx.globalAlpha = 0.86; ctx.fillStyle = TK.color.bg; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(bx[0], bx[1], w, h, 8); ctx.fill(); ctx.globalAlpha = 0.7; ctx.stroke();
-        ctx.globalAlpha = 1; ctx.fillStyle = col; ln.forEach((t, i) => ctx.fillText(t, x, y - (ln.length - 1) * 6 + i * 12)); break; } }
+      const cands = []; for (const d of [9, 22, 40, 62]) for (let a = 0; a < 8; a++) { const an = -Math.PI / 2 + a * Math.PI / 4; cands.push([l.x + Math.cos(an) * (w / 2 * Math.abs(Math.cos(an)) + d * 0.6 + (h / 2) * Math.abs(Math.sin(an)) + d * 0.4), l.y + Math.sin(an) * (h / 2 + d)]); }
+      for (const [x, y] of cands) { const bx = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+        if (bx[0] < 4 || bx[1] < 4 || bx[2] > W - 4 || bx[3] > H - 4 || hit(bx)) continue; used.push(bx);
+        const col = TK.domain[domOf(e)], far = Math.hypot(x - l.x, y - l.y) > h / 2 + 14;
+        if (far) { ctx.globalAlpha = 0.7; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(Math.max(bx[0], Math.min(bx[2], l.x)), Math.max(bx[1], Math.min(bx[3], l.y))); ctx.stroke(); }
+        ctx.globalAlpha = 0.9; ctx.fillStyle = TK.color.bg; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(bx[0], bx[1], w, h, 8); ctx.fill(); ctx.globalAlpha = 0.7; ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = col; ln.forEach((t, i2) => ctx.fillText(t, x, y - (ln.length - 1) * 6 + i2 * 12)); break; } }
     ctx.restore(); }
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
