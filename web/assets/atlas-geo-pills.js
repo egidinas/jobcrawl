@@ -27,7 +27,7 @@ const CSS = `
 .gp-hub:hover,.gp-hub:focus-visible{background:color-mix(in srgb,var(--accent) 60%,transparent);outline:none;border-color:var(--accent-text)}.gp-hub:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 .gp-hub.gp-out{background:color-mix(in srgb,var(--muted) 45%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--muted) 70%,transparent);opacity:.7}
 .gp-hub.gp-dot2{background:color-mix(in srgb,var(--accent) 28%,transparent);border-width:1px;border-color:color-mix(in srgb,var(--accent-text) 55%,transparent)}
-.gp-hub .gp-lb{position:absolute;white-space:nowrap;padding:0 6px;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-weight:600;font-family:'Hanken Grotesk',system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.4);pointer-events:auto}.gp-hub .gp-lb b{color:var(--accent-text);font-weight:700;font-variant-numeric:tabular-nums}
+.gp-hub .gp-lb{position:absolute;white-space:normal;text-align:center;width:max-content;max-width:150px;line-height:1.08!important;height:auto!important;padding:1px 7px;border-radius:10px;background:color-mix(in srgb,var(--paper) 88%,transparent);color:var(--ink);font-weight:600;font-family:'Hanken Grotesk',system-ui,sans-serif;box-shadow:0 1px 5px rgba(0,0,0,.4);pointer-events:auto}.gp-hub .gp-lb b{color:var(--accent-text);font-weight:700;font-variant-numeric:tabular-nums}
 .gp-reg{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap;padding:1px 6px;border-radius:9px;color:var(--ink);opacity:.8;font:700 10.5px/16px 'Martian Mono',ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 0 4px var(--paper),0 0 4px var(--paper);will-change:transform}.gp-reg:hover,.gp-reg:focus-visible{opacity:1;outline:none;background:color-mix(in srgb,var(--paper) 80%,transparent)}.gp-reg b{color:var(--accent-text);font-weight:700}
 .gp-pin{all:unset;box-sizing:border-box;position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;width:36px;height:36px;border-radius:50%;background:#fff;border:2px solid var(--accent-text);box-shadow:0 3px 10px rgba(0,0,0,.45);will-change:transform;display:flex;align-items:center;justify-content:center;z-index:2}
 .gp-pin:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.gp-pin.gp-off{opacity:.6;border-style:dashed;border-color:var(--muted)}.gp-pin.gp-sel{z-index:4;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 45%,transparent),0 3px 10px rgba(0,0,0,.45)}
@@ -226,7 +226,7 @@ export function init(api) {
     for (const c of circles) { const { q, r, nm, num, lb } = c, h = q.h, e = mk('y:' + h.c.id, 'gp-hub' + (lb ? ' gp-lab' : ' gp-dot2'));
       const lab = `${nm}: ${fmt(q.n, de())} ${unit}`; if (e._lab !== lab) { e.setAttribute('aria-label', lab); e.title = lab; e._lab = lab; }
       if (e._r !== r) { e.style.width = e.style.height = 2 * r + 'px'; e._r = r; } e.style.zIndex = String((lb ? 60 : 20) - Math.round(r));
-      put(e, q.x - r, q.y - r, lb ? `<span class="gp-lb" style="left:${Math.round(lb.dx + r)}px;top:${Math.round(lb.dy + r)}px;font-size:${lb.fs}px;height:${lb.hh - 3}px;line-height:${lb.hh - 3}px">${esc(nm)}</span>` : '');
+      put(e, q.x - r, q.y - r, lb ? `<span class="gp-lb" style="left:${Math.round(lb.dx + r)}px;top:${Math.round(lb.dy + r)}px;font-size:${lb.fs}px;height:${lb.hh - 3}px;line-height:${lb.hh - 3}px">${wrap2(nm)}</span>` : '');
       if (e._hk !== h.c.id) { e._hk = h.c.id; e.onclick = () => flyTo(h.c.lon, h.c.lat, cityDeg(api.deg())); }
       if (lb) o.drawn.push({ kind: 'city', key: 'y:' + h.c.id, n: q.n, name: nm }); else { o.dots++; o.drawn.push({ kind: 'dot', key: 'y:' + h.c.id, n: q.n, name: nm }); } }
     // the region context: the German states the canvas shades between 25 and 8.9 degrees, named where the view has room
@@ -301,6 +301,10 @@ export function init(api) {
       if (!cc) P.none++; else if (D.cat[i] === 1) { P.located++; if (isCounty(i)) P.atCounty++; if (roleCity[i] >= 0) { P.withCity++; P.cityN.set(roleCity[i], (P.cityN.get(roleCity[i]) || 0) + 1); } else P.noCity++; } else if (D.cat[i] === 2) P.countryOnly++; if (cc) P.ccN.set(cc, (P.ccN.get(cc) || 0) + 1); }
     S.pk = k; S.pv = P; return P; }
 
+  // a long label breaks once, at the most balanced natural point (after "&" or a comma first); never three lines
+  const wrap2 = (t) => { t = String(t); if (t.length <= 15) return esc(t); let best = -1, bs = 1e9;
+    for (let i = 3; i < t.length - 3; i++) { if (t[i] !== ' ') continue; const a = t.slice(0, i).trim(), b = t.slice(i).trim(); if (!a || !b) continue; const sc = Math.abs(a.length - b.length) - (/[&,]$/.test(a) ? 2.5 : 0); if (sc < bs) { bs = sc; best = i; } }
+    return best < 0 ? esc(t) : esc(t.slice(0, best).trim()) + '<br>' + esc(t.slice(best).trim()); };
   function header(R, ctr, deg, lv, items, pins, HR, rgIn) {
     const rg = rgIn || region(R, ctr, deg), f = (n) => fmt(n, de()), P = partsOf(rg), hubSum = HR.reduce((t, h) => t + h.n, 0), cross = rg.set === 'bavaria' ? Math.max(0, hubSum - P.withCity) : 0;
     rg.n = P.n; rg.e = P.e.size; S.region = rg; S.parts = { n: P.n, located: P.located, atCity: P.located - P.atCounty, atCounty: P.atCounty, withCity: P.withCity, noCity: P.noCity, countryOnly: P.countryOnly, none: P.none, ccSum: [...P.ccN.values()].reduce((t, v) => t + v, 0), citySum: [...P.cityN.values()].reduce((t, v) => t + v, 0) };

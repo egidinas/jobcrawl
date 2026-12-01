@@ -665,9 +665,9 @@ function fxGlow(ctx, P, vis, cn) {
     bins.forEach((bp) => pts.push({ x: bp.x, y: bp.y, d: bp.d, w: Math.pow(bp.a, 1 / TK.field.weight_exp), e: bp.e }));
     const six = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the labelled families keep full brightness, the others run at region.dim
     // territories as the deck: every role family (company map: the deck's three domains), a wide KDE field (sigma x territory.sigma_scale, no size clamp), the same scale (canvas width / 1180)
-    const only = roles ? [...count.keys()].filter((d) => count[d] > 0) : ['defence', 'aviation', 'space'].map((k) => dkeys.indexOf(k)).filter((d) => d >= 0 && count[d] > 0);
+    const only = [...count.keys()].filter((d) => count[d] > 0);   // a territory per category with companies or roles in view
     const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || six.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
-    const F = TK.field, TT = TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
+    const F = TK.field, TT = !roles && TK.territory_company ? { ...TK.territory, ...TK.territory_company } : TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
     const res = FX.paint(fd, cols, F, { ...TT, only }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
     sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm; if (location.search.indexOf('fxlog') >= 0) console.log('fx ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
@@ -1256,7 +1256,7 @@ function paintGeo(ctx, P, o) {
   Lg.ents.forEach((e, k) => { e.ox = e.oy = 0; e.grp = null; e.noHit = false; if (e.place || !vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (!inBox(X0, Y0)) return;
     const linkedK = lw && lw[k] > 0; if (!linkedK && (!dotsOn || (clOn && covered(X0, Y0)))) { e.noHit = true; return; } nCo++;
     const key = dotsOn ? e.spot || k : k; let g = stacks.get(key); if (!g) stacks.set(key, g = []); g.push(k); });
-  const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < 2.2;
+  const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < (bothMode ? 8 : 2.2);   // Both: every company is its own circle from the Bavaria zoom (a view up to 8 degrees wide), not a count bubble
   const hh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const G0 = [...stacks.values()].map((ks) => { const e = Lg.ents[ks[0]]; return { x: sx(e.x), y: sy(e.y), ks }; }).sort((p, q) => q.ks.length - p.ks.length);
   // spots closer than MG px are one group (7 px; the companies view 12 px, so overlapping dots become one sized circle with their number); a grid of
@@ -1286,10 +1286,11 @@ function paintGeo(ctx, P, o) {
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
   if (location.search.indexOf('fxlog') >= 0 && neonQ.length) { const miss = neonQ.filter(([k]) => !domOf(Lg.ents[k])).map(([k]) => Lg.ents[k].slug + '|' + (CT && CT.ids ? (CT.ids[Lg.ents[k].slug] ? 'inCT' : 'noCT') : 'CTnull')); console.warn('geo neon ' + neonQ.length + ' circles, ' + (neonQ.length - miss.length) + ' with a domain; misses ' + miss.slice(0, 12).join(', ')); }
-  neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 70);   // the soft clamp: only the 70 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
+  neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 24);   // the soft clamp: only the 24 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
   neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
     if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
-    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, ls ? 0.5 : on ? 1 : 0.55, !ls && on && qi >= haloFrom, ls ? 0.6 : 1); });
+    const inFocus = coScopeOk(e);   // the focus is the selected place (Where); outside it the circles are context: dim, no halo, a thin ring
+    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
     if (b.on) { ctx.strokeStyle = bg; ctx.lineWidth = 1.2; ctx.stroke(b.p); ctx.fillStyle = b.col; ctx.fill(b.p); }
