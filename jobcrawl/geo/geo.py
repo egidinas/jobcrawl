@@ -515,6 +515,7 @@ AE||Sharjah|sharjah
 SA||Riyadh|riyadh
 QA||Doha|doha
 IL||Tel Aviv|tel aviv
+MY||Malacca|malacca;melaka
 IN||Bengaluru|bengaluru;bangalore
 IN||Hyderabad|hyderabad
 IN||Mumbai|mumbai
@@ -653,6 +654,10 @@ _SITE_WORD = re.compile(r'^(?:fab|bldg|building|site|plant|campus|hall|lab|tower
 _SITE_CODE = re.compile(r'^(?=[A-Za-z]*\d)[A-Za-z\d]{1,6}(?:[/-][A-Za-z\d]{1,4})?$|^[A-Z]{1,4}$')
 
 
+_WEAK_PLACE_WORDS = {'bank', 'office', 'offices', 'centre', 'center', 'tower', 'park', 'plaza', 'station', 'harbour', 'harbor', 'port',
+                     'city', 'downtown', 'midtown', 'uptown', 'airport', 'campus', 'district', 'square', 'hub', 'factory', 'works', 'mill'}
+
+
 def _site_code(tok):
     s = re.sub(r'\s+', ' ', str(tok)).strip(' ,.-¦')
     return bool(s) and (bool(_SITE_WORD.match(s)) or bool(_SITE_CODE.match(s)))
@@ -787,6 +792,11 @@ def _comma_groups(piece):
         if not ch.strip(' ¦'):
             continue
         is_city = _token_kind(ch.split('¦')[0])[0] == 'city'
+        # "Cordoba, Cordoba, Spain": the same name again right after the city is its region (province, district), not a second city;
+        # the group stays one, so the typed country decides (Córdoba, Spain, not Córdoba, Argentina; 1 Dec 2026)
+        if is_city and has_city and cur and _norm(ch).strip(' ,.-¦') == _norm(cur[-1]).strip(' ,.-¦'):
+            cur.append(ch)
+            continue
         if is_city and has_city:
             groups.append(cur)
             cur, has_city = [], False
@@ -825,6 +835,10 @@ def _resolve_cached(text, fallback_text=''):
     for piece in pieces:
         kinds = [k for k in (_token_kind(t) for t in re.split(r'[,¦]', piece) if t.strip()) if k[0] != 'empty']
         if not kinds:
+            continue
+        # an office or district word that is also a town somewhere ("Bank - London (UK)": Bank, India) is a place only with a country
+        # or state in the same piece; alone it says nothing about where (1 Dec 2026)
+        if len(kinds) == 1 and kinds[0][0] == 'city' and _norm(piece).strip(' ,.-¦') in _WEAK_PLACE_WORDS:
             continue
         if all(k[0] == 'unknown' for k in kinds):
             pending.append(kinds[0][1].title())

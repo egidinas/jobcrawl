@@ -86,6 +86,13 @@ SITES = {
     'Paris | Tokyo': (None, None, 'Europe'),
     'Tokyo | Paris': (None, None, 'Japan & Asia-Pacific'),
     'USA - New York - Malta': (None, None, 'United States'),
+    # parser misreads (1 Dec): a repeated name is the city's region and the typed country decides; an office word alone is no place;
+    # Melaka is Malacca
+    'Cordoba, Cordoba, Spain': ([('Cordoba', '', 'ES')], 'Cordoba, Spain', 'Europe'),
+    'Munich, Munich, Germany': ([('Munich', 'Bavaria', 'DE')], 'Munich, Bavaria', 'Munich & Bavaria'),
+    'Bank - London (UK), United Kingdom': ([('London', '', 'GB')], 'London, United Kingdom', 'Europe'),
+    'Bank, India': ([('Bank', '', 'IN')], 'Bank, India', 'Japan & Asia-Pacific'),
+    'Melaka · Guadalajara · Malacca, Malacca, MY · Guadalajara, Jalisco, MX': ([('Malacca', '', 'MY'), ('Guadalajara', '', 'MX')], 'Malacca, Malaysia +1', 'Japan & Asia-Pacific'),
 }
 
 
