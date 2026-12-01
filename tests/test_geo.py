@@ -62,3 +62,36 @@ class GeoGoldenTest(unittest.TestCase):
 
 if __name__ == '__main__':
     sys.exit(unittest.main())
+
+
+# 1 Dec 2026 (Micron, Workday): site codes are no places, a dash part after "<place>, <country>" naming a place abroad is a site, and the
+# region comes from the PRIMARY place only (further places add facets, never move the region)
+SITES = {
+    'Fab 10N/X, Singapore': ([('', '', 'SG')], 'Singapore', 'Singapore'),
+    'Fab 10A, Singapore': ([('', '', 'SG')], 'Singapore', 'Singapore'),
+    'MSB, Singapore': ([('', '', 'SG')], 'Singapore', 'Singapore'),
+    'Taichung - Fab 16, Taiwan': ([('Taichung', '', 'TW')], 'Taichung, Taiwan', 'Japan & Asia-Pacific'),
+    'Taichung - MTB, Taiwan': ([('Taichung', '', 'TW')], 'Taichung, Taiwan', 'Japan & Asia-Pacific'),
+    'Hiroshima - Fab 15, Japan': ([('Hiroshima', '', 'JP')], 'Hiroshima, Japan', 'Japan & Asia-Pacific'),
+    'Penang, Malaysia - Grande': ([('Penang', '', 'MY')], 'Penang, Malaysia', 'Japan & Asia-Pacific'),
+    'Manassas, VA -  Fab 6': ([('Manassas', 'Virginia', 'US')], 'Manassas, Virginia', 'United States'),
+    # unchanged: two real places stay two places
+    'Munich, Germany - Berlin': ([('Munich', 'Bavaria', 'DE'), ('Berlin', 'Berlin', 'DE')], 'Munich, Bavaria +1', 'Munich & Bavaria'),
+    # the primary place decides the region; the German second place is a facet only
+    'Penang, Malaysia; Munich, Germany': ([('Penang', '', 'MY'), ('Munich', 'Bavaria', 'DE')], 'Penang, Malaysia +1', 'Japan & Asia-Pacific'),
+    'Berlin, Germany; Penang, Malaysia': ([('Berlin', 'Berlin', 'DE'), ('Penang', '', 'MY')], 'Berlin +1', 'Germany (Other)'),
+}
+
+
+class SiteCodesAndPrimaryRegionTest(unittest.TestCase):
+    def test_sites_and_primary_region(self):
+        for text, (places, label, region) in SITES.items():
+            g = geo.resolve(text)
+            self.assertEqual([(p['city'], p['state'], p['country']) for p in g['places']], places, text)
+            self.assertEqual(geo.display(g), label, text)
+            self.assertEqual(geo.region_of(g), region, text)
+
+    def test_second_place_still_counts_in_the_scopes(self):
+        g = geo.resolve('Penang, Malaysia; Munich, Germany')
+        self.assertIn('germany', geo.scopes_of(g))
+        self.assertEqual(geo.region_of(g), 'Japan & Asia-Pacific')

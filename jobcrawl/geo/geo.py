@@ -646,6 +646,18 @@ def _place(city='', state='', country='', area=''):
     return p
 
 
+# A site, building or fab code inside a location ("Fab 10N/X, Singapore", "MSB, Singapore", "Taichung - Fab 16, Taiwan", "Manassas, VA - Fab 6";
+# Micron's Workday board, 1 Dec 2026): not a place. Before, it became the city ("X", "Fab 10A", "Msb") or a second place ("+1"). A token with a
+# site word, a letters-and-digits code, or a short all-caps code that is no known place is dropped; the place around it decides.
+_SITE_WORD = re.compile(r'^(?:fab|bldg|building|site|plant|campus|hall|lab|tower|block)\b\s*\S*$', re.I)
+_SITE_CODE = re.compile(r'^(?=[A-Za-z]*\d)[A-Za-z\d]{1,6}(?:[/-][A-Za-z\d]{1,4})?$|^[A-Z]{1,4}$')
+
+
+def _site_code(tok):
+    s = re.sub(r'\s+', ' ', str(tok)).strip(' ,.-¦')
+    return bool(s) and (bool(_SITE_WORD.match(s)) or bool(_SITE_CODE.match(s)))
+
+
 def _token_kind(tok):
     """Classify one comma-separated token: ('country', code) | ('state', (cc, name)) | ('city', (city, state, cc)) | ('continent', code) | ('unknown', text)."""
     t = _norm(tok)
@@ -676,6 +688,8 @@ def _token_kind(tok):
             best = (m.start(), k)
     if best:
         return ('city', _CITY_ALIAS[best[1]])
+    if _site_code(tok):
+        return ('empty', '')
     return ('unknown', t)
 
 
@@ -797,6 +811,15 @@ def _resolve_cached(text, fallback_text=''):
     raw = re.sub(r'\bUS-([A-Z]{2})-([^()|;/]+)', lambda m: f'{m.group(2).strip()}, {m.group(1)}, USA', raw)
     raw = re.sub(r',\s*([A-Z]{2})\s+(?:USA|US|United States)\b', r', \1, USA', raw)
     raw = re.sub(r'\bUSA\s+([A-Z][\w. ]+?)\s+([A-Z]{2})\b(?!\w)', r'\1, \2, USA', raw)
+    # "Penang, Malaysia - Grande": after "<place>, <country>" a dash part without a comma of its own names a site of that place, unless it
+    # is itself a place in the same country ("Munich, Germany - Berlin" stays two places). Before, "Grande" resolved to Grande (Schleswig-
+    # Holstein) and the posting read "Penang, Malaysia +1" in the Germany region (1 Dec 2026: 39 Micron rows).
+    m = re.match(r'^(.*,\s*([^,;|/]+?))\s+-\s+([^,;|/]+)$', raw)
+    if m and _norm(m.group(2)).strip(' ,.-') in _COUNTRY_ALIAS:
+        named = _COUNTRY_ALIAS[_norm(m.group(2)).strip(' ,.-')]
+        tail = _token_kind(m.group(3))
+        if tail[0] in ('empty', 'unknown') or (tail[0] == 'city' and tail[1][2] != named):
+            raw = m.group(1)
     places, pending, lead = [], [], None
     pieces = [g for p in _split_places(raw) for g in _comma_groups(p)]
     for piece in pieces:
@@ -909,10 +932,12 @@ _MIDDLE_EAST = {'AE', 'SA', 'QA', 'IL', 'JO'}
 
 
 def region_of(geo):
-    """One of the board's regions from the explicit places (closest to Munich first), or '' when the posting names none."""
+    """One of the board's regions from the posting's PRIMARY (first-named) place, or '' when the posting names none.
+    Policy (coordinator 2026-12-01): further places add to the place facets (scopes_of, area tokens) but never move the region; before,
+    the region was the place closest to Munich among all of them, so "Penang, Malaysia" plus a German place landed in Germany (Other)."""
     if geo.get('inferred'):
         return 'Remote' if geo.get('remote') else ''
-    places = geo.get('places', [])
+    places = geo.get('places', [])[:1]
     if any(p['country'] == 'DE' and p['state'] == 'Bavaria' for p in places):
         return 'Munich & Bavaria'
     if any(p['country'] == 'DE' for p in places):
