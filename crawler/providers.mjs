@@ -2998,6 +2998,12 @@ export const providers = {
       let pages = 1;
       for (let pr = 0; pr < Math.min(pages, 60); pr++) {
         const html = await get(`https://${slug}/jobs/search?ss=1&in_iframe=1&pr=${pr}`, { json: false });
+        // A tenant that left iCIMS (or closed its portal to the public) answers 200 with only a script that sends the browser elsewhere:
+        // window.top.location.href = '<employer careers site>' (1 Dec 2026: Expleo, SYSTRA, the Viasat employee portal; same answer to a
+        // browser user agent, so no bot wall). That is a stale entry, not a provider fault: a CONFIG failure ("bad slug"), which the
+        // breaker ignores, naming where the board went; before, it was PARSE and three such tenants switched off every iCIMS board.
+        const fwd = pr === 0 && html.length < 4000 && html.match(/window\.top\.location(?:\.href)?\s*=\s*['"]([^'"]+)['"]/);
+        if (fwd && !/icims/i.test(html.replace(fwd[0], ''))) throw new Error(`icims: bad slug: the portal ${slug} forwards to ${fwd[1].replace(/\\\//g, '/')} (the board moved off iCIMS; re-profile the entry)`);
         requireMarkup(html, /icims/i, 'icims', 'iCIMS page markup');
         if (pr === 0) pages = Number(html.match(/Page \d+ of (\d+)/)?.[1] ?? 1);
         for (const card of html.split('<li class="iCIMS_JobCardItem">').slice(1)) {
