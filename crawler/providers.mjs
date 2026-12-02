@@ -1473,7 +1473,7 @@ export const providers = {
 
       const pageUrls = isNum
         ? (p) => `${base}/Jobs/1?lang=ger&page=${p + 1}`
-        : (p) => `${base}/Jobs/All?tc1152481=p${p}`;
+        : (p) => `${base}/Jobs/All?tc1152481=p${p + 1}`;   // custom-host umantis pages are 1-based: p0 and p1 are both page 1 (2 Dec: Diehl read 10 rows)
 
       for (let page = 0; page < PAGE_CAP; page++) {
         const url = pageUrls(page);
