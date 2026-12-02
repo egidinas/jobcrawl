@@ -111,7 +111,7 @@ style.textContent = `
 .atlas-method{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}.atlas-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.atlas-method>summary::-webkit-details-marker{display:none}.atlas-method .gm{max-width:70ch;margin-top:4px}
 .atlas-fields button[hidden]{display:none}.atlas-views{display:flex;gap:6px;flex-wrap:wrap}.atlas-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.atlas-ctl-l{font-size:12.5px;color:var(--muted);margin-right:2px}.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}.atlas-hide{display:none!important}.atlas-fields{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .atlas-stage{user-select:none;-webkit-user-select:none;position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
-.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}@media (pointer:coarse){.atlas-stage canvas{touch-action:pan-x pan-y}}.atlas-hint{position:absolute;left:10px;top:10px;z-index:4;max-width:60%;padding:5px 9px;border-radius:8px;background:color-mix(in srgb,var(--paper,#0b1424) 82%,transparent);color:var(--muted,#9aa6b2);font-size:12px;line-height:1.3;pointer-events:none;transition:opacity .6s}.atlas-hint.off{opacity:0}
 .atlas-stage:fullscreen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-stage:-webkit-full-screen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}.atlas-zoom button{all:unset;cursor:pointer;width:30px;height:30px;text-align:center;line-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px}.atlas-zoom button:focus-visible{outline:2px solid var(--accent)}
@@ -157,7 +157,7 @@ style.textContent = `
 .atlas-co-logo img{width:100%;height:100%;object-fit:contain;padding:2px;box-sizing:border-box}
 .atlas-co-logo.mono{background:hsl(var(--h) 42% 30%);color:#fff;font:700 11px/1 'Hanken Grotesk',system-ui,sans-serif;letter-spacing:.02em}
 .atlas-link-t{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink);padding-bottom:7px;cursor:pointer}
-.atlas-banner{position:absolute;left:8px;top:8px;z-index:3;max-width:calc(100% - 60px);box-sizing:border-box;padding:6px 30px 6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-size:12.5px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.2);overflow-wrap:anywhere}.atlas-banner[hidden]{display:none}
+.atlas-banner{position:absolute;left:8px;top:56px;z-index:3;max-width:calc(100% - 60px);box-sizing:border-box;padding:6px 30px 6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font-size:12.5px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.2);overflow-wrap:anywhere}.atlas-banner[hidden]{display:none}
 .atlas-banner-x{all:unset;cursor:pointer;position:absolute;right:6px;top:4px;width:20px;height:20px;text-align:center;line-height:20px;font-size:15px;color:var(--muted)}.atlas-banner-x:focus-visible{outline:2px solid var(--accent)}
 .atlas-pop-go{all:unset;cursor:pointer;align-self:flex-start;margin-top:4px;font-size:12.5px;padding:4px 10px;border:1px solid var(--accent-text);border-radius:12px;color:var(--accent-text)}.atlas-pop-go:focus-visible{outline:2px solid var(--accent)}
 `;
@@ -397,9 +397,9 @@ const cv = $('atlas-cv'), g = cv.getContext('2d'), css = (n, fb = '#888') => get
 const stage = cv.parentElement, fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 // the largest 900:640 box inside W x H, centred: the map is drawn in it, undistorted
 function setMap(w, h) { W = w; H = h; const u0 = Math.min(W / 900, H / 640); BW = 900 * u0; BH = 640 * u0; }
-// W x H follows the stage: the height is clamp(420 px, the window's height less 140 px, 0.62 x the width); in full screen the stage's own size
+// W x H follows the stage: the height is clamp(420 px, the window's height less 140 px, 0.62 x the width); on a phone (under 600 px wide) 58 % of the window's height (380 to 620 px); in full screen the stage's own size
 function fitView() { const w = Math.round(stage.clientWidth); if (!w) return; const full = fsEl() === stage;
-  const h = full ? Math.round(stage.clientHeight) : Math.max(420, Math.min(window.innerHeight - 140, Math.round(w * 0.62)));
+  const h = full ? Math.round(stage.clientHeight) : w < 600 ? Math.max(380, Math.min(620, Math.round(window.innerHeight * 0.58))) : Math.max(420, Math.min(window.innerHeight - 140, Math.round(w * 0.62)));
   setMap(w, Math.max(1, h)); cv.style.height = H + 'px'; }
 // a size change: relayout and redraw; the zoom and the centre stay
 // (the geography keeps its span in degrees: the panel beside the map arrives after the first draw and narrows the stage, and a deep link's
@@ -549,7 +549,7 @@ function themeFor() {
 // the display name of an employer or company on the map (labels only; the data keeps the full name): a trailing "(via ...)"
 // and a legal form at the end (GmbH, Ltd., S.A.S. ...) are dropped, repeatedly
 const LEGAL_END = /[\s,]+(gmbh\s*&\s*co\.?\s*kg|gmbh|mbh|ag|se|kg|pte\.?\s*ltd\.?|ltd\.?|limited|inc\.?|llc|s\.a\.s\.|s\.a\.|sas|sa|b\.v\.|bv|kft\.?|s\.r\.l\.|srl|oy|ab|plc)[\s,.]*$/i;
-const shortName = (name) => { const full = cleanCo(name || ''); let s = full.replace(/\s*\(via [^)]*\)\s*$/i, '').replace(/[\s,.]+$/, '');
+const shortName = (name) => { const full = cleanCo(name || ''); let s = full.replace(/\s*\(via [^)]*\)\s*$/i, '').replace(/\s*\((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+[^)]*\)\s*$/i, '').replace(/[\s,.]+$/, '');   // a source suffix, "(via X)" or "(jobs.example.com)", is not part of the name
   for (let q = 0; q < 8; q++) { const t = s.replace(LEGAL_END, '').replace(/[\s,.]+$/, ''); if (!t || t === s) break; s = t; }
   return s || full; };
 // a label is a list of lines: [{t, fs, face, alpha, color}] (fs in logical px; p is the text scale). Its box: the widest line,
@@ -1362,7 +1362,7 @@ function paintGeo(ctx, P, o) {
   // level (a view narrower than about 2 degrees) a place splits into its companies: each at a seeded angle and distance from the site (a hash of
   // the company, never a spiral or a lattice), pushed apart a few rounds so no two dots touch.
   const neonQ = [], stacks = new Map(), piles = []; geo.dotsNow = []; const viewKs = [], coTop = [];   // coTop: the candidates for a name (a single company, or the biggest of a group)
-  const inArea = (e) => { const sh = geoShapeOf(Lg, e); return sh ? geoInScope(sh.id) : coScopeOk(e); };   // inside the selected area (its own land), else phased out
+  const inArea = (e) => { const sh = geoShapeOf(Lg, e); if (sh) return geoInScope(sh.id); if (e.cc) { const sc = (cfg.scopes[st.scope] || {}).id; return sc === 'bavaria' ? e.cc === 'DE' : geoInScope(String(e.cc)); } return coScopeOk(e); };   // inside the selected area (its own land), else phased out
   const tierR = (n) => (n >= 20 ? 3.8 : n >= 5 ? 3.0 : n >= 1 ? 2.3 : 1.6) * Math.min(1.25, zd), grpR = (n) => (n >= 4 ? Math.min(16, 3.5 + 1.6 * Math.sqrt(n)) : n === 3 ? 5.0 : 4.4);   // one dot family: three tiers by open roles; a group of 2 or 3 is a slightly larger dot, a bigger group holds its count   // the company dots of this paint (x, y, r): the pills module keeps its state names clear of them
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
@@ -1499,7 +1499,7 @@ function paintGeo(ctx, P, o) {
     stage.querySelectorAll('.gp-lb, .gp-reg, .gp-pill, .gp-pin, .atlas-zoom').forEach((el) => { if (el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2) return; used.push([(r.left - cr0.left) * fx0 - 2, (r.top - cr0.top) * fx0 - 2, (r.right - cr0.left) * fx0 + 2, (r.bottom - cr0.top) * fx0 + 2]); });
     const marks = geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]]), hitB = (b0, arr) => arr.some((u) => !(b0[2] < u[0] || b0[0] > u[2] || b0[3] < u[1] || b0[1] > u[3]));
     ctx.save(); ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    const slugs = new Set(); for (const q of top) { if (shown.length >= N) break; const e = Lg.ents[q.k]; if (slugs.has(e.slug)) continue; const nm = shortName(coBy.has(e.slug) ? coBy.get(e.slug).name : e.name); ctx.font = "600 11px 'Hanken Grotesk', system-ui, sans-serif";
+    const slugs = new Set(); for (const q of top) { if (shown.length >= N) break; const e = Lg.ents[q.k]; if (slugs.has(e.slug)) continue; const nm = shortName(coBy.has(e.slug) ? coBy.get(e.slug).name : e.name); if (/[a-z]{15,}/.test(nm)) continue; ctx.font = "600 11px 'Hanken Grotesk', system-ui, sans-serif";
       const w = ctx.measureText(nm).width, rr = q.r + 3; let pick1 = null;
       for (const [dx, dy, al] of [[1, 0, 'left'], [-1, 0, 'right'], [0, -1, 'center'], [0, 1, 'center'], [1, -1, 'left'], [-1, -1, 'right'], [1, 1, 'left'], [-1, 1, 'right']]) {
         const tx = q.x + dx * (rr + (dx ? 2 : 0)), ty = q.y + dy * (rr + 8), x0 = al === 'left' ? tx : al === 'right' ? tx - w : tx - w / 2, b0 = [x0 - 2, ty - 8, x0 + w + 2, ty + 8];
@@ -2594,12 +2594,13 @@ function placePop(X, Y) { const sr = stage.getBoundingClientRect(), cr = cv.getB
   pop.style.left = l + 'px'; pop.style.top = t + 'px'; }
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; emit('escape', {}); if (sel) { hidePop(); draw(); } });
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); stopAnim(); touches.set(e.pointerId, ptr(e));
-  if (touches.size === 2) { const [a1, b1] = [...touches.values()]; pinch = { d: Math.hypot(a1[0] - b1[0], a1[1] - b1[1]), s: st.z.s }; drag = null; return; }
+  if (touches.size === 2) { const [a1, b1] = [...touches.values()]; pinch = { d: Math.hypot(a1[0] - b1[0], a1[1] - b1[1]), s: st.z.s, ax: ux((a1[0] + b1[0]) / 2), ay: uy((a1[1] + b1[1]) / 2) }; drag = null; hintOff(); return; }
   const [px, py] = ptr(e), dx = px - sx(st.lens.x), dy = py - sy(st.lens.y);
   drag = lensOn() && Math.hypot(dx, dy) <= st.size * BW + 8 ? { kind: 'lens', px, py, moved: 0 } : { kind: 'pan', px, py, cx: st.z.cx, cy: st.z.cy, moved: 0 }; });
 cv.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } touches.set(e.pointerId, ptr(e));
-  if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); iactStart(false); zoomTo(pinch.s * d / Math.max(pinch.d, 1), (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2, false); return; }
-  if (!drag) return; const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
+  if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); iactStart(false); { const s1 = Math.max(minZoom(), Math.min(maxZoom(), pinch.s * d / Math.max(pinch.d, 1))), mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2; st.z.s = s1; if (s1 <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = pinch.ax - (mx - W / 2) / (s1 * BW); st.z.cy = pinch.ay - (my - H / 2) / (s1 * BH); } draw(); } return; }   // two fingers: zoom and move, the point under the fingers' middle stays under it
+  if (!drag) return; if (e.pointerType === 'touch' && drag.kind === 'pan') return;   // one finger on a touch screen scrolls the page, it does not move the map
+  const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
   if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; iactStart(false); }
   draw(); });
 const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if (touches.size < 2) { pinch = null; resample(); } return; }
@@ -2611,7 +2612,10 @@ const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if
   if (tap) hidePop();
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
   if (moved) PF.bumpExplored(); resample(); if (moved) { computeTaste(); renderPersonas(); draw(); } };
-cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', (e) => { if (e.pointerType === 'touch' && !pinch) { touches.delete(e.pointerId); drag = null; return; } endPtr(e); });   // the browser took the finger for scrolling: nothing to redraw
+// a touch screen: a short hint on the map, gone with the first two-finger gesture or after a few seconds
+const hint = (() => { try { if (!window.matchMedia('(pointer:coarse)').matches) return null; } catch (e) { return null; } const h = document.createElement('div'); h.className = 'atlas-hint'; h.textContent = pick('One finger scrolls the page. Two fingers zoom and move the map.', 'Ein Finger scrollt die Seite. Zwei Finger zoomen und verschieben die Karte.'); stage.appendChild(h); setTimeout(() => hintOff(), 7000); return h; })();
+function hintOff() { if (hint) hint.classList.add('off'); }
 function zoomTo(s1, px, py, then = true) { const x0 = ux(px), y0 = uy(py); st.z.s = Math.max(minZoom(), Math.min(maxZoom(), s1)); if (st.z.s <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = x0 - (px - W / 2) / (st.z.s * BW); st.z.cy = y0 - (py - H / 2) / (st.z.s * BH); } if (then) resample(); else draw(); }
 function zoom(f, px = W / 2, py = H / 2) { zoomTo(st.z.s * f, px, py); }
 cv.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });      // a double click zooms; it should not select page text

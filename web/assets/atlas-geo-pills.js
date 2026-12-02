@@ -64,6 +64,7 @@ const CSS = `
  .gp-panel .gp-list,.gp-panel .gp-foot{display:none}.gp-panel.gp-open .gp-list,.gp-panel.gp-open .gp-foot{display:block}.gp-panel.gp-open{max-height:62%}
  .gp-grab{all:unset;display:block;cursor:pointer;width:100%;height:20px;position:relative}.gp-grab::after{content:'';position:absolute;left:50%;top:8px;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:var(--muted);opacity:.7}.gp-grab:focus-visible{outline:2px solid var(--accent)}
  .gp-sub{display:none}.gp-panel.gp-open .gp-sub{display:block}
+ .gp-panel:not(.gp-open) .gp-method,.gp-panel:not(.gp-open) .gp-tools{display:none}   /* collapsed: the handle and the head line only */
  .gp-head{padding:0 12px 8px;border:0}.gp-panel.gp-open .gp-head{border-bottom:1px solid var(--line)}.gp-title{font-size:14.5px}
  .gp-pill{height:24px;font-size:12px}.gp-card{width:calc(100% - 16px)}}
 @media(prefers-reduced-motion:reduce){.gp-pill,.gp-tg i,.gp-tg i::after{transition:none}}
