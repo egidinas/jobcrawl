@@ -965,7 +965,7 @@ def weld_rings(rings, tol, step, carto, carto_m, fine=None, coarse=None):
                 pieces.append((idx, 'o'))
         order = []
         for idx, kind in pieces:
-            if kind == 'c':                      # a closed arc (an enclave's border, seen from both sides): the neighbour's ring starts at another vertex; start at the smallest one
+            if kind == 'c' and len(sig[idx[0]]) > 1:   # a closed arc two shapes use (an enclave's border, seen from both sides): the neighbour's ring starts at another vertex; start at the smallest one (a ring one shape uses keeps its own start)
                 m = min(range(len(idx) - 1), key=lambda q: ks[idx[q]])
                 idx = idx[m:-1] + idx[:m]
                 idx = idx + [idx[0]]
@@ -984,11 +984,6 @@ def weld_rings(rings, tol, step, carto, carto_m, fine=None, coarse=None):
         t = fine[1] if fine and users[ck] & fine[0] else coarse[1] if coarse and users[ck] <= coarse[0] else tol
         if ck[0] == 'c':
             sm = simplify(a[:-1], t)
-            for _ in range(8):                   # an island smaller than the tolerance: a finer tolerance until it is still a ring (as far as the tiny ring has points)
-                if len(sm) >= 3 or len(a) - 1 < 3:
-                    break
-                t *= 0.5
-                sm = simplify(a[:-1], t)
             sm = np.vstack([sm, sm[:1]])
         else:
             sm = simplify_open(a, t)
