@@ -38,6 +38,8 @@ const FAMKEY = { 'Software & Data': 'software', 'IT & Cybersecurity': 'it', 'Sys
 const slugWords = (n) => { n = String(n ?? ''); return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n) ? n.replace(/-/g, ' ').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : n; };
 // "1 open role", "2 open roles"
 const rolesW = (n) => (n === 1 ? L('open role', 'offene Stelle') : L('open roles', 'offene Stellen'));
+// the shared regions (side/regions.json of the data folder: one colour per area, the same file on the role and the company atlas); missing or unusable: the map keeps its own glow
+const REG = FX && FX.loadRegions ? await FX.loadRegions(dataUrl('side/regions.json')) : null;
 const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
@@ -672,6 +674,13 @@ function fxGlow(ctx, P, vis, cn) {
       const cx = Math.round(x * TK.field.grid), cy = Math.round(y * TK.field.grid), bk = d + ':' + cx + ':' + cy; let bp = bins.get(bk);
       if (!bp) { bp = { x: cx / TK.field.grid, y: cy / TK.field.grid, d, a: 0, e: 0 }; bins.set(bk, bp); } bp.a += Math.pow(w, TK.field.weight_exp); bp.e += roles ? 0 : 1; });
     bins.forEach((bp) => pts.push({ x: bp.x, y: bp.y, d: bp.d, w: Math.pow(bp.a, 1 / TK.field.weight_exp), e: bp.e }));
+    if (REG && FX.regionsImage && famMode && (roles || COLORBY.v === 'family')) {   // the shared regions: fill in the family colour, soft seams; a company region with few companies recedes
+      const fkeys = {}, color = {}, dim = {}, nco = {}; let tot = 0;
+      (Ly.regions || []).forEach((r, d) => { const k = r && r.label ? FAMKEY[r.label[0]] : null; if (k) { fkeys[d] = k; color[k] = TK.region[k]; } });
+      if (!roles) { Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all) || weakPos(e) || (scopedNarrow() && !(cn[k] > 0))) return; const key = e.mf || fkeys[e.c1]; if (key) { nco[key] = (nco[key] || 0) + 1; tot++; } });
+        Object.keys(color).forEach((k) => { dim[k] = 0.35 + 0.65 * Math.min(1, Math.sqrt((nco[k] || 0) / Math.max(1, 0.04 * tot))); }); }
+      const img = FX.regionsImage(REG, { W, H, tx: sx, ty: sy, color, dim, pts, alpha: roles ? 0.8 : 0.72 }); fxCache.key = key; fxCache.img = img; if (location.search.indexOf('fxlog') >= 0) console.log('regions ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
+    } else {
     const six = [...count.keys()].sort((a, b) => count[b] - count[a]).slice(0, 6).filter((d) => count[d] > 0);   // the labelled families keep full brightness, the others run at region.dim
     // territories as the deck: every role family (company map: the deck's three domains), a wide KDE field (sigma x territory.sigma_scale, no size clamp), the same scale (canvas width / 1180)
     const only = [...count.keys()].filter((d) => count[d] > 0);   // a territory per category with companies or roles in view
@@ -679,6 +688,7 @@ function fxGlow(ctx, P, vis, cn) {
     const F = !roles ? { ...TK.field, glow_alpha: TK.field.glow_alpha * 0.6 } : TK.field, TT = !roles && TK.territory_company ? { ...TK.territory, ...TK.territory_company } : TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
     const res = FX.paint(fd, cols, F, { ...TT, only }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
     sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm; if (location.search.indexOf('fxlog') >= 0) console.log('fx ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
+    }
   }
   ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(fxCache.img, 0, 0, W, H); ctx.restore();
 }
