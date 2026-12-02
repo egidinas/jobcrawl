@@ -1296,7 +1296,7 @@ function paintGeo(ctx, P, o) {
   if (PA.ready) for (const s of Lg.shapes) s.roles = shapeN(s);   // the counts of the place file (the cartogram keeps geomap's)
   // the areas fade to PlaceA's floor as the clusters take over (MapLibre zoom 7.5 to 8.5 on this canvas); clusters only on the true map
   const clOn = !PILLS.on && geoLook() === 'areas' && PA.ready && trueMap && zc >= Acfg.clusterFrom, clW = clOn ? Math.max(0, Math.min(1, (zc - Acfg.clusterFrom) / (Acfg.clusterFull - Acfg.clusterFrom))) : 0, areaA = clOn ? Acfg.areaFloor + (1 - Acfg.areaFloor) * paSm(Acfg.clusterFull - zc) : 1;
-  const look = geoLook(), coMode = look === 'co' && geoUni(), bothMode = look === 'both' && geoUni(); if (coMode || bothMode) geoColAuto(Lg);
+  const look = geoLook(), coMode = look === 'co' && geoUni(), bothMode = look === 'both' && geoUni(); if (coMode || bothMode || geo.view === 'both') geoColAuto(Lg);
   const A0 = (T.glow ? 0.82 : 1) * areaA * (coMode ? 0.4 : bothMode ? 0.8 : 1), fade = geo.fade && geoUni() ? Math.min(1, (performance.now() - geo.fade.t0) / 360) : 1, wOf = (sid) => GEO.scopes[sid].box[2] - GEO.scopes[sid].box[0];
   const vw = geoUni() ? geoView() : null, covers = !!(vw && Lg.box && vw.x - vw.w / 2 >= Lg.box[0] && vw.x + vw.w / 2 <= Lg.box[2] && vw.y - vw.w * H / W / 2 >= Lg.box[1] && vw.y + vw.w * H / W / 2 <= Lg.box[3]);
   const below = !geoUni() || covers ? [] : geo.t < 0.02 ? geoLevels().filter((sid) => sid !== Lg.sid && geo.data.has(sid) && (!Lg.box || wOf(sid) > Lg.box[2] - Lg.box[0])).reverse() : [];   // none when the level covers the view
@@ -1361,7 +1361,9 @@ function paintGeo(ctx, P, o) {
   // role galaxy's supernovas), its count once it is big enough; hover names the place, the count and the top companies; a click zooms in. At city
   // level (a view narrower than about 2 degrees) a place splits into its companies: each at a seeded angle and distance from the site (a hash of
   // the company, never a spiral or a lattice), pushed apart a few rounds so no two dots touch.
-  const neonQ = [], stacks = new Map(), piles = []; geo.dotsNow = []; const viewKs = [];   // the company dots of this paint (x, y, r): the pills module keeps its state names clear of them
+  const neonQ = [], stacks = new Map(), piles = []; geo.dotsNow = []; const viewKs = [], coTop = [];   // coTop: the candidates for a name (a single company, or the biggest of a group)
+  const inArea = (e) => { const sh = geoShapeOf(Lg, e); return sh ? geoInScope(sh.id) : coScopeOk(e); };   // inside the selected area (its own land), else phased out
+  const tierR = (n) => (n >= 20 ? 3.8 : n >= 5 ? 3.0 : n >= 1 ? 2.3 : 1.6) * Math.min(1.25, zd), grpR = (n) => (n >= 4 ? Math.min(16, 3.5 + 1.6 * Math.sqrt(n)) : n === 3 ? 5.0 : 4.4);   // one dot family: three tiers by open roles; a group of 2 or 3 is a slightly larger dot, a bigger group holds its count   // the company dots of this paint (x, y, r): the pills module keeps its state names clear of them
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
   if (bothMode && TK && TK.district_scale) { ctx.save(); { const inP = new Path2D(); let nIn = 0; for (const sh of Lg.shapes) if (sh.path && geoInScope(sh.id) && sh.kind !== 'country') { inP.addPath(sh.path); nIn++; } if (nIn) ctx.clip(inP); }   // the district wash only on the selected land; everything else keeps the one opaque phased-out tone
@@ -1392,12 +1394,12 @@ function paintGeo(ctx, P, o) {
   // the areas look at the country and continent scope: the top companies of the focus as individual neon circles on top of the hubs (which stay as the quiet sum of their parts):
   // about 50 at Germany, 30 at Europe, by open roles; coincident sites spread on a sunflower
   const topLabels = [], scopeId = (cfg.scopes[st.scope] || {}).id;
-  if (false && TK && FX && look === 'areas' && geoUni() && (scopeId === 'germany' || scopeId === 'europe')) {
+  if (geo.view === 'both' && TK && look === 'areas' && geoUni() && (scopeId === 'germany' || scopeId === 'europe')) {
     const N = scopeId === 'germany' ? 50 : 30, cand = [];
     Lg.ents.forEach((e, k) => { if (e.place || !vis[k] || !(cn[k] > 0) || !domOf(e) || !coScopeOk(e)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (inBox(X0, Y0)) cand.push([k, X0, Y0]); });
     cand.sort((a, b) => cn[b[0]] - cn[a[0]]); const sp = new Map();
     cand.slice(0, N).forEach(([k, X0, Y0], i) => { const key = Math.round(X0 / 6) + ':' + Math.round(Y0 / 6), n = sp.get(key) || 0; sp.set(key, n + 1); const an = n * 2.39996, d = 5 * Math.sqrt(n);
-      const X = X0 + Math.cos(an) * d, Y = Y0 + Math.sin(an) * d; neonQ.push([k, X, Y]); if (i < 5) topLabels.push({ k, x: X, y: Y }); }); }
+      const X = X0 + Math.cos(an) * d, Y = Y0 + Math.sin(an) * d; neonQ.push([k, X, Y]); geo.dotsNow.push([X, Y, tierR(cn[k]) + 1]); coTop.push({ k, x: X, y: Y, n: cn[k], r: tierR(cn[k]), one: true }); }); }
   const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < (bothMode ? 8 : 2.2);   // Both: every company is its own circle from the Bavaria zoom (a view up to 8 degrees wide), not a count bubble
   const hh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const G0 = [...stacks.values()].map((ks) => { const e = Lg.ents[ks[0]]; return { x: sx(e.x), y: sy(e.y), ks }; }).sort((p, q) => q.ks.length - p.ks.length);
@@ -1410,18 +1412,18 @@ function paintGeo(ctx, P, o) {
   const plOf = new Map(); Lg.coAt.forEach((arr, pi) => arr.forEach((j) => plOf.set(j, pi)));
   const novas = [], logoCand = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
   geo.viewKs = viewKs; geo.viewLy = Lg;
-  const coTop = [];   // the companies view: the candidates for a name (a single company, or the biggest of a group)
-  const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = (coMode || bothMode) ? (cn[k] >= 20 ? 3.8 : cn[k] >= 5 ? 3.0 : cn[k] >= 1 ? 2.3 : 1.6) * Math.min(1.25, zd) : Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2; geo.dotsNow.push([X0, Y0, r + 1]); if ((coMode || bothMode) && on) coTop.push({ k, x: X0, y: Y0, n: cn[k], r, one: true });
+  const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = (coMode || bothMode) ? tierR(cn[k]) : Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2; geo.dotsNow.push([X0, Y0, r + 1]); if ((coMode || bothMode) && on) coTop.push({ k, x: X0, y: Y0, n: cn[k], r, one: true });
     const w = lw ? lw[k] : -1; if (w > 0) { linked.push(k); return; }
     if ((coMode || bothMode) && viewDeg < 2.2 && on) logoCand.push({ k, x: X0, y: Y0, n: cn[k] });
-    const col = coTypeCol(e), al = (on ? 0.95 : 0.75) * (w === 0 ? 0.3 : 1), key = col + '|' + on + '|' + r + '|' + al;
+    if (bothMode) { neonQ.push([k, X0, Y0]); return; }   // Both: the same dot with a faint small halo (drawn with the other circles)
+    const col = coTypeCol(e), al = (on ? 0.95 : 0.75) * (w === 0 ? 0.3 : 1) * (coMode && !inArea(e) ? 0.33 : 1), key = col + '|' + on + '|' + r + '|' + al;
     let b = dots.get(key); if (!b) dots.set(key, b = { col, on, a: al, r, p: new Path2D() }); b.p.moveTo(X0 + r, Y0); b.p.arc(X0, Y0, r, 0, 7); };
   for (const G of grps) {
     G.ks.sort((p, q) => (cn[q] || 0) - (cn[p] || 0));   // the one with most open roles first (the centre)
     if (G.ks.length === 1) { const k = G.ks[0], e = Lg.ents[k]; dotAt(k, sx(e.x), sy(e.y)); continue; }
     if (!SPLIT) { const pi = plOf.get(G.ks[0]); G.tot = G.ks.reduce((t, k) => t + (cn[k] || 0), 0); G.name = pi !== undefined ? Lg.ents[pi].name : '';
       G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = G.x - sx(e.x); e.oy = G.y - sy(e.y); e.grp = G; e.noHit = i > 0; });
-      if (coMode || bothMode) coTop.push({ k: G.ks[0], x: G.x, y: G.y, n: cn[G.ks[0]] || 0, r: Math.min(16, 3.5 + 1.6 * Math.sqrt(G.ks.length)), one: false });
+      if (coMode || bothMode) coTop.push({ k: G.ks[0], x: G.x, y: G.y, n: cn[G.ks[0]] || 0, r: grpR(G.ks.length), one: false });
       novas.push(G); continue; }
     const P = G.ks.map((k, i) => { if (!i) return [0, 0]; const s = Lg.ents[k].slug || String(k), an = hh(s) * 6.2832, d = 2.6 * zd * (2.2 + 2.0 * Math.sqrt(i)) * (0.8 + 0.4 * hh(s + '|r')); return [Math.cos(an) * d, Math.sin(an) * d]; });
     // spread the overlapping dots of a spot until no two touch (their own radii and a gap), so a dense cluster such as Munich shows every company as its own dot
@@ -1430,7 +1432,7 @@ function paintGeo(ctx, P, o) {
       if (d < want) { const m = (want - d) / 2; if (i) { P[i][0] -= dx / d * m; P[i][1] -= dy / d * m; } P[j][0] += dx / d * m * (i ? 1 : 2); P[j][1] += dy / d * m * (i ? 1 : 2); } }
     G.ks.forEach((k, i) => { const e = Lg.ents[k]; e.ox = P[i][0]; e.oy = P[i][1]; dotAt(k, sx(e.x) + e.ox, sy(e.y) + e.oy); }); }
   if (location.search.indexOf('fxlog') >= 0 && neonQ.length) { const miss = neonQ.filter(([k]) => !domOf(Lg.ents[k])).map(([k]) => Lg.ents[k].slug + '|' + (CT && CT.ids ? (CT.ids[Lg.ents[k].slug] ? 'inCT' : 'noCT') : 'CTnull')); console.warn('geo neon ' + neonQ.length + ' circles, ' + (neonQ.length - miss.length) + ' with a domain; misses ' + miss.slice(0, 12).join(', ')); }
-  if (FX && TK && neonQ.length) {   // the glow of the circles accumulates per domain and keeps its hue (atlas-fx.js, as the deck), so a dense city reads many-coloured, not white
+  if (false && FX && TK && neonQ.length) {   // (off: the glow image) the glow of the circles accumulates per domain and keeps its hue (atlas-fx.js, as the deck), so a dense city reads many-coloured, not white
     const dk = Object.keys(TK.domain).filter((k) => k !== 'none'), cols = dk.map((k) => TK.domain[k]), pts = [];
     for (const [k, X0, Y0] of neonQ) { const e = Lg.ents[k], dm = domOf(e); if (!dm) continue; pts.push({ x: X0, y: Y0, d: dk.indexOf(dm), w: Math.max(0.6, cn[k] || 0) * (srcOf(e) === 'lists' ? 0.5 : 1) * (coScopeOk(e) ? 1 : 0.25), e: 1 }); }
     if (pts.length) { const gk = ['g2', W, H, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), pts.length, Math.round(pts.reduce((t, q) => t + q.x + q.y, 0))].join('|');
@@ -1442,10 +1444,9 @@ function paintGeo(ctx, P, o) {
     if (ca > 0) { ctx.globalAlpha *= ca; for (const c of Lg.counties) { if (c.key && c.path && geoInScope(c.id)) ctx.stroke(c.path); } } ctx.restore(); }
   drawWater();
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 24);   // the soft clamp: only the 24 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
-  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
-    if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
-    const inFocus = coScopeOk(e);   // the focus is the selected place (Where); outside it the circles are context: dim, no halo, a thin ring
-    neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, !FX && inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
+  neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], on = cn[k] > 0, r = tierR(cn[k]), col = coTypeCol(e), inF = inArea(e), a = inF ? (on ? 0.95 : 0.55) : 0.3;
+    if (on && inF && qi >= haloFrom && /^#[0-9a-f]{6}$/i.test(col)) { const [r0, g0, b0] = hexRgb(col), R = r * 2.2 + 2, gd = ctx.createRadialGradient(X0, Y0, 0, X0, Y0, R); gd.addColorStop(0, `rgba(${r0},${g0},${b0},0.2)`); gd.addColorStop(1, `rgba(${r0},${g0},${b0},0)`); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X0, Y0, R, 0, 7); ctx.fill(); }   // a faint, small halo in the company's own colour (a third of the old circle's)
+    ctx.globalAlpha = a; ctx.fillStyle = col; ctx.strokeStyle = bg; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X0, Y0, r, 0, 7); ctx.fill(); ctx.stroke(); });
   if (screen && topLabels.length) {   // the ten largest named, compact two-line pills in the domain colour, none over another
     const brk = (t) => { t = String(t); if (t.length <= 14) return [t]; let b = -1, bs = 1e9; for (let i = 3; i < t.length - 3; i++) { if (t[i] !== ' ') continue; const sc = Math.abs(i - (t.length - i)); if (sc < bs) { bs = sc; b = i; } } return b < 0 ? [t] : [t.slice(0, b).trim(), t.slice(b).trim()]; };
     ctx.save(); ctx.font = '700 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1472,11 +1473,12 @@ function paintGeo(ctx, P, o) {
   // the place points: a glow, the core in the colour of its leading company's type, the count inside once it is big enough
   // the companies view: a group is sized by its companies (area ~ number), in the colour most of them have, with that number in it
   const majCol = (G) => { const n = new Map(); let best = null, bn = 0; for (const k of G.ks) { const c = coTypeCol(Lg.ents[k]), v = (n.get(c) || 0) + 1; n.set(c, v); if (v > bn) { bn = v; best = c; } } return best; };
-  for (const G of novas) { const col = coMode ? majCol(G) : coTypeCol(Lg.ents[G.ks[0]]), r = (coMode || bothMode) ? Math.min(16, 3.5 + 1.6 * Math.sqrt(G.ks.length)) : Math.min(15, (3 + 1.4 * Math.sqrt(Math.max(1, G.tot))) * zd * 0.8), R = r * 2.6, gd = coMode ? null : ctx.createRadialGradient(G.x, G.y, 0, G.x, G.y, R);
-    if (!coMode) { gd.addColorStop(0, col); gd.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.42; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(G.x, G.y, R, 0, 7); ctx.fill(); }   // the companies view: no glow (hundreds of groups)
-    ctx.globalAlpha = 0.96; ctx.fillStyle = col; ctx.strokeStyle = bg; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(G.x, G.y, r, 0, 7); ctx.fill(); ctx.stroke();
-    if (screen && (coMode ? G.ks.length >= 2 : G.tot >= 10 || G.ks.length >= 4)) { const t = String(coMode ? G.ks.length : G.tot || G.ks.length); ctx.save(); ctx.globalAlpha = 0.95; ctx.font = `700 ${Math.round(Math.max(9, Math.min(12, r * 0.95)))}px 'Hanken Grotesk', sans-serif`; ctx.textAlign = r >= 7 ? 'center' : 'left'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.fillStyle = r >= 7 ? '#fff' : ink; const tx = r >= 7 ? G.x : G.x + r + 3; ctx.strokeText(t, tx, G.y); ctx.fillText(t, tx, G.y); ctx.restore(); } }
+  for (const G of novas) { const cm = coMode || bothMode, col = cm ? majCol(G) : coTypeCol(Lg.ents[G.ks[0]]), r = cm ? grpR(G.ks.length) : Math.min(15, (3 + 1.4 * Math.sqrt(Math.max(1, G.tot))) * zd * 0.8), R = r * 2.6, gd = cm ? null : ctx.createRadialGradient(G.x, G.y, 0, G.x, G.y, R);
+    const inS = !cm || G.ks.some((k) => inArea(Lg.ents[k])); geo.dotsNow.push([G.x, G.y, r + 2]);
+    if (!cm) { gd.addColorStop(0, col); gd.addColorStop(1, 'rgba(0,0,0,0)'); ctx.globalAlpha = 0.42; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(G.x, G.y, R, 0, 7); ctx.fill(); }   // the companies views: no glow (hundreds of groups)
+    ctx.globalAlpha = (cm ? 0.92 : 0.96) * (inS ? 1 : 0.33); ctx.fillStyle = col; ctx.strokeStyle = bg; ctx.lineWidth = cm ? 1 : 1.3; ctx.beginPath(); ctx.arc(G.x, G.y, r, 0, 7); ctx.fill(); ctx.stroke();
+    if (screen && inS && (cm ? G.ks.length >= 4 : G.tot >= 10 || G.ks.length >= 4)) { const t = String(cm ? G.ks.length : G.tot || G.ks.length); ctx.save(); ctx.globalAlpha = 0.95; ctx.font = `700 ${Math.round(Math.max(8, Math.min(12, r * 0.95)))}px 'Hanken Grotesk', sans-serif`; ctx.textAlign = (r >= 7 || cm) ? 'center' : 'left'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = cm ? 0 : 3; ctx.strokeStyle = bg; ctx.fillStyle = (r >= 7 || cm) ? '#fff' : ink; const tx = (r >= 7 || cm) ? G.x : G.x + r + 3; if (!cm) ctx.strokeText(t, tx, G.y); ctx.fillText(t, tx, G.y + (cm ? 0.5 : 0)); ctx.restore(); } }
   // the clusters, over the names (as map-proto, where MapLibre draws them over the area canvas)
   const drawClusters = () => { if (!PA.circles.length) return; ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const c of PA.circles) { const col = PA.M.classRgb(c.n) || [29, 58, 110]; ctx.globalAlpha = 0.92 * clW; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.beginPath(); ctx.arc(c.x, c.y, c.r, 0, 7); ctx.fill();
@@ -1491,8 +1493,8 @@ function paintGeo(ctx, P, o) {
     gd.addColorStop(0, `rgba(${hs},${0.45 * lw[k] * Math.min(1, Math.sqrt(40 / Math.max(1, linked.length)))})`); gd.addColorStop(1, `rgba(${hs},0)`); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X0, Y0, R, 0, 7); ctx.fill();
     ctx.fillStyle = `rgb(${hs})`; ctx.beginPath(); ctx.arc(X0, Y0, r, 0, 7); ctx.fill(); }
   // the companies view: the 10 companies with most open roles in view get a plain name beside their dot or group; names are placed before anything else is laid out around them
-  if ((coMode || bothMode) && screen && !light && coTop.length) {
-    const N = W < 600 ? 8 : 10, top = coTop.filter((q) => q.n > 0).sort((p, q) => q.n - p.n).slice(0, 40), used = [[W - 56, 0, W, 180]], shown = [];
+  if ((coMode || bothMode || geo.view === 'both') && screen && !light && coTop.length) {
+    const N = W < 600 ? 8 : 10, top = coTop.filter((q) => q.n > 0 && inArea(Lg.ents[q.k])).sort((p, q) => q.n - p.n).slice(0, 40), used = [[W - 56, 0, W, 180]], shown = [];
     const cr0 = cv.getBoundingClientRect(), sr1 = stage.getBoundingClientRect(), fx0 = W / Math.max(1, cr0.width);
     stage.querySelectorAll('.gp-lb, .gp-reg, .gp-pill, .gp-pin, .atlas-zoom').forEach((el) => { if (el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2) return; used.push([(r.left - cr0.left) * fx0 - 2, (r.top - cr0.top) * fx0 - 2, (r.right - cr0.left) * fx0 + 2, (r.bottom - cr0.top) * fx0 + 2]); });
     const marks = geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]]), hitB = (b0, arr) => arr.some((u) => !(b0[2] < u[0] || b0[0] > u[2] || b0[3] < u[1] || b0[1] > u[3]));
@@ -1515,7 +1517,7 @@ function paintGeo(ctx, P, o) {
   // the frame is kept for the view tween, except on the one zoomable map (it flies live; a copy of the canvas every frame slows the zoom)
   if (o.keep && !geoUni()) { const kf = base || (base = { c: document.createElement('canvas') }); kf.c.width = ctx.canvas.width; kf.c.height = ctx.canvas.height; kf.c.getContext('2d').drawImage(ctx.canvas, 0, 0); kf.z = { ...st.z }; }
   const counts = { logos: logoCand, areas: 0, places: pl.length, companies: nCo, lens: 0, fresh: 0, clusters: PA.circles.length, tier: paTier(deg), deg, dotsOn, clOn };
-  if (!light && PA.ready && geoUni() && coMode) paNames(ctx, Lg, { deg, zc, areaA: areaA * 0.45, screen, counts, trueMap, dim: true, avoid: geo.nameBoxes || [] });
+  if (!light && PA.ready && geoUni() && coMode) paNames(ctx, Lg, { deg, zc, areaA: areaA * 0.45, screen, counts, trueMap, dim: true, avoid: (geo.nameBoxes || []).concat(geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]])) });
   else if (!light && PA.ready && geoUni() && !coMode) { if (!PILLS.on) paNames(ctx, Lg, { deg, zc, areaA, screen, counts, trueMap }); }
   else if (!light) {
     const boxes = screen ? [[W - 56, 0, W, 180]] : [], lr = st.size * BW, lcx = sx(st.lens.x), lcy = sy(st.lens.y), inl = (e) => lr > 0 && (sx(e.x) - lcx) ** 2 + (sy(e.y) - lcy) ** 2 <= lr * lr, OPP = screen ? 8 * ts : 0;
@@ -1656,7 +1658,7 @@ function pillsTick(on) { if (!PILLS.on) return; if (PILLS.mod) { PILLS.mod.tick(
 // the view's painter: the geography, or the atlas's own (roles, companies)
 const paintAny = (ctx, P, o) => (P.geo ? paintGeo(ctx, P, o) : paintMap(ctx, P, o));
 // the area panel in the geography: the shape under the lens, and the places and companies in the lens
-function renderGeoArea(pool) { const Lg = lay(), s = lensOn() ? geoShapeAt(Lg, sx(st.lens.x), sy(st.lens.y)) : null, co = pool.filter((k) => !Lg.ents[k].place), cos = co.length, n = co.reduce((t, k) => t + visibleRoles(Lg.ents[k]).length, 0);
+function renderGeoArea(pool) { const Lg = lay(), s = lensOn() ? geoShapeAt(Lg, sx(st.lens.x), sy(st.lens.y)) : null, co = pool.filter((k) => !Lg.ents[k].place), cos = new Set(co.map((k) => Lg.ents[k].slug)).size, n = co.reduce((t, k) => t + visibleRoles(Lg.ents[k]).length, 0);
   $('atlas-area').innerHTML = `<span class="atlas-note">${L('This area', 'Dieser Bereich')}</span>`
     + (s ? `<b>${esc(geoNameOf(s))}</b><span class="atlas-note">${shapeN(s).toLocaleString()} ${L('open roles with a place in it', 'offene Stellen mit Ort darin')}</span>` : lensOn() ? `<span class="atlas-note">${L('No area under the lens', 'Keine Fläche unter der Lupe')}</span>` : `<b>${L('The map in view', 'Die Karte im Blick')}</b>`)
     + `<span>${cos} ${lensOn() ? L('companies in the lens', 'Firmen in der Lupe') : L('companies in view', 'Firmen im Blick')} · ${n.toLocaleString()} ${L('open roles at them', 'offene Stellen bei ihnen')} (${L('a company\'s card lists its roles', 'die Karte einer Firma nennt ihre Stellen')})</span>`; }
@@ -1667,7 +1669,7 @@ function geoStatus(res, P) { const Lg = P.Ly, c = res.counts;
   if (!Lg.shapes.length && !Lg.ents.length) return L('There is no geography for this area in the file.', 'Für diesen Bereich gibt es in der Datei keine Geografie.');
   const link = lnk && lnk.to === 'geo' ? L(' The link lights companies only: the data does not place roles in cities.', ' Die Verknüpfung hebt nur Firmen hervor: die Daten ordnen Stellen keinen Städten zu.') : '';
   if (PA.ready && geoUni() && geoLook() === 'areas') {
-    const legend = paLegend(c.tier, c.clOn) + (c.dotsOn && c.companies ? geoLegend(Lg) : '');
+    const legend = paLegend(c.tier, c.clOn) + ((c.dotsOn && c.companies) || geo.view === 'both' ? geoLegend(Lg) : '');
     return legend + METHOD_OPEN() + L(`Areas are shaded by their open roles per 1,000 km² on one scale for every country and level (shown above): the brighter, the more; grey, none. The hue marks the country; roles known only by their country are spread evenly over it. A name carries its count; "+N country-only" counts the roles that name only a country (a figure on the country, never a point). Zoom in for states and counties; from city level the roles gather into clusters with their number, and a company is a dot where no cluster covers it${c.dotsOn ? ` (${c.companies.toLocaleString()} shown, in the colour of its company type)` : ''}. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
       `Flächen sind nach ihren offenen Stellen je 1.000 km² auf einer Skala für alle Länder und Ebenen schattiert (oben gezeigt): je heller, desto mehr; grau: keine. Der Farbton kennzeichnet das Land; Stellen nur mit Land sind gleichmäßig darüber verteilt. Ein Name trägt seine Zahl; „+N nur Land“ zählt die Stellen, die nur ein Land nennen (eine Zahl am Land, nie ein Punkt). Für Bundesländer und Kreise hineinzoomen; ab Stadtebene sammeln sich die Stellen in Gruppen mit ihrer Zahl, und eine Firma ist ein Punkt, wo keine Gruppe sie verdeckt${c.dotsOn ? ` (${c.companies.toLocaleString('de-DE')} gezeigt, in der Farbe ihres Unternehmenstyps)` : ''}. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link
       + `<span class="atlas-src">${L('Boundaries: Eurostat GISCO, NUTS 2024 counties, © EuroGeographics for the administrative boundaries; Natural Earth (public domain); place names GeoNames (CC BY 4.0).', 'Grenzen: Eurostat GISCO, NUTS-2024-Kreise, © EuroGeographics für die Verwaltungsgrenzen; Natural Earth (gemeinfrei); Ortsnamen GeoNames (CC BY 4.0).')}${WATER_CREDIT ? ' ' + WATER_CREDIT : ''}</span></div></details>`; }
@@ -1726,14 +1728,14 @@ function draw() {
   syncPills();
   if ($('atlas-colorby-ctl')) $('atlas-colorby-ctl').hidden = st.mode !== 'companies';
   if ($('atlas-look-ctl')) $('atlas-look-ctl').hidden = st.mode === 'geo';   // the geography has its own look
-  if ($('atlas-cocol-ctl')) $('atlas-cocol-ctl').hidden = st.mode !== 'geo' || !CT || (PILLS.on && geoLook() === 'areas');   // the colour of the company dots: with the pills only in the companies view
+  if ($('atlas-cocol-ctl')) $('atlas-cocol-ctl').hidden = st.mode !== 'geo' || !CT || (PILLS.on && geo.view === 'areas');   // the colour of the company dots: with the pills only in the companies view
   sizeCanvas();
   if (anim && anim.setting) { prepare(THEMES[themeFor()]); return; }   // a change of view is setting the view: its frames come from the bitmaps (see viewChange)
   if (anim && anim.light) { tweenDraw(); return; }
   if (iact && base && base.z && st.mode !== 'geo' && !geo.morph) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); blit(base, 1); return; }
   const T = THEMES[themeFor()], P = prepare(T), ff = Math.min(3, Math.max(1, Math.sqrt(st.z.s))), res = paintAny(g, P, { screen: true, names: 'few', ff, ts: 1, keep: !geo.morph, noLabels: geo.morph }), Ly = P.Ly;
   const unitEn = P.roles ? 'roles' : 'companies', unitDe = P.roles ? 'Stellen' : 'Firmen', showTaste = P.showTaste;
-  stage.classList.toggle('geo-both', !!P.geo && geoUni() && geoLook() === 'both'); placeLogos(null);   // no logo or initials discs on the map (owner 2026-12-02): every company is a dot; logos stay in the lists and cards
+  stage.classList.toggle('geo-both', !!P.geo && geoUni() && geo.view === 'both'); placeLogos(null);   // no logo or initials discs on the map (owner 2026-12-02): every company is a dot; logos stay in the lists and cards
   if (TL) tlShow(); geoBar(); buildHit(Ly); renderBanner(); if (sel && (sel.ly !== Ly || !vis[sel.k] || (Ly.ents[sel.k].hidden && !st.all))) hidePop();
   if (sel) { const e = Ly.ents[sel.k], X = sx(e.x), Y = sy(e.y); if (X < 0 || Y < 0 || X > W || Y > H) hidePop(); else placePop(X, Y); }
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }
@@ -2546,7 +2548,7 @@ function hoverCard(k, px, py) {
   const Ly = lay(), e = Ly.ents[k]; if (!e || e.place) { hcard.hidden = true; return; }
   const G = e.grp; let html;
   if (G) html = `<div class="t">${esc(G.name || pick('Overlapping companies', 'Überlappende Firmen'))}</div><div class="m">${G.ks.length} ${pick('companies', 'Firmen')} · ${(G.tot || 0).toLocaleString()} ${pick('open roles', 'offene Stellen')}</div><div class="m">${esc([...new Set(G.ks.map((q) => shortName(coBy.has(Ly.ents[q].slug) ? coBy.get(Ly.ents[q].slug).name : Ly.ents[q].name)))].slice(0, 4).join(' · '))}${new Set(G.ks.map((q) => Ly.ents[q].slug)).size > 4 ? ' …' : ''}</div><div class="m">${pick('Click to zoom in', 'Klicken zum Hineinzoomen')}</div>`;
-  else { const co = coRows[e.slug] || [], n = visibleRoles(e).length, cti = CT ? coInfo(e.slug, 'type') : null, fld = e.field || (cti ? pick(cti.label.en, cti.label.de) : '');
+  else { const co = coRows[e.slug] || [], n = visibleRoles(e).length, cti = CT ? coInfo(e.slug, 'type') : null, ff1 = ix.fields.map((f, q) => [f, e.f ? e.f[q] : 0]).filter((x) => x[1] >= 0.25).sort((a, b) => b[1] - a[1])[0], fld = ff1 ? fieldLabel(ff1[0]) : '';
     html = `<div class="t">${esc(shortName(e.name))}</div>${co[6] ? `<div class="m">${esc(co[6])}</div>` : ''}<div class="m">${n} ${n === 1 ? pick('open role', 'offene Stelle') : pick('open roles', 'offene Stellen')}</div>${fld ? `<div class="m">${esc(fld)}</div>` : ''}`; }
   hcard.innerHTML = html; hcard.hidden = false;
   const sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect(), f = cr.width / W, ox = cr.left - sr.left - stage.clientLeft, oy = cr.top - sr.top - stage.clientTop, x = ox + px * f, y = oy + py * f, pw = hcard.offsetWidth, ph = hcard.offsetHeight, sw = stage.clientWidth, sh = stage.clientHeight;
