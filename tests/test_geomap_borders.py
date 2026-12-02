@@ -209,6 +209,21 @@ class Enclave(unittest.TestCase):
         self.assertGreater(len(a), 8)
 
 
+@need
+class Islets(unittest.TestCase):
+    def test_a_ring_smaller_than_the_tolerance_stays_a_ring(self):
+        import numpy as np
+        from jobcrawl.map import geomap as g
+
+        class Ident:
+            def apply(self, p):
+                return np.asarray(p, float)
+        isle = np.array([(0.5, 0.5), (0.5005, 0.5), (0.5006, 0.5004), (0.5001, 0.5005)], float)
+        for roll in range(4):                                                          # whichever vertex the ring starts at
+            out = g.weld_rings({'isle': [np.roll(isle, roll, axis=0)]}, 0.01, 0.5, Ident(), Ident())
+            self.assertGreaterEqual(len(out['isle'][0][0]), 3, roll)
+
+
 class WaterData(unittest.TestCase):
     def test_bundle_has_the_munich_lakes_and_rivers(self):
         from jobcrawl.map import geomap as g

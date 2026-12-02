@@ -983,7 +983,13 @@ def weld_rings(rings, tol, step, carto, carto_m, fine=None, coarse=None):
     for ck, a in arcs.items():
         t = fine[1] if fine and users[ck] & fine[0] else coarse[1] if coarse and users[ck] <= coarse[0] else tol
         if ck[0] == 'c':
-            sm = simplify(a[:-1], t); sm = np.vstack([sm, sm[:1]])
+            sm = simplify(a[:-1], t)
+            for _ in range(8):                   # an island smaller than the tolerance: a finer tolerance until it is still a ring (as far as the tiny ring has points)
+                if len(sm) >= 3 or len(a) - 1 < 3:
+                    break
+                t *= 0.5
+                sm = simplify(a[:-1], t)
+            sm = np.vstack([sm, sm[:1]])
         else:
             sm = simplify_open(a, t)
         d = densify_open(sm, step)
