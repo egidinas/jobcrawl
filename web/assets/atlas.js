@@ -46,7 +46,9 @@ const regOf = (Ly) => (Ly.kind === 'companies' ? REGC || REG : REG), reglOf = (L
 const lighten = (hex, k) => { const [r, g, b] = hexRgb(hex); return '#' + [r, g, b].map((v) => Math.round(v * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join(''); };
 const ez = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };   // 0..1 eased: every zoom-dependent look is a continuous function of the zoom, never a switch
 const GEO_SHADE = { on: (() => { try { return localStorage.getItem(storageKey('atlas-geo-shade')) === '1'; } catch (e) { return false; } })() };
-const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
+let WATER_CREDIT = '';   // set when a scope file carries lakes or a water_source: the map credits then name it
+const NEON = { n: 0, cap: 1800, rMax: 14 };
+   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
 function calmDot(ctx, X, Y, n, hex, a, zt) {   // the company atlas with shared regions: small dots in three tiers by open roles, a light tint, translucent, growing only modestly with the zoom
@@ -1041,8 +1043,9 @@ function geoLayer(sid) { if (geo.lays.has(sid)) return geo.lays.get(sid);
   cos.forEach((e) => { e.spot = e.gx.toFixed(4) + ',' + e.gy.toFixed(4); });
   const coAt = new Map(); cos.forEach((c, j) => { let best = -1, bd = 0.012 ** 2; places.forEach((p, i) => { const d = (p.gx - c.gx) ** 2 + (p.gy - c.gy) ** 2; if (d < bd) { bd = d; best = i; } }); if (best >= 0) { if (!coAt.has(best)) coAt.set(best, []); coAt.get(best).push(places.length + j); } });
   const V = []; if (shapes.length) shapes.forEach((s) => s.rings.forEach((r) => r.forEach((v) => V.push(v[0], v[1], v[4] ?? (v[0] + v[2]) / 2, v[5] ?? (v[1] + v[3]) / 2, v[2], v[3])))); else [...places, ...cos].forEach((e) => V.push(e.gx, e.gy, e.hx, e.hy, e.kx, e.ky));
+  const lakes = (S.lakes || []).filter((l) => l.rings && l.rings.length && l.rings[0].length > 2); if (lakes.length || S.water_source) WATER_CREDIT = L('© OpenStreetMap contributors · Natural Earth · © BKG (VG250)', '© OpenStreetMap-Mitwirkende · Natural Earth · © BKG (VG250)');
   const rivers = (S.rivers || []).filter((r) => r.pts && r.pts.length > 1), box = S.box || (GEO.scopes[sid] || {}).box || null;
-  const Lg = { kind: 'geo', sid, shapes, counties, rivers, box, k: box && S.w ? (box[2] - box[0]) / S.w : 1, ents: [...places, ...cos], n: places.length + cos.length, coAt, nMax: Math.max(1, ...places.map((p) => p.n)), V: Float64Array.from(V), key: '', pkey: '', fit: null, rpath: null };
+  const Lg = { kind: 'geo', sid, shapes, counties, rivers, lakes, box, k: box && S.w ? (box[2] - box[0]) / S.w : 1, ents: [...places, ...cos], n: places.length + cos.length, coAt, nMax: Math.max(1, ...places.map((p) => p.n)), V: Float64Array.from(V), key: '', pkey: '', fit: null, rpath: null };
   geo.lays.set(sid, Lg); return Lg; }
 // a coordinate at t from its true (a), moderate (m) and full (k) value: 0 to 0.5 true to moderate, 0.5 to 1 moderate to full
 const geoAt = (a, m, k, t) => (t <= 0.5 ? a + (m - a) * 2 * t : m + (k - m) * (2 * t - 1));
@@ -1179,10 +1182,14 @@ function geoPaths(Lg) { const key = [geo.t, W, H, BW, BH, st.z.s, st.z.cx, st.z.
       path.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) path.lineTo(q[i], q[i + 1]); path.closePath(); s.pr.push(q); if (!big || q.length > big.length) big = q; }
     s.path = path; s.lx = s.ly = 0; s.ar = 0;
     if (big) { const [lx, ly, ar] = labelPoint(big); s.lx = lx; s.ly = ly; s.ar = ar; } }
-  // the rivers: one path per rank band (the big ones drawn a little wider); the smaller ones only once the view is narrow enough (a continent
-  // shows its big rivers, a country all of them)
-  const span = geoUni() ? 360 * geoView().w : 0, lim = 99; Lg.rspan = span;   // all ranks are in the paths; the small ones fade in with the zoom when drawn
-  Lg.rpath = [new Path2D(), new Path2D()]; for (const r of Lg.rivers) { if (r.rank > lim) continue; const P2 = Lg.rpath[r.rank <= 3 ? 0 : 1]; r.pts.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); } }
+  // the rivers: one path per band (rank <= 3 the big ones; 4 to 9 always; 10 and 11 from zoom 1.5; 12 and up from zoom 2.5); drawn in constant screen pixels
+  const rb = (r) => (r.rank <= 3 ? 0 : r.rank <= 9 ? 1 : r.rank <= 11 ? 2 : 3);
+  Lg.rpath = [new Path2D(), new Path2D(), new Path2D(), new Path2D()]; for (const r of Lg.rivers) { const P2 = Lg.rpath[rb(r)]; r.pts.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); }
+  // the lakes (when the file has them): the first ring is the shore, the others islands (even-odd); rank 1 to 3 always, 4 and 5 from zoom 1.5, 6 from zoom 3
+  Lg.lpath = [new Path2D(), new Path2D(), new Path2D()]; Lg.lname = [];
+  for (const lk of Lg.lakes || []) { const band = lk.rank <= 3 ? 0 : lk.rank <= 5 ? 1 : 2, P2 = Lg.lpath[band]; let cx = 0, cy = 0, n = 0;
+    lk.rings.forEach((r, ri) => { r.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (ri === 0) { cx += x; cy += y; n++; } if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); P2.closePath(); });
+    if (n && lk.rank <= 3 && lk.name) Lg.lname.push({ t: lk.name, x: cx / n, y: cy / n, km2: lk.km2 || 0 }); } }
 // the label point of a shape's largest ring (a flat px list): the area-weighted centroid when it lies inside the ring, else the sample of a
 // 12 x 12 grid inside the ring that is farthest from its edge (the edge's vertices, at most 64). Also the ring's on-screen area
 function labelPoint(q) { const n = q.length / 2; let A = 0, cx = 0, cy = 0, a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
@@ -1257,6 +1264,8 @@ function geoLegend(Lg) { const n = new Map(); Lg.ents.forEach((e, k) => { if (e.
     + `<span style="white-space:nowrap;margin-right:10px">${sw('currentColor')}${L('open roles (larger: more)', 'offene Stellen (größer: mehr)')}</span><span style="white-space:nowrap">${sw('currentColor', true)}${L('none open now', 'derzeit keine offen')}</span></span>`; }
 // the geography's paint: the shapes in their colours (a thin ink outline), the companies as small dots (a linked one with a halo), the places on top
 // like the stars, then the names: the shapes' first, the places' after them (in the lens first, then the biggest)
+// the zoom relative to the selected scope's whole box (1 = the scope fills the map): the lakes' and small rivers' ranks come in by it
+const geoRelZ = () => { try { const sc = cfg.scopes[st.scope], g = sc && GEO.scopes[sc.id], w = geoUni() ? geoView().w : 0; return g && g.box && w ? Math.max(1, (g.box[2] - g.box[0]) / w) : st.z.s; } catch (e) { return st.z.s; } };
 function paintGeo(ctx, P, o) {
   NEON.n = 0;
   const { Ly: Lg, T, ink, paper, lw, cn } = P, screen = o.screen, many = o.names === 'many', light = !!o.noLabels, ts = screen ? fsk() : (o.ts || 1), zf = Math.min(2.5, Math.sqrt(st.z.s)), ks = Math.max(1, W * H / (900 * 640)), zoomed = st.z.s >= 2.2;
@@ -1296,10 +1305,12 @@ function paintGeo(ctx, P, o) {
       ctx.globalAlpha = Math.min(1, a / A0) * cA(s); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;   // every level's land is opaque in its one tone: stacking looks like one level
       if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.fill(m, 'evenodd'); ctx.restore(); } else if (s.path) ctx.fill(s.path, 'evenodd'); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35 * a / A0 * areaA * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.6;
-    for (const s of sh) { if (s.edge || (!outside && below.length && !geoInScope(s.id))) continue; const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m); ctx.restore(); } else if (s.path) ctx.stroke(s.path); } };   // the district lines outside the selected area are not drawn (no detail ends at the box edge)
+    for (const s of sh) { if (s.edge || (!outside && below.length && !geoInScope(s.id))) continue; const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m); ctx.restore(); } else if (s.path) ctx.stroke(s.path); }
+    if (!outside) { ctx.globalAlpha = 0.6 * a / A0 * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.9; for (const s of sh) { if (s.key && s.path && !s.edge && geoInScope(s.id)) ctx.stroke(s.path); } } };   // the key areas (the data's key mark, if any): about 1.5 x the line, a little brighter, no glow; the district lines outside the selected area are not drawn (no detail ends at the box edge)
   const countiesOf = (L, a, outside = false) => { if (!(ca > 0) || !L.counties.length) return;
     for (const c of L.counties) { const o2 = !geoInScope(c.id); const u = paUnit(c), col = geoFill(u ? u.n : 0, o2); ctx.globalAlpha = Math.min(1, a / A0) * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
-    ctx.globalAlpha = 0.35 * a / A0 * areaA * ca * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) { if (!outside && !geoInScope(c.id)) continue; ctx.stroke(c.path); } };
+    ctx.globalAlpha = 0.35 * a / A0 * areaA * ca * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) { if (!outside && !geoInScope(c.id)) continue; ctx.stroke(c.path); }
+    if (!outside) { ctx.globalAlpha = 0.6 * a / A0 * areaA * ca; ctx.strokeStyle = ink; ctx.lineWidth = 0.75; for (const c of L.counties) { if (c.key && c.path && geoInScope(c.id)) ctx.stroke(c.path); } } };
   for (const sid of below) { const Lc = geoLayer(sid); geoSync(Lc); geoPaths(Lc); const a = sid === (geo.fade && geo.fade.from) && geo.t >= 0.02 ? A0 * (1 - fade) : A0; shapesOf(Lc, a, false, true); countiesOf(Lc, a, true); }
   shapesOf(Lg, A0 * fade, below.length > 0 && geo.t < 0.02);
   countiesOf(Lg, A0 * fade);
@@ -1311,10 +1322,15 @@ function paintGeo(ctx, P, o) {
     const vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
     for (const c of modCo) { if (!vis0(c)) continue; const col = geoFill(0, modOut); ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
     ctx.restore(); }
-  // the rivers, a thin line in a water colour (the big ones wider), for finding one's way on the map
-  if (Lg.rpath && (!XP || XP.rivers)) { const rw = Math.min(1.8, 0.8 + 0.25 * Math.log2(Math.max(1, st.z.s))) * (XP ? 0.6 : 1); const rsp = Lg.rspan || 0, small = 1 - Math.min(1, Math.max(0, (rsp - 12) / 60)), rwk = rw * 1.5; ctx.strokeStyle = T.glow ? 'rgb(110,155,205)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.globalAlpha = (T.glow ? 0.8 : 0.85) * fade * (XP ? 0.35 : 1); ctx.lineWidth = 2.2 * rwk; ctx.stroke(Lg.rpath[0]);
-    ctx.globalAlpha = (T.glow ? 0.7 : 0.8) * fade * (XP ? 0.35 : 1) * small; ctx.lineWidth = 1.2 * rwk; ctx.stroke(Lg.rpath[1]); }
+  // the lakes (data with a lakes key): a dark water tone a little lighter than the land, a thin lighter shoreline; the glow and dots are drawn over them
+  if (Lg.lpath && Lg.lakes && Lg.lakes.length && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.6) / 0.6)];
+    for (let b = 0; b < 3; b++) { if (ba[b] <= 0.02) continue; ctx.globalAlpha = 0.95 * fade * ba[b]; ctx.fillStyle = 'rgb(38,62,94)'; ctx.fill(Lg.lpath[b], 'evenodd'); ctx.globalAlpha = 0.7 * fade * ba[b]; ctx.strokeStyle = 'rgb(104,146,190)'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round'; ctx.stroke(Lg.lpath[b]); }
+    if (zz >= 1.5 && Lg.lname.length) { ctx.save(); ctx.font = "italic 500 10.5px 'Hanken Grotesk', system-ui, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,6,12,.9)'; ctx.fillStyle = 'rgb(150,190,230)'; ctx.globalAlpha = ez2((zz - 1.5) / 0.6);
+      for (const n of Lg.lname) { if (n.x < 10 || n.y < 10 || n.x > W - 10 || n.y > H - 10) continue; ctx.strokeText(n.t, n.x, n.y); ctx.fillText(n.t, n.x, n.y); } ctx.restore(); } }
+  // the rivers: thin clear lines of a calm blue in constant screen pixels (big ones about 1.8, small ones about 1); the small ranks fade in with the zoom
+  if (Lg.rpath && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, 1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.2) / 0.6)], wd = [1.8, 1.2, 1, 0.9], k = XP ? 0.6 : 1;
+    ctx.strokeStyle = T.glow ? 'rgb(104,156,214)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (let b = 3; b >= 0; b--) { if (!(ba[b] > 0.02)) continue; ctx.globalAlpha = 0.95 * fade * (XP ? 0.35 : 1) * ba[b]; ctx.lineWidth = wd[b] * k; ctx.stroke(Lg.rpath[b]); } }
   // the companies: the colour is the kind of employer (its company type, as on its card); a filled dot has open roles in the filter (larger with
   // more of them), a ring has none. One path per colour, kind and size; filled dots on top, a dark rim so they stand out on any area. The
   // linked ones (lw > 0) get a halo; the rest of a link (lw 0) is dimmed to a quarter
@@ -1606,7 +1622,7 @@ function geoStatus(res, P) { const Lg = P.Ly, c = res.counts;
     const legend = paLegend(c.tier, c.clOn) + (c.dotsOn && c.companies ? geoLegend(Lg) : '');
     return legend + METHOD_OPEN() + L(`Areas are shaded by their open roles per 1,000 km² on one scale for every country and level (shown above): the brighter, the more; grey, none. The hue marks the country; roles known only by their country are spread evenly over it. A name carries its count; "+N country-only" counts the roles that name only a country (a figure on the country, never a point). Zoom in for states and counties; from city level the roles gather into clusters with their number, and a company is a dot where no cluster covers it${c.dotsOn ? ` (${c.companies.toLocaleString()} shown, in the colour of its company type)` : ''}. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
       `Flächen sind nach ihren offenen Stellen je 1.000 km² auf einer Skala für alle Länder und Ebenen schattiert (oben gezeigt): je heller, desto mehr; grau: keine. Der Farbton kennzeichnet das Land; Stellen nur mit Land sind gleichmäßig darüber verteilt. Ein Name trägt seine Zahl; „+N nur Land“ zählt die Stellen, die nur ein Land nennen (eine Zahl am Land, nie ein Punkt). Für Bundesländer und Kreise hineinzoomen; ab Stadtebene sammeln sich die Stellen in Gruppen mit ihrer Zahl, und eine Firma ist ein Punkt, wo keine Gruppe sie verdeckt${c.dotsOn ? ` (${c.companies.toLocaleString('de-DE')} gezeigt, in der Farbe ihres Unternehmenstyps)` : ''}. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link
-      + `<span class="atlas-src">${L('Boundaries: Eurostat GISCO, NUTS 2024 counties, © EuroGeographics for the administrative boundaries; Natural Earth (public domain); place names GeoNames (CC BY 4.0).', 'Grenzen: Eurostat GISCO, NUTS-2024-Kreise, © EuroGeographics für die Verwaltungsgrenzen; Natural Earth (gemeinfrei); Ortsnamen GeoNames (CC BY 4.0).')}</span></div></details>`; }
+      + `<span class="atlas-src">${L('Boundaries: Eurostat GISCO, NUTS 2024 counties, © EuroGeographics for the administrative boundaries; Natural Earth (public domain); place names GeoNames (CC BY 4.0).', 'Grenzen: Eurostat GISCO, NUTS-2024-Kreise, © EuroGeographics für die Verwaltungsgrenzen; Natural Earth (gemeinfrei); Ortsnamen GeoNames (CC BY 4.0).')}${WATER_CREDIT ? ' ' + esc(WATER_CREDIT) : ''}</span></div></details>`; }
   return geoLegend(Lg) + METHOD_OPEN() + L(`${c.companies.toLocaleString()} companies shown. Areas are named at the level of the view (continents, countries, states, districts) with the companies in them; zoom in for finer areas. A company is a dot at its headquarters and at each branch, in the colour of its company type: filled with open roles (larger with more), a ring without. Grey areas have no open role. Drag the bar under the map to morph from the true map to the map by roles, where each area is sized by its roles. Drag the lens to sample an area; zoom with + and − or the mouse wheel.`,
     `${c.companies.toLocaleString('de-DE')} Firmen gezeigt. Flächen sind auf der Ebene der Ansicht benannt (Kontinente, Länder, Bundesländer, Kreise), mit den Firmen darin; für feinere Flächen hineinzoomen. Eine Firma ist ein Punkt an ihrem Sitz und an jedem Standort, in der Farbe ihres Unternehmenstyps: gefüllt mit offenen Stellen (größer mit mehr), ein Ring ohne. Graue Flächen haben keine offene Stelle. Die Leiste unter der Karte zieht von der echten Karte zur Karte nach Stellen, in der jede Fläche nach ihren Stellen groß ist. Die Lupe ziehen, um einen Bereich zu sehen; mit + und − oder dem Mausrad zoomen.`) + link + '</div></details>'; }
 function geoBar() { const el = $('atlas-geo'); if (el) el.hidden = st.mode !== 'geo'; }
