@@ -1188,6 +1188,7 @@ const geoShapeAt = (Lg, X, Y) => Lg.shapes.find((s) => s.pr.length && inRings(s.
 // placeRecount), grey when it has no open role (and while the place file loads)
 // the Places map's one palette: every area is the same dark blue (a step darker and flatter outside the selected scope); the density shading (open roles per km2) is an option under
 // Map options, off by default, a single-hue ramp of this palette; no per-country or amber/brown ramp
+const geoInScope = (id) => { const sc = (cfg.scopes[st.scope] || {}).id; id = String(id == null ? '' : id); return sc === 'bavaria' ? id.startsWith('DE2') : sc === 'germany' ? id.startsWith('DE') : sc === 'europe' ? CONTINENT[id.slice(0, 2)] === 'EU' && !['RU', 'BY', 'TR', 'KZ'].includes(id.slice(0, 2)) : true; };   // one rule for the selected area: its land is normal, all other land is phased out in ONE tone, inside or outside the detailed data's box
 const geoFill = (n, out) => { const b = out ? [15, 20, 30] : [27, 41, 62]; if (!GEO_SHADE.on || out || !(n > 0)) return b; const t = Math.min(1, Math.log10(1 + n) / 3.2) * 0.8, hi = [62, 122, 172]; return b.map((v, i) => Math.round(v + (hi[i] - v) * t)); };
 const geoShapeRgbOld = (s, T) => { if (XP && XP.shade) { const c = XP.shade(s); if (c) return c; } const u = paUnit(s); return u && u.rgb ? printGeoRgb(u.rgb) : (T.glow ? [26, 28, 36] : [226, 228, 234]); };
 // the open roles counted in a shape (located roles by point in polygon, from the place file); geomap's own count until the file is in
@@ -1278,21 +1279,22 @@ function paintGeo(ctx, P, o) {
     // the module's finer outline of a country: GISCO 1:1M (countries_hires) under the county zoom, else the Natural Earth one under NE_DEG
     const modPath = (s) => { if (s.kind !== 'country' || !MT || !trueMap) return null; const u = PA.n.get('country:' + s.id); if (!u) return null; if (useMod && PA.hires.has(s.id)) return u.path; return neOn && PA.ne.has(s.id) && u.nePath ? u.nePath : null; };
     const cA = (s) => (s.kind !== 'country' ? 1 : coCC.has(s.id) ? 1 - Math.max(ca, rgCC.has(s.id) ? ra : 0) : rgCC.has(s.id) ? 1 - ra : 1);
-    for (const s of sh) { const c = geoShapeRgb(s, T, outside), m = modPath(s); ctx.globalAlpha = a * cA(s) * (outside ? 0.85 : 1); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-      if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.fill(m, 'evenodd'); ctx.restore(); } else ctx.fill(s.path, 'evenodd'); }
+    for (const s of sh) { const o2 = !geoInScope(s.id); if (o2 && !outside && below.length) continue; const c = geoShapeRgb(s, T, o2), m = modPath(s);   // the tone follows the land; the current level draws only its selected land when a coarser level lies under it: no box where its data ends
+      ctx.globalAlpha = Math.min(1, a / A0) * cA(s); ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;   // every level's land is opaque in its one tone: stacking looks like one level
+      if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.fill(m, 'evenodd'); ctx.restore(); } else if (s.path) ctx.fill(s.path, 'evenodd'); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35 * a / A0 * areaA * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.6;
-    for (const s of sh) { const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m); ctx.restore(); } else ctx.stroke(s.path); } };
-  const countiesOf = (L, a, outside = false) => { if (!(ca > 0) || !L.counties.length) return; ctx.globalAlpha = a * ca;
-    for (const c of L.counties) { const u = paUnit(c), col = geoFill(u ? u.n : 0, outside); ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
-    ctx.globalAlpha = 0.35 * a / A0 * areaA * ca * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) ctx.stroke(c.path); };
+    for (const s of sh) { if (s.edge || (!outside && below.length && !geoInScope(s.id))) continue; const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m); ctx.restore(); } else if (s.path) ctx.stroke(s.path); } };   // the district lines outside the selected area are not drawn (no detail ends at the box edge)
+  const countiesOf = (L, a, outside = false) => { if (!(ca > 0) || !L.counties.length) return;
+    for (const c of L.counties) { const o2 = !geoInScope(c.id); const u = paUnit(c), col = geoFill(u ? u.n : 0, o2); ctx.globalAlpha = Math.min(1, a / A0) * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
+    ctx.globalAlpha = 0.35 * a / A0 * areaA * ca * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) { if (!outside && !geoInScope(c.id)) continue; ctx.stroke(c.path); } };
   for (const sid of below) { const Lc = geoLayer(sid); geoSync(Lc); geoPaths(Lc); const a = sid === (geo.fade && geo.fade.from) && geo.t >= 0.02 ? A0 * (1 - fade) : A0; shapesOf(Lc, a, false, true); countiesOf(Lc, a, true); }
   shapesOf(Lg, A0 * fade, below.length > 0 && geo.t < 0.02);
   countiesOf(Lg, A0 * fade);
-  if (modRg.length) { const { k, e, f } = MT, vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
+  if (modRg.length && !modOut) { const { k, e, f } = MT, vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
     for (const r of modRg) { const al = rgA(r.cc); if (!(al > 0) || !vis0(r)) continue; const col = geoFill(0, modOut); ctx.globalAlpha = A0 * fade * al; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(r.path, 'evenodd');
       ctx.globalAlpha = 0.4 * fade * al * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(r.path); }
     ctx.restore(); }
-  if (modCo.length) { const { k, e, f } = MT;
+  if (modCo.length && !modOut) { const { k, e, f } = MT;   // other countries' detail is not drawn outside a Bavaria or Germany scope: the one phased-out tone of the level below shows, no box where detail ends
     const vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
     for (const c of modCo) { if (!vis0(c)) continue; const col = geoFill(0, modOut); ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
     ctx.restore(); }
@@ -1312,15 +1314,14 @@ function paintGeo(ctx, P, o) {
   const neonQ = [], stacks = new Map(), piles = [];
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
-  if (bothMode && TK && TK.district_scale) { ctx.save(); ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (bothMode && TK && TK.district_scale) { ctx.save(); { const inP = new Path2D(); let nIn = 0; for (const sh of Lg.shapes) if (sh.path && geoInScope(sh.id) && sh.kind !== 'country') { inP.addPath(sh.path); nIn++; } if (nIn) ctx.clip(inP); }   // the district wash only on the selected land; everything else keeps the one opaque phased-out tone
+    ctx.globalCompositeOperation = 'color'; ctx.globalAlpha = 0.92; ctx.fillStyle = TK.district_scale[4]; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.6; ctx.fillStyle = TK.color.bg; ctx.fillRect(0, 0, W, H); ctx.restore(); }
   // the focus is the selected place (Where): outside it the shading is dimmed to the token's context opacity, and the focus gets a crisp outline with a faint outer glow (deck slide 3)
   if ((bothMode || look === 'areas') && geoUni() && TK && TK.focus && TK.context && (cfg.scopes[st.scope] || {}).id !== 'worldwide') {   // the focus and context apply to the areas look at the wider zooms too (Germany, Europe)
     const sc = (cfg.scopes[st.scope] || {}).id, inFocus = (sh) => { const id = String(sh.id); return sc === 'bavaria' ? id.startsWith('DE2') : sc === 'germany' ? id.startsWith('DE') : sc === 'europe' ? CONTINENT[id.slice(0, 2)] === 'EU' && !['RU', 'BY', 'TR', 'KZ'].includes(id.slice(0, 2)) : true; };   // Europe's focus leaves out Russia and Belarus (their box edge is a straight line in the data)
     const mem = Lg.shapes.filter((sh) => sh.path && inFocus(sh) && !sh.edge), oth = Lg.shapes.filter((sh) => sh.path && !inFocus(sh));
     if (mem.length && oth.length) {
       // context: desaturated (the token), then darkened to its opacity
-      ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.globalAlpha = TK.context.desaturate; for (const sh of oth) ctx.fill(sh.path); ctx.restore();
-      ctx.save(); ctx.fillStyle = TK.color.bg; ctx.globalAlpha = 1 - TK.context.opacity; for (const sh of oth) ctx.fill(sh.path); ctx.restore();
       // the district borders inside the focus: the bright lines the shading was drawn with are covered, then redrawn thin and faint (about a quarter of the outline's brightness, no glow)
       ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = TK.color.bg; ctx.globalAlpha = 0.8; ctx.lineWidth = 2.4; for (const sh of mem) ctx.stroke(sh.path);
       ctx.strokeStyle = TK.focus.outline_color; ctx.globalAlpha = 0.22; ctx.lineWidth = 0.7; for (const sh of mem) ctx.stroke(sh.path); ctx.restore();
