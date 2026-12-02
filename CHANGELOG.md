@@ -5,6 +5,16 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Places map: shared borders, finer core, key outlines, lakes** (`jobcrawl/map/geomap.py`, `geo_base.py`, `water.json`, `scripts/build_water_data.py`, tests `tests/test_geomap_borders.py`).
+  The shared place module's county file (`levels_l3.json`) is simplified county by county, so neighbouring districts no longer shared border vertices and the
+  map showed thin wedges between them (the overlay counties were additionally simplified ring by ring). Counties now come from the BKG's VG250 outlines
+  (`geo_base.load_vg250`; GISCO 1:1M where VG250 is unavailable), which share every border vertex; the districts and the overlay counties go through one
+  `weld_rings` call, so a border between two areas is one polyline used by both and triple points stay. Arcs of the Munich planning region and of Augsburg,
+  Nuremberg and Ingolstadt use a finer tolerance (`CORE_FINE`), the neighbours share those arcs. Output rows of the city of Munich, the Munich county, Augsburg,
+  Nuremberg and Ingolstadt carry `"key": 1`. New output key `lakes` (named polygons with rank and km2, own layer) and, in the Bavaria scope, the small rivers
+  (Isar, Amper, Wuerm, Loisach, Lech, Regnitz, Altmuehl, Mangfall; ranks 9 to 12). Sources: Natural Earth (public domain), OpenStreetMap (ODbL, credit
+  "(c) OpenStreetMap contributors"), BKG VG250 (dl-de/by-2-0, "(c) BKG"); recorded in the scope file's `water_source`.
+
 - **paginated_list `json_from_html`** (`crawler/providers-generic.mjs`): a JSON list embedded in a server-rendered page, `"next_data"` (Next.js `__NEXT_DATA__`) or a regex with one capture group. Reads Ectro Space's careers page (79 roles). WordPress REST job lists (`wp-json/wp/v2/job-listings`) and server-rendered HTML lists already fit `paginated_list`; tests in `crawler/tests/provider-readers-20261202.test.mjs`.
 - **Policy: Dayforce `/api/auth/csrf`** (`crawler/policy.mjs`): the anonymous anti-forgery token endpoint of jobs.dayforcehcm.com is not a login page; the Dayforce reader was refused before its first request.
 

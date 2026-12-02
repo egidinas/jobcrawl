@@ -57,6 +57,15 @@ SIMPLIFY = 0.0003           # Douglas-Peucker tolerance, in units of the longer 
 RING_MIN = 0.000005         # rings smaller than this share of the extent are dropped (islets; never a shape's largest ring, never a hole); a world map keeps islands of about 5,000 km2
 VALID_STEP = 0.25           # cells: edges are cut this finely before the areas are measured
 OUT_STEP = 2.0              # cells: output edges are cut this finely before the transform (the transform bends them)
+COUNTY_TOL_DEG = 0.004      # counties' own tolerance in degrees (the resolution the shared place module's county file had): the arcs between counties only; those that touch a state or a country keep SIMPLIFY
+CORE_FINE = 2.0             # the core areas' borders are simplified with SIMPLIFY / CORE_FINE (a district scope only; the neighbours outside the core share those arcs)
+CORE_IDS = frozenset(['DE212', 'DE21H', 'DE217', 'DE218', 'DE21A', 'DE21B', 'DE21C', 'DE21E', 'DE21L',     # the Munich planning region: city, county, Dachau, Ebersberg, Erding, Freising, Fuerstenfeldbruck, Landsberg, Starnberg
+                      'DE271', 'DE254', 'DE211'])                                                              # Augsburg, Nuremberg, Ingolstadt (cities)
+KEY_AREAS = {'DE212': 1, 'DE21H': 1, 'DE271': 1, 'DE254': 1, 'DE211': 1}     # key outlines the page draws a little stronger: the output row's 'key' is 1 (the city of Munich, the Munich county, Augsburg, Nuremberg, Ingolstadt)
+WATER_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'water.json')       # lakes and small rivers (scripts/build_water_data.py)
+LAKE_MIN_KM2 = {'world': 8000.0, 'europe': 1000.0, 'states': 10.0, 'districts': 0.0}      # the smallest lake drawn per level of detail
+LAKE_FINE = 2.0             # a district scope's lakes are simplified with SIMPLIFY / LAKE_FINE
+LAKE_RING_MIN = 0.0000002   # lake rings (and islands) smaller than this share of the extent are dropped
 DEC = 5                     # decimals of the output positions (rings, rivers, places, companies): the web view zooms in on the extent
 WORLD = (-180.0, -60.0, 180.0, 80.0)
 EUROPE = (-25.0, 34.0, 45.0, 72.0)
@@ -664,17 +673,31 @@ def read_levels(path, cc='DE'):
 def nuts3_shapes(sh, counties, log=print):
     """A scope's shapes with the German counties from the shared NUTS3 file: a district scope's own districts (geo_base's NUTS 2021 1:1M) are
     replaced by the shared file's counties of the same state (the cartogram then runs on them), and every other German county becomes an overlay
-    (drawn over its state by the page at county zoom; not part of the cartogram). Returns (shapes, overlay)."""
+    (drawn over its state by the page at county zoom; not part of the cartogram). Returns (shapes, overlay).
+    The shared file's outlines are each simplified on their own (0.004 degrees), so two neighbours no longer share their border vertices; where geo_base
+    returned the county at 1:1M too (sh['nuts3'], same NUTS code) the county keeps the shared file's id and name but takes that geometry, in which
+    neighbours do share every border vertex, and weld_rings then simplifies each border once."""
     if not counties:
         return sh, []
+    raw = sh.get('nuts3') or {}
+    n_raw = 0
+
+    def fine(c):
+        nonlocal n_raw
+        if c['id'] in raw:
+            n_raw += 1
+            return dict(c, rings=raw[c['id']])
+        return c
     own = [s for s in sh['states'] if s.get('kind') == 'district']
     prefixes = {s['id'][:3] for s in own}
     parent = own[0].get('parent') if own else None
     if own:
-        mine = [dict(c, parent=parent) for c in counties if c['id'][:3] in prefixes]
+        mine = [dict(fine(c), parent=parent) for c in counties if c['id'][:3] in prefixes]
         sh = dict(sh, states=[s for s in sh['states'] if s.get('kind') != 'district'] + mine)
         log(f'  NUTS3: {len(own)} districts of {sorted(prefixes)} replaced by {len(mine)} counties of the shared file')
-    overlay = [c for c in counties if c['id'][:3] not in prefixes]
+    overlay = [fine(c) for c in counties if c['id'][:3] not in prefixes]
+    if raw:
+        log(f'  NUTS3: {n_raw} of {len(counties)} counties drawn from the 1:1M outlines with shared borders (the rest from the shared file)')
     return sh, overlay
 
 
@@ -887,11 +910,14 @@ def densify_open(pts, step):
     return np.vstack(out)
 
 
-def weld_rings(rings, tol, step, carto, carto_m):
+def weld_rings(rings, tol, step, carto, carto_m, fine=None, coarse=None):
     """{shape id: [(simplified ring, dense ring, cartogram positions, moderate positions)]} with the borders two shapes have in common kept as ONE line.
     Every ring is cut into arcs at the points where the set of shapes using its edges changes (a border shared with a neighbour, a stretch with none, a
     triple point); each distinct arc is simplified, cut finely and warped once, and both neighbours are built from that same line. Simplifying each ring
-    on its own keeps different points along a common border, and the two outlines then come apart; the warp itself moves equal points equally."""
+    on its own keeps different points along a common border, and the two outlines then come apart; the warp itself moves equal points equally.
+    fine: (shape ids, tolerance): an arc used by one of these shapes is simplified with that finer tolerance (the neighbours outside the set share the
+    arc, so nothing comes apart; the ends of every arc, the triple points, are kept at any tolerance). coarse: (shape ids, tolerance): an arc that only
+    these shapes use takes that tolerance (the counties' own, coarser one); an arc that any other shape uses keeps tol."""
     Q = 1e5
     key = lambda p: (int(round(p[0] * Q)), int(round(p[1] * Q)))
     prep, uses = {}, {}
@@ -910,7 +936,7 @@ def weld_rings(rings, tol, step, carto, carto_m):
             prep[(sid, ri)] = (np.array(pts), ks)
             for a, b in zip(ks, ks[1:] + ks[:1]):
                 uses.setdefault(frozenset((a, b)), set()).add(sid)
-    arcs, plan = {}, {}
+    arcs, plan, users = {}, {}, {}
     for rk, (pts, ks) in prep.items():
         n = len(ks)
         sig = [frozenset(uses[frozenset((ks[i], ks[(i + 1) % n]))]) for i in range(n)]
@@ -936,14 +962,16 @@ def weld_rings(rings, tol, step, carto, carto_m):
             if ck not in arcs:
                 a = np.array([pts[i] for i in idx])
                 arcs[ck] = a[::-1].copy() if rev else a
+                users[ck] = sig[idx[0] if idx[0] < n else 0]
             order.append((ck, rev))
         plan[rk] = order
     done = {}
     for ck, a in arcs.items():
+        t = fine[1] if fine and users[ck] & fine[0] else coarse[1] if coarse and users[ck] <= coarse[0] else tol
         if ck[0] == 'c':
-            sm = simplify(a[:-1], tol); sm = np.vstack([sm, sm[:1]])
+            sm = simplify(a[:-1], t); sm = np.vstack([sm, sm[:1]])
         else:
-            sm = simplify_open(a, tol)
+            sm = simplify_open(a, t)
         d = densify_open(sm, step)
         done[ck] = (sm, d, carto.apply(d), carto_m.apply(d))
     out = {}
@@ -1112,7 +1140,7 @@ def river_rows(frame, rivers, carto, carto_m, log=print):
             continue
         for line in r['lines']:
             for piece in clip_line(ring_xy(frame, line), frame.w, frame.h):
-                sm = simplify_open(piece, SIMPLIFY)
+                sm = simplify_open(piece, r.get('tol', SIMPLIFY))
                 d = densify_open(sm, OUT_STEP / GRID)
                 if len(d) < 2:
                     continue
@@ -1124,31 +1152,75 @@ def river_rows(frame, rivers, carto, carto_m, log=print):
     return rows
 
 
-def overlay_rows(frame, overlay, carto, carto_m):
-    """The overlay counties of a scope (see nuts3_shapes) in the scope's plane: rings cut to the extent, simplified, cut finely and moved by the
-    scope's two maps, as the shapes' rings ([x, y, cx, cy, mx, my]). A county outside the extent is left out."""
-    rows, cell = [], 1.0 / GRID
+def overlay_rows(frame, overlay, welded):
+    """The overlay counties of a scope (see nuts3_shapes) in the scope's plane: the rings weld_rings built for them (the (x, y, cx, cy, mx, my) of ring i of
+    county c is welded[('ov', c id)][i]): borders in common with a neighbouring county or district are the same line in both. A county outside the extent
+    is left out."""
+    rows = []
     for c in overlay:
         out_rings = []
-        for r in c['rings']:
+        for sm, d, cc_, mm in welded.get(('ov', c['id']), []):
+            if len(sm) < 3 or poly_area(sm) < RING_MIN * frame.w * frame.h:
+                continue
+            out_rings.append([[round(float(d[i, 0]), DEC), round(float(d[i, 1]), DEC), round(float(cc_[i, 0]), DEC), round(float(cc_[i, 1]), DEC),
+                               round(float(mm[i, 0]), DEC), round(float(mm[i, 1]), DEC)] for i in range(len(d))])
+        if out_rings:
+            row = {'id': c['id'], 'name': c['name'], 'de': c.get('de', c['name']), 'kind': 'county', 'rings': out_rings}
+            if c['id'] in KEY_AREAS:
+                row['key'] = KEY_AREAS[c['id']]
+            rows.append(row)
+    return rows
+
+
+def read_water(path=None):
+    """The bundled water file ({'source', 'lakes': [{'name', 'km2', 'src', 'rings'}], 'rivers': [{'name', 'rank', 'lines'}]}); {} when it is not there."""
+    path = path or WATER_FILE
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding='utf-8') as fh:
+        return json.load(fh)
+
+
+def lake_rank(km2):
+    """1 (500 km2 and more) to 6 (under 1 km2): the page draws the higher ranks first and the lower only when zoomed in."""
+    return 1 if km2 >= 500 else 2 if km2 >= 100 else 3 if km2 >= 20 else 4 if km2 >= 5 else 5 if km2 >= 1 else 6
+
+
+def lake_rows(frame, lakes, carto, carto_m, detail, log=print):
+    """The lakes of an extent as the output's 'lakes': [{'name', 'rank', 'km2', 'rings': [[x, y, cx, cy, mx, my], ...]}], the first ring of a row the shore and
+    the others islands (fill with the even-odd rule), moved by the scope's two maps like the outlines. Their own layer, simplified on their own
+    (SIMPLIFY, a district scope SIMPLIFY / LAKE_FINE); only lakes of at least LAKE_MIN_KM2[detail] km2."""
+    cell = 1.0 / GRID
+    tol = SIMPLIFY / LAKE_FINE if detail == 'districts' else SIMPLIFY
+    least = LAKE_MIN_KM2.get(detail, 0.0)
+    rows = []
+    for lk in lakes:
+        if lk['km2'] < least:
+            continue
+        out_rings = []
+        for r in lk['rings']:
             q = clip_box(ring_xy(frame, r), frame.w, frame.h)
             if len(q) < 3:
                 continue
-            sm = simplify(q, SIMPLIFY)
-            if len(sm) < 3 or poly_area(sm) < RING_MIN * frame.w * frame.h:
+            sm = simplify(q, tol)
+            if len(sm) < 3 or poly_area(sm) < LAKE_RING_MIN * frame.w * frame.h:
                 continue
             d = densify(sm, OUT_STEP * cell)
             cc_, mm = carto.apply(d), carto_m.apply(d)
             out_rings.append([[round(float(d[i, 0]), DEC), round(float(d[i, 1]), DEC), round(float(cc_[i, 0]), DEC), round(float(cc_[i, 1]), DEC),
                                round(float(mm[i, 0]), DEC), round(float(mm[i, 1]), DEC)] for i in range(len(d))])
         if out_rings:
-            rows.append({'id': c['id'], 'name': c['name'], 'de': c.get('de', c['name']), 'kind': 'county', 'rings': out_rings})
+            rows.append({'name': lk['name'], 'rank': lake_rank(lk['km2']), 'km2': round(lk['km2'], 2), 'rings': out_rings})
+    log(f'  {len(rows)} lakes ({sum(len(r) for q in rows for r in q["rings"])} points)')
     return rows
 
 
-def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, rivers=(), overlay=()):
-    """The map of one scope: shapes, places, companies and rivers with their true and cartogram positions, and the validation."""
+def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, rivers=(), overlay=(), lakes=None):
+    """The map of one scope: shapes, places, companies, rivers and lakes with their true and cartogram positions, and the validation.
+    lakes: None reads the bundled water file (water.json); () draws none."""
     frame = Frame(box, kx)
+    detail = geo_base.detail_of(scope) if scope.get('match') else 'states'
+    water = read_water() if lakes is None else {'lakes': list(lakes)}
     names = {s['id']: s for s in shapes['countries'] + shapes['states']}
     rings = {}                                    # id -> the shape's rings cut to the extent (full resolution)
     for s in names.values():
@@ -1216,7 +1288,17 @@ def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, 
             f'moderate {area_m[sid] / total_area_m:7.2%}  ({names[sid]["name"]})')
     # the output: simplified rings, cut finely (the transform bends them), with their true and cartogram positions
     out_shapes = []
-    welded = weld_rings(rings, SIMPLIFY, OUT_STEP * cell, carto, carto_m)         # borders in common stay one line, before and after the warp
+    ov_rings = {}                                                                 # the overlay counties join the weld: their borders with each other and with the districts are shared too
+    for c in overlay:
+        rs = [clip_box(ring_xy(frame, r), frame.w, frame.h) for r in c['rings']]
+        rs = [r for r in rs if len(r) >= 3]
+        if rs:
+            ov_rings[('ov', c['id'])] = rs
+    core = CORE_IDS & set(rings) if detail == 'districts' else set()
+    county_ids = {sid for sid in rings if names[sid].get('kind') == 'district'} | set(ov_rings)
+    welded = weld_rings({**rings, **ov_rings}, SIMPLIFY, OUT_STEP * cell, carto, carto_m,
+                        fine=(core, SIMPLIFY / CORE_FINE) if core else None,
+                        coarse=(county_ids, max(SIMPLIFY, COUNTY_TOL_DEG * frame.deg)) if county_ids else None)        # borders in common stay one line, before and after the warp
     for sid in rings:
         out_rings = []
         parts = welded.get(sid, [])
@@ -1236,6 +1318,8 @@ def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, 
                 row['de'] = sh['de']
             if sh.get('parent'):
                 row['parent'] = sh['parent']
+            if sid in KEY_AREAS:
+                row['key'] = KEY_AREAS[sid]
             out_shapes.append(row)
     out_places = []
     if inside_places:
@@ -1246,8 +1330,13 @@ def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, 
                    'cx': round(float(cx), DEC), 'cy': round(float(cy), DEC), 'mx': round(float(mx), DEC), 'my': round(float(my), DEC)}
             row.update({kk: rec[kk] for kk in ('pr', 'sid', 'uid', 'city', 'n3') if rec.get(kk)})   # precision of the point; a site's id, employer and city; a county's NUTS3 code
             out_places.append(row)
+    osm_rivers = [dict(r, detail=True, tol=SIMPLIFY) for r in (water.get('rivers') or [])] if detail == 'districts' else []
+    if osm_rivers:                                                                  # close zoom: the small rivers of the OSM file replace the Natural Earth lines of the same name
+        names = {r['name'] for r in osm_rivers}
+        rivers = [r for r in rivers if r['name'] not in names] + osm_rivers
     out_rivers = river_rows(frame, rivers, carto, carto_m, log)
-    out_counties = overlay_rows(frame, overlay, carto, carto_m) if overlay else []
+    out_counties = overlay_rows(frame, overlay, welded) if overlay else []
+    out_lakes = lake_rows(frame, water.get('lakes') or [], carto, carto_m, detail, log)
     if overlay:
         log(f'  {len(out_counties)} overlay counties (NUTS3) in the extent')
     out_companies = []
@@ -1272,6 +1361,9 @@ def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, 
            'moderate': {'error': round(res_m['error'], 4), 'method': method_m, 'mix': MODERATE}}
     if out_counties:
         out['counties'] = out_counties
+    if out_lakes or osm_rivers:
+        out['lakes'] = out_lakes
+        out['water_source'] = water.get('source') or {}
     return out
 
 

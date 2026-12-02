@@ -147,6 +147,11 @@ def snap_borders(countries, states, tol=0.3, step=0.01):
 # (Version 2 of the cartogram: each level one step finer than before, 20M -> 10M, 10M -> 3M, 3M -> 1M for the Laender and the districts.)
 GISCO = 'https://gisco-services.ec.europa.eu/distribution/v2/'
 NE_COUNTRIES_50M = 'ne_50m_admin_0_countries.geojson'   # fills in the countries GISCO leaves out
+VG250_FILE = 'vg250_krs.geojson'
+VG250_URL = ('https://sgx.geodatenzentrum.de/wfs_vg250?service=WFS&version=2.0.0&request=GetFeature&typeNames=vg250:vg250_krs&outputFormat=application/json'
+             '&srsName=EPSG:4326&cql_filter=gf%3D4')       # Germany's counties (land part) from the BKG's administrative areas 1:250,000
+
+
 GISCO_ISO = {'EL': 'GR', 'UK': 'GB'}                     # GISCO's country codes that differ from ISO 3166-1 alpha-2
 
 
@@ -160,6 +165,33 @@ def _fetch_url(cache, url, log):
             out.write(r.read())
         os.replace(path + '.part', path)
     return path
+
+
+def load_vg250(cache, log=print):
+    """{NUTS code: [[(lon, lat), ...], ...]} of Germany's counties from the BKG's VG250 (1:250,000; (c) GeoBasis-DE / BKG, dl-de/by-2-0), cached as VG250_FILE and
+    downloaded into the cache when it is missing. Neighbouring counties share their border vertices, and the outlines are about 5 times as detailed as GISCO's
+    1:1M ones (the city of Munich: 529 points against 114). {} when it cannot be had (the callers keep GISCO's counties)."""
+    path = os.path.join(cache, VG250_FILE)
+    try:
+        if not os.path.exists(path):
+            os.makedirs(cache, exist_ok=True)
+            log(f'downloading {VG250_FILE} (BKG VG250 counties) ...')
+            req = urllib.request.Request(VG250_URL, headers={'User-Agent': 'jobcrawl-geomap'})
+            with urllib.request.urlopen(req, timeout=300) as r, open(path + '.part', 'wb') as out:
+                out.write(r.read())
+            os.replace(path + '.part', path)
+        with open(path, encoding='utf-8') as fh:
+            feats = json.load(fh)['features']
+    except (OSError, ValueError, KeyError) as e:
+        log(f'VG250 counties not available ({e}); GISCO 1:1M counties stay')
+        return {}
+    out = {}
+    for f in feats:
+        code = (f.get('properties') or {}).get('nuts')
+        rings = _rings(f.get('geometry') or {'type': ''})
+        if code and rings:
+            out.setdefault(code, []).extend(rings)
+    return out
 
 
 def detail_of(scope):
@@ -205,6 +237,8 @@ def load_scope(cache, scope, state_country='DE', log=print):
     except Exception as e:   # optional: without it a missing country stays missing
         log(f'  Natural Earth countries not read ({e}); countries missing from GISCO stay missing')
     states = []
+    nuts3 = {}
+    vg = load_vg250(cache, log) if 'DE' in stc and level in ('states', 'districts') else {}
     if stc:
         en_of = {}                                         # the German name of a state (NUTS) -> its English name, from the Natural Earth state names
         with open(_fetch(cache, STATES_FILE, log), encoding='utf-8') as fh:
@@ -226,18 +260,23 @@ def load_scope(cache, scope, state_country='DE', log=print):
             if rings:
                 states.append({'id': p['NUTS_ID'], 'cc': p['CNTR_CODE'], 'name': en_of.get(p.get('NAME_LATN')) or p.get('NAME_LATN'), 'de': p.get('NAME_LATN'),
                                'match': [n for n in (p.get('NAME_LATN'), p.get('NUTS_NAME')) if n], 'kind': 'state', 'rings': rings})
-        if keep:
+        if level in ('states', 'districts'):                  # the counties (Europe and the world scopes have no use for them)
             with open(_fetch_url(cache, f'{GISCO}nuts/geojson/NUTS_RG_{nres}_2021_4326_LEVL_3.geojson', log), encoding='utf-8') as fh:
                 for f in json.load(fh)['features']:
                     p = f['properties']
-                    if p['NUTS_ID'].startswith(keep):
-                        rings = _rings(f['geometry'])
-                        if rings:
-                            nm = _district_name(p.get('NAME_LATN'))
-                            states.append({'id': p['NUTS_ID'], 'cc': p['CNTR_CODE'], 'name': nm, 'de': nm, 'match': [p.get('NAME_LATN') or nm], 'kind': 'district',
-                                           'parent': scope['match'].get('admin1'), 'rings': rings})
+                    if p.get('CNTR_CODE') not in stc:
+                        continue
+                    rings = _rings(f['geometry'])
+                    if not rings:
+                        continue
+                    rings = vg.get(p['NUTS_ID']) or rings        # the BKG's 1:250,000 outline of a German county, else GISCO's 1:1M one; either way neighbours share their border vertices
+                    nuts3[p['NUTS_ID']] = rings
+                    if keep and p['NUTS_ID'].startswith(keep):
+                        nm = _district_name(p.get('NAME_LATN'))
+                        states.append({'id': p['NUTS_ID'], 'cc': p['CNTR_CODE'], 'name': nm, 'de': nm, 'match': [p.get('NAME_LATN') or nm], 'kind': 'district',
+                                       'parent': scope['match'].get('admin1'), 'rings': rings})
     log(f'shapes for scope {scope["id"]} ({level}, countries 1:{cres}): {len(countries)} countries, {len(states)} states/districts')
-    return {'countries': countries, 'states': states, 'unmatched': []}
+    return {'countries': countries, 'states': states, 'unmatched': [], 'nuts3': nuts3}
 
 
 # ---- Natural Earth rivers (optional: rivers are drawn when the files are there, and the build goes on without them) -----------------------------------
