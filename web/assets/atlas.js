@@ -1627,6 +1627,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
 const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), scopeId: () => (cfg.scopes[st.scope] || {}).id || '', viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
   dots: () => geo.dotsNow || [],
+  coColor: (slug) => { const e = coBy.get(slug), dm = e && TK ? domOf(e) : null; return dm ? TK.domain[dm] : null; },
   project: (lon, lat, cc) => geoProject(lon, lat, cc),   // cc: the country the point belongs to (keeps it on that country's land under a distortion)
   center: () => { const v = geoView(); return [v.x * 360 - 180, 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * v.y)))]; },
   fly: (lon, lat, deg, instant) => { const F = geoFrame(), r = lat * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2, z1 = { s: Math.min(maxZoom(), 360 * W / (F.p * deg)), cx: 0.5 + (wx - F.mx) * F.p / BW, cy: 0.5 + (wy - F.my) * F.p / BH };
@@ -1687,6 +1688,7 @@ function fitGeo() { if (geoUni() && !geoTouched) { const hv = geoHashView(); if 
 // none over another; a click opens the company's card
 let logoLayer = null; const logoEls = new Map();
 function placeLogos(list) {
+  if (!logoLayer && !list) return;   // nothing was ever placed: no layer, no image request
   if (!logoLayer) { logoLayer = document.createElement('div'); logoLayer.className = 'atlas-logos'; stage.appendChild(logoLayer); }
   const keep = new Set(), Ly = lay();
   if (list && list.length && st.mode === 'geo') {
@@ -1712,7 +1714,7 @@ function draw() {
   if (iact && base && base.z && st.mode !== 'geo' && !geo.morph) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); blit(base, 1); return; }
   const T = THEMES[themeFor()], P = prepare(T), ff = Math.min(3, Math.max(1, Math.sqrt(st.z.s))), res = paintAny(g, P, { screen: true, names: 'few', ff, ts: 1, keep: !geo.morph, noLabels: geo.morph }), Ly = P.Ly;
   const unitEn = P.roles ? 'roles' : 'companies', unitDe = P.roles ? 'Stellen' : 'Firmen', showTaste = P.showTaste;
-  stage.classList.toggle('geo-both', !!P.geo && geoUni() && geoLook() === 'both'); placeLogos(P.geo && !geo.morph ? res.counts && res.counts.logos : null);
+  stage.classList.toggle('geo-both', !!P.geo && geoUni() && geoLook() === 'both'); placeLogos(null);   // no logo or initials discs on the map (owner 2026-12-02): every company is a dot; logos stay in the lists and cards
   if (TL) tlShow(); geoBar(); buildHit(Ly); renderBanner(); if (sel && (sel.ly !== Ly || !vis[sel.k] || (Ly.ents[sel.k].hidden && !st.all))) hidePop();
   if (sel) { const e = Ly.ents[sel.k], X = sx(e.x), Y = sy(e.y); if (X < 0 || Y < 0 || X > W || Y > H) hidePop(); else placePop(X, Y); }
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }

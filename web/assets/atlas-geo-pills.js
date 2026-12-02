@@ -83,7 +83,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function init(api) {
   const { stage, PA, L } = api, de = () => api.isDe();
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-  const S = { hn: true, logos: true, pin: null, key: null, t0: performance.now(), pins: [], status: null, statusP: null, lastHash: '', level: '', geo: null, rec: null, open: false, hashApplied: false };
+  const S = { hn: true, logos: false, pin: null, key: null, t0: performance.now(), pins: [], status: null, statusP: null, lastHash: '', level: '', geo: null, rec: null, open: false, hashApplied: false };
 
   // ---- the layer, the card and the panel
   const layer = document.createElement('div'); layer.className = 'gp-layer'; layer.setAttribute('role', 'group'); layer.setAttribute('aria-label', api.pick('Places and companies', 'Orte und Firmen'));
@@ -91,11 +91,11 @@ export function init(api) {
   stage.appendChild(layer); layer.appendChild(card);
   const panel = document.createElement('section'); panel.className = 'gp-panel'; panel.setAttribute('aria-label', api.pick('Region summary and list', 'Region und Liste'));
   panel.innerHTML = `<button type="button" class="gp-grab" aria-label="${esc(api.pick('Show or hide the list', 'Liste ein- oder ausblenden'))}" aria-expanded="false"></button>
-<div class="gp-head"><h3 class="gp-title"></h3><div class="gp-sub"></div><div class="gp-tools"><button type="button" class="gp-tg" id="gp-hn" aria-pressed="true"><i></i>${esc(api.pick('Hiring now', 'Stellen offen'))}</button><button type="button" class="gp-tg" id="gp-logos" aria-pressed="true"><i></i>${esc(api.pick('Logos', 'Logos'))}</button></div></div>
+<div class="gp-head"><h3 class="gp-title"></h3><div class="gp-sub"></div><div class="gp-tools"><button type="button" class="gp-tg" id="gp-hn" aria-pressed="true"><i></i>${esc(api.pick('Hiring now', 'Stellen offen'))}</button></div></div>
 <ul class="gp-list" role="list"></ul><div class="gp-foot"></div>`;
   const wrap = document.createElement('div'); wrap.className = 'gp-wrap'; stage.parentNode.insertBefore(wrap, stage); wrap.appendChild(stage);
   const mq = matchMedia('(min-width:1100px)'), place = () => { if (mq.matches) { if (panel.parentNode !== wrap) wrap.appendChild(panel); } else if (panel.parentNode !== stage) stage.appendChild(panel); sync(); };
-  const $t = panel.querySelector('.gp-title'), $s0 = panel.querySelector('.gp-sub'), $l = panel.querySelector('.gp-list'), $f = panel.querySelector('.gp-foot'), $hn = panel.querySelector('#gp-hn'), $lg = panel.querySelector('#gp-logos'), $g = panel.querySelector('.gp-grab');
+  const $t = panel.querySelector('.gp-title'), $s0 = panel.querySelector('.gp-sub'), $l = panel.querySelector('.gp-list'), $f = panel.querySelector('.gp-foot'), $hn = panel.querySelector('#gp-hn'), $g = panel.querySelector('.gp-grab');
   // the method prose (what is counted, how, the scale) is in ONE toggle, "Counts & method", at most 70 characters wide (owner 2026-12-01: the same text stood three times)
   const $det = document.createElement('details'); $det.className = 'gp-method';
   $det.innerHTML = `<summary>${esc(api.pick('Counts & method', 'Zahlen & Methode'))}</summary><div class="gp-ms"></div><div class="gp-mf"></div>`;
@@ -280,7 +280,8 @@ export function init(api) {
         const e = el('b:' + c.m.map((q) => q.p.slug).sort().join(',').slice(0, 80), 'gp-pin gp-bub'); e.setAttribute('aria-label', api.pick(`${c.m.length} companies, zoom in`, `${c.m.length} Firmen, hineinzoomen`)); e.title = c.m.slice(0, 6).map((q) => q.p.name).join(', ') + (c.m.length > 6 ? ', …' : ''); put(e, X, Y, `<b>${c.m.length}</b>`); e.onclick = () => api.fly(lon, lat, Math.max(0.004, api.deg() / 3.5)); drawn.push({ kind: 'cluster', n: c.m.length }); continue; }
       const { p, n } = c.m[0], x = c.x, y = c.y, X = x - pinSize / 2, Y = y - pinSize / 2; if (!fits(X, Y, pinSize, pinSize)) { hidden++; continue; } mark(X, Y, pinSize, pinSize);
       const e = el('p:' + p.slug, 'gp-pin' + (S.logos ? '' : ' gp-dot') + (n ? '' : ' gp-off') + (S.pin === p.slug ? ' gp-sel' : '')); e.setAttribute('aria-label', `${p.name}${n ? ' · ' + n : ''}`); e.title = p.name + (n ? ` · ${n} ${api.pick(n === 1 ? 'open role' : 'open roles', n === 1 ? 'offene Stelle' : 'offene Stellen')}` : ` · ${api.pick('no open roles', 'keine offenen Stellen')}`);
-      put(e, X, Y, S.logos ? api.coLogo(p.slug, p.name) + (n ? `<span class="gp-n">${n}</span>` : '') : ''); e._pin = { p, n }; e.onclick = () => openCard(p, n, x, y); drawn.push({ kind: 'pin', slug: p.slug, n, cc: p.cc || null }); }
+      { const d = n >= 20 ? 12 : n >= 5 ? 10 : 8, col = api.coColor ? api.coColor(p.slug) : null; e.style.width = e.style.height = d + 'px'; if (col) { e.style.background = col; e.style.borderColor = col; } e.style.opacity = n ? '' : '.55'; }
+      put(e, X, Y, ''); e._pin = { p, n }; e.onclick = () => openCard(p, n, x, y); drawn.push({ kind: 'pin', slug: p.slug, n, cc: p.cc || null }); }
     if (lv !== 'country' && !co) hubStat = drawHubs(HR, rg, deg, Wd, Hd, fits, mark, (k, cls) => el(k, cls));
     hidden += hubStat.hidden || 0;
     for (const it of co ? [] : items) { const [x, y] = api.project(it.lon, it.lat, it.cc), w = 26 + it.name.length * 6.6 + String(it.n).length * 8 + (it.cc ? 22 : 0), h = it.cc ? 26 : 24; let X = x - w / 2, Y = y - h / 2, ok = fits(X, Y, w, h);
@@ -368,18 +369,17 @@ export function init(api) {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.card) closeCard(); });
 
   // ---- toggles
-  function sync() { $hn.setAttribute('aria-pressed', String(S.hn)); $lg.setAttribute('aria-pressed', String(S.logos)); const open = panel.classList.contains('gp-open'); $g.setAttribute('aria-expanded', String(open)); if (!mq.matches) panel.style.height = ''; }
+  function sync() { $hn.setAttribute('aria-pressed', String(S.hn)); const open = panel.classList.contains('gp-open'); $g.setAttribute('aria-expanded', String(open)); if (!mq.matches) panel.style.height = ''; }
   $hn.onclick = () => { S.hn = !S.hn; sync(); if (!S.hn) needStatus(); schedule(); };
-  $lg.onclick = () => { S.logos = !S.logos; sync(); schedule(); };
   $g.onclick = () => { panel.classList.toggle('gp-open'); sync(); };
 
   // ---- the address: #v=lat,lon,deg&f=<chips>&hn=0&logos=0&pin=<slug>
   const chips = () => [...document.querySelectorAll('#atlas-fields button[aria-pressed="true"]')].map((b) => b.dataset.f).filter(Boolean);
   function syncHash() { if (!S.hashApplied || S.ht) return; S.ht = setTimeout(() => { S.ht = 0; const c = api.center(), q = [`v=${c[1].toFixed(3)},${c[0].toFixed(3)},${(+api.deg().toPrecision(3))}`]; const fs = chips(); for (const x of fs) q.push('f=' + encodeURIComponent(x));
-      { const raw = api.viewRaw ? api.viewRaw() : S.view; if (raw === 'co') q.push('m=co'); else if (raw === 'areas') q.push('m=areas'); } if (!S.hn) q.push('hn=0'); if (!S.logos) q.push('logos=0'); if (S.pin) q.push('pin=' + encodeURIComponent(S.pin)); const h = '#' + q.join('&');
+      { const raw = api.viewRaw ? api.viewRaw() : S.view; if (raw === 'co') q.push('m=co'); else if (raw === 'areas') q.push('m=areas'); } if (!S.hn) q.push('hn=0'); if (S.pin) q.push('pin=' + encodeURIComponent(S.pin)); const h = '#' + q.join('&');
       if (h !== S.lastHash && h !== location.hash) { S.lastHash = h; try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* the address stays */ } } }, 300); }
   function applyHash() { S.hashApplied = true; const h = location.hash.slice(1); if (api.setViewMode) { if (/(^|&)m=co(&|$)/.test(h)) api.setViewMode('co'); else if (/(^|&)m=areas(&|$)/.test(h)) api.setViewMode('areas'); } /* no m=: the default, Both */ if (!/(^|&)v=/.test(h)) return; S.lastHash = '#' + h; if (S.card && !/(^|&)pin=/.test(h)) closeCard(); const P = new URLSearchParams(h), v = (P.get('v') || '').split(',').map(Number);
-    if (P.get('hn') === '0') S.hn = false; if (P.get('logos') === '0') S.logos = false; sync();
+    if (P.get('hn') === '0') S.hn = false; sync();
     const wantF = new Set(P.getAll('f').map((x) => x.toLowerCase())); let clicked = 0;
     document.querySelectorAll('#atlas-fields button[data-f]').forEach((b) => { if (wantF.has(b.dataset.f.toLowerCase()) !== (b.getAttribute('aria-pressed') === 'true')) { b.click(); clicked++; } });
     const go = () => { if (v.length === 3 && v.every(Number.isFinite)) api.fly(v[1], v[0], v[2], true); const pin = P.get('pin');   // a field chip refits the map: the view from the address comes after it
