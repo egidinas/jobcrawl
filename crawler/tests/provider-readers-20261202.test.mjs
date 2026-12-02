@@ -15,6 +15,20 @@ test('policy: the Dayforce anonymous CSRF token endpoint is not a login, other a
   assert.match(noFetchReason('https://example.org/api/auth/csrf'), /login/);
 });
 
+test('policy: the CSRF exemption is exactly https://jobs.dayforcehcm.com/api/auth/csrf; the reader touches no other auth path and sends no credentials', () => {
+  assert.match(noFetchReason('https://eu.jobs.dayforcehcm.com/api/auth/csrf'), /login/, 'no subdomains');
+  assert.match(noFetchReason('http://jobs.dayforcehcm.com/api/auth/csrf'), /login/, 'https only');
+  assert.match(noFetchReason('https://jobs.dayforcehcm.com/api/auth/csrf?callbackUrl=x'), /login/, 'no query');
+  assert.match(noFetchReason('https://jobs.dayforcehcm.com/api/auth/session'), /login/);
+  assert.match(noFetchReason('https://jobs.dayforcehcm.com/api/auth/callback/credentials'), /login/);
+  const src = readFileSync(new URL('../providers-extra.mjs', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf("id: 'dayforce'"), src.indexOf("id: 'talentsoft'"));
+  const paths = [...block.matchAll(/jobs\.dayforcehcm\.com(\/[^'`$ ]*)/g)].map((m) => m[1].replace(/\$\{.*$/, ''));
+  assert.ok(paths.some((p) => p === '/api/auth/csrf'));
+  for (const p of paths) assert.ok(p === '/api/auth/csrf' || p.startsWith('/api/geo/') || p.startsWith('/en-US/'), `unexpected path ${p}`);
+  assert.ok(!/authorization|password|bearer|sign-?in/i.test(block), 'the Dayforce reader sends no credentials');
+});
+
 test('paginated_list json_from_html next_data: the careers page embeds the whole job list', () => {
   const list = { kind: 'json', json_from_html: 'next_data', url_base: 'https://www.ectro.space/careers/', items: 'props.pageProps.data.jobs',
     fields: { title: 'name', url: 'slug', location: 'where', department: 'department' } };
