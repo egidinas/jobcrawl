@@ -174,7 +174,10 @@ export function noFetchReason(url) {
   try { segs = u.pathname.split('/').map((s) => decodeURIComponent(s)); } catch { segs = u.pathname.split('/'); }
   // WordPress's public AJAX endpoint (/wp-admin/admin-ajax.php) is anonymous (job lists such as mbda-careers.de use it), not a login page
   const publicAjax = /\/wp-admin\/admin-ajax\.php$/i.test(u.pathname);
-  if (!publicAjax && segs.some((s) => LOGIN_SEGMENT.test(s))) return 'a login or authentication page';
+  // Dayforce's candidate portal asks for an anonymous anti-forgery token before its public job search (GET, no credentials, no session):
+  // /api/auth/csrf on jobs.dayforcehcm.com is that token endpoint, not a login (2 Dec 2026: the two Dayforce boards were refused for 12 days)
+  const publicCsrf = hostMatch(host, 'jobs.dayforcehcm.com') && /^\/api\/auth\/csrf\/?$/i.test(u.pathname);
+  if (!publicAjax && !publicCsrf && segs.some((s) => LOGIN_SEGMENT.test(s))) return 'a login or authentication page';
   const wall = st.authWalls[u.origin + u.pathname];
   if (wall) return `behind a login (${wall.why}, seen ${wall.at})`;
   const opt = st.optOut.find((o) => hostMatch(host, o.host));

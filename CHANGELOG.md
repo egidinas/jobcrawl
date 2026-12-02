@@ -5,6 +5,9 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **paginated_list `json_from_html`** (`crawler/providers-generic.mjs`): a JSON list embedded in a server-rendered page, `"next_data"` (Next.js `__NEXT_DATA__`) or a regex with one capture group. Reads Ectro Space's careers page (79 roles). WordPress REST job lists (`wp-json/wp/v2/job-listings`) and server-rendered HTML lists already fit `paginated_list`; tests in `crawler/tests/provider-readers-20261202.test.mjs`.
+- **Policy: Dayforce `/api/auth/csrf`** (`crawler/policy.mjs`): the anonymous anti-forgery token endpoint of jobs.dayforcehcm.com is not a login page; the Dayforce reader was refused before its first request.
+
 - **Data licence** (`LICENSE-DATA`, README "Data licence"): the MADE taxonomy (57 board functions), the title-word classifier data and the made-ext
   extensions in `packs/atlas/data/` are CC BY 4.0, listed file by file, with the attribution line "MADE in Bavaria taxonomy (MADE Atlas,
   madenetwork.de contributors), CC BY 4.0". The code licence (MIT) is unchanged. The data files themselves are unchanged (their sha256 pins hold);

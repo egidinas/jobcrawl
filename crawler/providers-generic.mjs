@@ -61,9 +61,19 @@ export function jsonPath(obj, path) {
 }
 const str = (v) => (v == null ? '' : Array.isArray(v) ? v.map(str).filter(Boolean).join(', ') : typeof v === 'object' ? str(v.name ?? v.label ?? v.title ?? v.value ?? v.text ?? v.city ?? '') : String(v));
 
+/** The JSON a server-rendered page embeds for its own script: "next_data" = the Next.js <script id="__NEXT_DATA__"> block, else a regular expression with one capture group. */
+export function jsonFromHtml(html, how) {
+  const m = how === 'next_data'
+    ? String(html).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/)
+    : String(html).match(new RegExp(how, 's'));
+  if (!m?.[1]) throw new Error(`paginated_list: no embedded JSON found on the page (json_from_html "${how}")`);
+  return m[1];
+}
+
 /** The items of one page: JSON (array at list.items, or the first array found) or HTML (every match of the list.items regex). */
 export function itemsOf(body, list) {
   if (list.kind === 'json') {
+    if (list.json_from_html) body = jsonFromHtml(body, list.json_from_html);
     let data;
     try { data = JSON.parse(body); } catch { throw new Error('paginated_list: the page is not JSON'); }
     const arr = list.items ? jsonPath(data, list.items) : (Array.isArray(data) ? data : Object.values(data).find(Array.isArray));
@@ -192,6 +202,7 @@ const DEFAULT_JOB_PATTERN = /(?:^|\/)(?:jobs?|stellen(?:angebot|anzeige)?e?n?|ka
 export const paginatedListConfig = `entry.list for provider "paginated_list":
   url          list URL template with {page} (first_page, default 1) and/or {offset} ((page - first_page) * page_size); required
   kind         "json" | "html"; required
+  json_from_html  json only: the page is HTML that embeds its data: "next_data" (Next.js __NEXT_DATA__) or a regex with one capture group holding the JSON
   items        json: dot path to the item array (default: the first array in the document); html: a regular expression (flags gs), each match one item
   fields       { title, url, anchor (url_from "anchor" only), location, department, postedAt, description, company }: json dot paths ("*" joins arrays), html regexes with one capture group
   url_base     base for relative item URLs (default: the list URL)
