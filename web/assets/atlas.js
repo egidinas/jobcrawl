@@ -269,7 +269,7 @@ function companyLayer() {
   // every catalogue company, also those without open roles (placed from their own profile text); their vector for marks:
   // the centre of their roles, or else their profile vector (company-vec)
   const ents = C.slugs.map((slug, k) => { const idx = byCo.get(slug) || [];
-    return { id: 'co:' + slug, slug, name: C.names ? C.names[k] : (idx.length ? rows[idx[0]][2] : slug), about: C.about ? C.about[k] : '', field: C.field ? C.field[k] : '', idx, vec: null, x: C.x[k], y: C.y[k], c1: C.c1[k], c2: C.c1[k] }; });
+    return { id: 'co:' + slug, slug, name: C.names ? C.names[k] : (idx.length ? rows[idx[0]][2] : slug), about: C.about ? C.about[k] : '', field: C.field ? C.field[k] : '', idx, vec: null, x: C.x[k], y: C.y[k], c1: C.c1[k], c2: C.c1[k], pos: C.pos_src ? C.pos_src[k] || '' : '' }; });   // pos: how the position was found (roles / text / fallback / partners / lists / domain); the last three are weak
   // the vector of a company: the centre of its roles, or else its profile vector (company-vec); set when the vectors are in
   onVectors(() => {
     const cv0 = new Map(); if (CVEC) CVEC.slugs.forEach((slug, k) => { const v = new Float32Array(D); for (let d = 0; d < D; d++) v[d] = CVEC.vec[k * D + d]; cv0.set(slug, unit(v)); });
@@ -658,7 +658,7 @@ function fxGlow(ctx, P, vis, cn) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
       const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q; })(); if (d == null || d < 0 || d >= cats.length) return;   // companies without a domain (watch list, no roles) add no glow and no territory
-      const w = (roles ? 1 : Math.max(1, cn[k] || 0)) * (!roles && srcOf(e) === 'lists' ? 0.5 : 1); count[d] += w;   // a domain from programme lists counts at half weight
+      const w = (roles ? 1 : Math.max(1, cn[k] || 0)) * (!roles && srcOf(e) === 'lists' ? 0.5 : 1) * (!roles && weakPos(e) ? 0.4 : 1); count[d] += w;   // a domain from programme lists counts at half weight
       // points of one category in the same field cell are one splat (their weights^0.6 summed, as the field adds them): the same field, a fraction of the work
       const cx = Math.round(x * TK.field.grid), cy = Math.round(y * TK.field.grid), bk = d + ':' + cx + ':' + cy; let bp = bins.get(bk);
       if (!bp) { bp = { x: cx / TK.field.grid, y: cy / TK.field.grid, d, a: 0, e: 0 }; bins.set(bk, bp); } bp.a += Math.pow(w, TK.field.weight_exp); bp.e += roles ? 0 : 1; });
@@ -726,7 +726,7 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
-    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1), false, ls ? 0.6 : 1); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
+    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', weakPos(e) ? 0.3 : 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1) * (weakPos(e) ? 0.45 : 1), false, ls || weakPos(e) ? 0.6 : 1); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
@@ -1165,6 +1165,7 @@ function geoShapeOf(Lg, e) { if (e.shp !== undefined) return e.shp; const rank =
   return (e.shp = best); }
 // a company's colour on the map: its company type (the colour of its type on its card), grey when it has none
 const coColBy = () => ($('atlas-cocol') ? $('atlas-cocol').value : 'type');
+const weakPos = (e) => e.pos === 'partners' || e.pos === 'lists' || e.pos === 'domain';   // a position placed from evidence, not from the company's own roles or text: dimmed
 const srcOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], q = CT && CT.fields ? CT.fields.indexOf('domain_src') : -1; return v && q >= 0 ? v[q] || '' : ''; };   // declared | roles | lists | empty (company-types.json from the 1 Dec night build)
 const NODOM = () => (TK && TK.domain && TK.domain.none) || '#5E6878';   // no domain: the token's neutral grey
 const domOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], d = v && v[3]; return d && TK && TK.domain[d] ? d : ''; };   // the company's domain id when the tokens know it
