@@ -556,15 +556,19 @@ const shortName = (name) => { const full = cleanCo(name || ''); let s = full.rep
 // the lines at 1.15 x their size, and the padding. align 'center': the block centred on (x, y); 'left' / 'right': the block beside
 // the anchor (right of it, or left of it), its first line centred on y (so a dot at the anchor marks the first line).
 const MEASURE = new Map();   // text widths by font and text: a name is laid out many times per frame and in every frame of a zoom
+const LLMEMO = new WeakMap();   // the size of a label (its lines are fixed): a candidate position only moves the box
 function labelLayout(ctx, lines, x, y, align, p = 1) {
-  let wmax = 0, hsum = 0;
-  const L = lines.map((ln) => { const fnt = `${ln.face} ${ln.fs * p}px system-ui, sans-serif`, mk = fnt + '|' + ln.t; let w = MEASURE.get(mk); if (w === undefined) { ctx.font = fnt; w = ctx.measureText(ln.t).width; if (MEASURE.size > 20000) MEASURE.clear(); MEASURE.set(mk, w); } const lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
+  let m = LLMEMO.get(lines);
+  if (!m || m.p !== p) {
+    let wmax = 0, hsum = 0;
+    const L = lines.map((ln) => { const fnt = `${ln.face} ${ln.fs * p}px system-ui, sans-serif`, mk = fnt + '|' + ln.t; let w = MEASURE.get(mk); if (w === undefined) { ctx.font = fnt; w = ctx.measureText(ln.t).width; if (MEASURE.size > 20000) MEASURE.clear(); MEASURE.set(mk, w); } const lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
+    m = { p, L, wmax, hsum }; LLMEMO.set(lines, m);
+  }
+  const { L, wmax, hsum } = m;
   const padX = (align === 'center' ? 5 : 2) * p, padY = 3 * p, W = wmax + 2 * padX, H = hsum + 2 * padY;
   const x0 = align === 'left' ? x : align === 'right' ? x - W : x - W / 2;
   const top = align === 'center' ? y - H / 2 : y - L[0].lh / 2 - padY;
-  let cy = top + padY;
-  const out = L.map((ln) => { const c = { ...ln, cy: cy + ln.lh / 2, cx: align === 'left' ? x0 + padX : align === 'right' ? x0 + W - padX : x0 + W / 2 }; cy += ln.lh; return c; });
-  return { box: [x0, top, x0 + W, top + H], lines: out, align, p };
+  return { box: [x0, top, x0 + W, top + H], get lines() { let cy = top + padY; return L.map((ln) => { const c = { ...ln, cy: cy + ln.lh / 2, cx: align === 'left' ? x0 + padX : align === 'right' ? x0 + W - padX : x0 + W / 2 }; cy += ln.lh; return c; }); }, align, p };
 }
 function labelDraw(ctx, lay, halo) {
   ctx.textBaseline = 'middle'; ctx.textAlign = lay.align; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = 'round';
@@ -840,15 +844,15 @@ function paintMap(ctx, P, o) {
     const w = roles ? wE(e) : starOf(k); if (w > 0) bright.push([X0, Y0, (roles ? dot * (1 + 1.6 * w) : rcOf(k) * (1 + 1.6 * w)) + 2 * ts]); });
   const crowd = (b) => { let c = 0, n = 0; for (let gy = Math.max(0, Math.floor(b[1] / CELL2)); gy <= Math.min(gh2 - 1, Math.floor(b[3] / CELL2)); gy++) for (let gx = Math.max(0, Math.floor(b[0] / CELL2)); gx <= Math.min(gw2 - 1, Math.floor(b[2] / CELL2)); gx++) { c += grid2[gy * gw2 + gx]; n++; } return n ? c / n : 0; };
   let brGrid = null, brMax = 0; const BCELL = 48;
-  const hitBright = (b, self) => { let n = 0; if (!brGrid) { brGrid = new Map(); for (const q of bright) { brMax = Math.max(brMax, q[2]); const key = Math.floor(q[0] / BCELL) * 100003 + Math.floor(q[1] / BCELL); let a = brGrid.get(key); if (!a) brGrid.set(key, a = []); a.push(q); } }
+  const hitBright = (b, self, lim = 1e9) => { let n = 0; if (!brGrid) { brGrid = new Map(); for (const q of bright) { brMax = Math.max(brMax, q[2]); const key = Math.floor(q[0] / BCELL) * 100003 + Math.floor(q[1] / BCELL); let a = brGrid.get(key); if (!a) brGrid.set(key, a = []); a.push(q); } }
     const gx0 = Math.floor((b[0] - brMax) / BCELL), gx1 = Math.floor((b[2] + brMax) / BCELL), gy0 = Math.floor((b[1] - brMax) / BCELL), gy1 = Math.floor((b[3] + brMax) / BCELL);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const cell = brGrid.get(gx * 100003 + gy); if (!cell) continue; for (const q of cell) { if (self && Math.abs(q[0] - self[0]) < 1 && Math.abs(q[1] - self[1]) < 1) continue; if (!(q[0] + q[2] < b[0] || q[0] - q[2] > b[2] || q[1] + q[2] < b[1] || q[1] - q[2] > b[3])) n++; } } return n; };
+    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const cell = brGrid.get(gx * 100003 + gy); if (!cell) continue; for (const q of cell) { if (self && Math.abs(q[0] - self[0]) < 1 && Math.abs(q[1] - self[1]) < 1) continue; if (!(q[0] + q[2] < b[0] || q[0] - q[2] > b[2] || q[1] + q[2] < b[1] || q[1] - q[2] > b[3])) { n++; if (n >= lim) return n; } } } return n; };
   const place = (lines, cands, free, pad = 0, o2 = {}) => { let best = null;
     cands.forEach(([x, y, a], idx) => { const lay = labelLayout(ctx, lines, x, y, a, ts), b = lay.box;
       if (b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4) return;
       if (screen && !free) { const nx = Math.max(b[0], Math.min(lcx, b[2])), ny = Math.max(b[1], Math.min(lcy, b[3])); if (Math.hypot(nx - lcx, ny - lcy) < lr) return; }
       if (boxes.some((q) => { const m = pad * (q.area ? 2 : 1); return !(b[2] + m < q[0] || b[0] - m > q[2] || b[3] + m < q[1] || b[1] - m > q[3]); })) return;
-      const hb = o2.flat ? 0 : hitBright(b, o2.self); if (hb && !o2.soft) return;
+      const hb = o2.flat ? 0 : hitBright(b, o2.self, o2.soft ? 1e9 : 1); if (hb && !o2.soft) return;
       const sc = o2.flat ? idx : crowd(b) + 4 * hb + (o2.step ?? 0.15) * idx;   /* flat: the first free position of the list, whatever lies under it */ if (!best || sc < best.sc) best = { lay, b, sc }; });
     if (!best) return false; boxes.push(best.b); labelDraw(ctx, best.lay, halo); return best.b; };
   const OPP = screen ? 8 * ts : 0;   // the free margin for opportunistic labels on screen (images stay dense)
@@ -1317,11 +1321,11 @@ function paintGeo(ctx, P, o) {
       if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.fill(m, 'evenodd'); ctx.restore(); } else if (s.path) ctx.fill(s.path, 'evenodd'); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35 * a / A0 * areaA * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.6;
     for (const s of sh) { if (s.edge || (!outside && below.length && !geoInScope(s.id))) continue; const m = modPath(s); if (m) { ctx.save(); ctx.transform(MT.k, 0, 0, MT.k, MT.e, MT.f); ctx.lineWidth = 0.6 / MT.k; ctx.stroke(m); ctx.restore(); } else if (s.path) ctx.stroke(s.path); }
-    if (!outside) { ctx.globalAlpha = 0.7 * a / A0 * Math.max(areaA, 0.5); ctx.strokeStyle = ink; ctx.lineWidth = 0.95; for (const s of sh) { if (s.key && s.path && !s.edge && geoInScope(s.id)) ctx.stroke(s.path); } } };   // the key areas (the data's key mark, if any): about 1.5 x the line, a little brighter, no glow; the district lines outside the selected area are not drawn (no detail ends at the box edge)
+  };   // the key areas (the data's key mark, if any): about 1.5 x the line, a little brighter, no glow; the district lines outside the selected area are not drawn (no detail ends at the box edge)
   const countiesOf = (L, a, outside = false) => { if (!(ca > 0) || !L.counties.length) return;
     for (const c of L.counties) { const o2 = !geoInScope(c.id); const u = paUnit(c), col = geoFill(u ? u.n : 0, o2); ctx.globalAlpha = Math.min(1, a / A0) * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); }
     ctx.globalAlpha = 0.35 * a / A0 * areaA * ca * (outside ? 0.45 : 1); ctx.strokeStyle = ink; ctx.lineWidth = 0.5; for (const c of L.counties) { if (!outside && !geoInScope(c.id)) continue; ctx.stroke(c.path); }
-    if (!outside) { ctx.globalAlpha = 0.7 * a / A0 * Math.max(areaA, 0.5) * ca; ctx.strokeStyle = ink; ctx.lineWidth = 0.8; for (const c of L.counties) { if (c.key && c.path && geoInScope(c.id)) ctx.stroke(c.path); } } };
+  };
   for (const sid of below) { const Lc = geoLayer(sid); geoSync(Lc); geoPaths(Lc); const a = sid === (geo.fade && geo.fade.from) && geo.t >= 0.02 ? A0 * (1 - fade) : A0; shapesOf(Lc, a, false, true); countiesOf(Lc, a, true); }
   shapesOf(Lg, A0 * fade, below.length > 0 && geo.t < 0.02);
   const scId = (cfg.scopes[st.scope] || {}).id, deeper = !!(scId && scId !== Lg.sid && GEO.scopes[scId] && GEO.scopes[scId].box && Lg.box && GEO.scopes[scId].box[2] - GEO.scopes[scId].box[0] > Lg.box[2] - Lg.box[0]);   // the view is on a deeper level than the selected area: its neighbour counties (cut at its box) stay undrawn, so no straight cut edge shows
@@ -1334,18 +1338,20 @@ function paintGeo(ctx, P, o) {
     const vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
     for (const c of modCo) { if (!vis0(c)) continue; const col = geoFill(0, modOut); ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
     ctx.restore(); }
+  const drawWater = () => {   // the lakes and rivers: defined here, painted after the glow image (below the circles, the dots and the names), so the glow image never covers them
   // the lakes (data with a lakes key): a dark water tone a little lighter than the land, a thin lighter shoreline; the glow and dots are drawn over them
   if (Lg.lpath && Lg.lakes && Lg.lakes.length && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.6) / 0.6)];
-    for (let b = 0; b < 3; b++) { if (ba[b] <= 0.02) continue; ctx.globalAlpha = 0.95 * fade * ba[b]; ctx.fillStyle = 'rgb(38,62,94)'; ctx.fill(Lg.lpath[b], 'evenodd'); ctx.globalAlpha = 0.7 * fade * ba[b]; ctx.strokeStyle = 'rgb(104,146,190)'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round'; ctx.stroke(Lg.lpath[b]); }
+    for (let b = 0; b < 3; b++) { if (ba[b] <= 0.02) continue; ctx.globalAlpha = 0.92 * fade * ba[b]; ctx.fillStyle = 'rgb(28,70,118)'; ctx.fill(Lg.lpath[b], 'evenodd'); ctx.globalAlpha = 0.85 * fade * ba[b]; ctx.strokeStyle = 'rgb(112,166,222)'; ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.stroke(Lg.lpath[b]); }
     if (zz >= 1.5 && Lg.lname.length) { ctx.save(); ctx.font = "italic 500 10.5px 'Hanken Grotesk', system-ui, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,6,12,.9)'; ctx.fillStyle = 'rgb(150,190,230)'; ctx.globalAlpha = ez2((zz - 1.5) / 0.6);
       for (const n of Lg.lname) { if (n.x < 10 || n.y < 10 || n.x > W - 10 || n.y > H - 10) continue; ctx.strokeText(n.t, n.x, n.y); ctx.fillText(n.t, n.x, n.y); } ctx.restore(); } }
   // the rivers: thin clear lines of a calm blue in constant screen pixels (big ones about 1.8, small ones about 1); the small ranks fade in with the zoom
   if (Lg.rpath && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, 1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.2) / 0.6)], wd = [1.8, 1.2, 1, 0.9], kx = XP ? 0.6 : 1;
-    ctx.strokeStyle = T.glow ? 'rgb(98,150,208)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';   // outside the selected area (the phased-out land) a third of the strength
-    const rv = (m) => { for (let b = 3; b >= 0; b--) { if (!(ba[b] > 0.02)) continue; ctx.globalAlpha = 0.85 * fade * (XP ? 0.35 : 1) * ba[b] * m; ctx.lineWidth = wd[b] * kx; ctx.stroke(Lg.rpath[b]); } };
+    ctx.strokeStyle = T.glow ? 'rgb(76,138,212)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';   // outside the selected area (the phased-out land) a third of the strength
+    const rv = (m) => { for (let b = 3; b >= 0; b--) { if (!(ba[b] > 0.02)) continue; ctx.globalAlpha = 0.92 * fade * (XP ? 0.35 : 1) * ba[b] * m; ctx.lineWidth = wd[b] * kx; ctx.stroke(Lg.rpath[b]); } };
     if (Lg.inPath && Lg.inPath.sc !== st.scope) Lg.inPath = null;
     if (!Lg.inPath) { const ip = new Path2D(); let any = false, all = true; for (const s of Lg.shapes) { if (s.edge || !s.path) continue; if (geoInScope(s.id)) { ip.addPath(s.path); any = true; } else all = false; } if (!any) for (const c of Lg.counties) { if (!c.path) continue; if (geoInScope(c.id)) { ip.addPath(c.path); any = true; } else all = false; } Lg.inPath = { p: ip, any, all, sc: st.scope }; }
     const ipp = Lg.inPath; if (ipp.all) rv(1); else if (!ipp.any) rv(0.33); else { ctx.save(); const cp = new Path2D(); cp.rect(-1e5, -1e5, 2e5, 2e5); cp.addPath(ipp.p); ctx.clip(cp, 'evenodd'); rv(0.33); ctx.restore(); ctx.save(); ctx.clip(ipp.p, 'evenodd'); rv(1); ctx.restore(); } }
+  };
   // the companies: the colour is the kind of employer (its company type, as on its card); a filled dot has open roles in the filter (larger with
   // more of them), a ring has none. One path per colour, kind and size; filled dots on top, a dark rim so they stand out on any area. The
   // linked ones (lw > 0) get a halo; the rest of a link (lw 0) is dimmed to a quarter
@@ -1355,7 +1361,7 @@ function paintGeo(ctx, P, o) {
   // role galaxy's supernovas), its count once it is big enough; hover names the place, the count and the top companies; a click zooms in. At city
   // level (a view narrower than about 2 degrees) a place splits into its companies: each at a seeded angle and distance from the site (a hash of
   // the company, never a spiral or a lattice), pushed apart a few rounds so no two dots touch.
-  const neonQ = [], stacks = new Map(), piles = [];
+  const neonQ = [], stacks = new Map(), piles = []; geo.dotsNow = [];   // the company dots of this paint (x, y, r): the pills module keeps its state names clear of them
   // Both: the district shading takes the deck's dark-blue density scale (the hue of the scale, the lightness of the shading, so the density still reads), so the neon circles
   // on top read; the country hues stay faintly behind (the 'color' blend keeps the shading's own lightness only)
   if (bothMode && TK && TK.district_scale) { ctx.save(); { const inP = new Path2D(); let nIn = 0; for (const sh of Lg.shapes) if (sh.path && geoInScope(sh.id) && sh.kind !== 'country') { inP.addPath(sh.path); nIn++; } if (nIn) ctx.clip(inP); }   // the district wash only on the selected land; everything else keeps the one opaque phased-out tone
@@ -1403,7 +1409,7 @@ function paintGeo(ctx, P, o) {
       if (m) m.ks.push(...g.ks); else { const q = { x: g.x, y: g.y, ks: [...g.ks] }; grps.push(q); const k2 = ck(g.x, g.y); (cell.get(k2) || cell.set(k2, []).get(k2)).push(q); } } }
   const plOf = new Map(); Lg.coAt.forEach((arr, pi) => arr.forEach((j) => plOf.set(j, pi)));
   const novas = [], logoCand = [];   // logoCand: the companies with open roles drawn as their own dot (from a view under about 2 degrees wide): the larger ones get their logo (placeLogos)
-  const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2;
+  const dotAt = (k, X0, Y0) => { const e = Lg.ents[k], on = cn[k] > 0, r = Math.round((on ? 2.3 + 0.75 * Math.sqrt(Math.min(cn[k], 100)) : 2.1) * zd * 2) / 2; geo.dotsNow.push([X0, Y0, r + 1]);
     const w = lw ? lw[k] : -1; if (w > 0) { linked.push(k); return; }
     if ((coMode || bothMode) && viewDeg < 2.2 && on) logoCand.push({ k, x: X0, y: Y0, n: cn[k] });
     if (TK && (coMode || bothMode)) { neonQ.push([k, X0, Y0]); return; }   // the deck's company circle (design tokens): drawn after the plain dots
@@ -1428,6 +1434,11 @@ function paintGeo(ctx, P, o) {
     if (pts.length) { const gk = ['g2', W, H, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), pts.length, Math.round(pts.reduce((t, q) => t + q.x + q.y, 0))].join('|');
       if (fxGeo.key !== gk) { const GF = { ...TK.field, sigma_px: 7, sigma_min: 0.85, sigma_max: 1.5, sigma_size_exp: 0.35, glow_alpha: 0.42, tone_k: 0.9, mix_power: 3 }, fd = FX.field(W, H, pts, cols, GF, W / 1180), res = FX.paint(fd, cols, GF, null, null), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h; sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxGeo.key = gk; fxGeo.img = sm; }
       ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.drawImage(fxGeo.img, 0, 0, W, H); ctx.restore(); } }
+  // the key areas (the data's key mark: a city, a county): about 1.5 x the district line, a little brighter, no glow; drawn after the glow image so it stays clear
+  { const kw = 0.6 * 1.5; ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = ink; ctx.lineJoin = 'round'; ctx.lineWidth = kw; ctx.globalAlpha = 0.8 * fade * Math.max(areaA, 0.6);
+    for (const s of Lg.shapes) { if (s.key && s.path && !s.edge && geoInScope(s.id)) ctx.stroke(s.path); }
+    if (ca > 0) { ctx.globalAlpha *= ca; for (const c of Lg.counties) { if (c.key && c.path && geoInScope(c.id)) ctx.stroke(c.path); } } ctx.restore(); }
+  drawWater();
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 24);   // the soft clamp: only the 24 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
   neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
     if (!dm) { neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); return; }
@@ -1472,6 +1483,7 @@ function paintGeo(ctx, P, o) {
     ctx.restore(); };
   // the number of companies in a stack of three or more, small, beside its dot (on screen)
   if (screen && piles.length) { ctx.save(); ctx.globalAlpha = 0.85; ctx.font = `600 ${Math.round(9 * Math.min(1.2, zd))}px 'Hanken Grotesk', sans-serif`; ctx.textBaseline = 'middle'; ctx.lineWidth = 3; ctx.strokeStyle = bg; ctx.fillStyle = ink;
+    for (const [g, r] of piles) geo.dotsNow.push([g.X0, g.Y0, r + 2]);
     for (const [g, r] of piles) { const t = String(g.n); ctx.strokeText(t, g.X0 + r + 2, g.Y0); ctx.fillText(t, g.X0 + r + 2, g.Y0); } ctx.restore(); }
   for (const k of linked) { const e = Lg.ents[k], X0 = sx(e.x) + (e.ox || 0), Y0 = sy(e.y) + (e.oy || 0), hs = regionRgb(e.c1, T.pointL, T.C).join(','), r = (1.6 + 1.1 * Math.sqrt(cn[k] || 1)) * zf, R = r * (2 + 2.5 * lw[k]), gd = ctx.createRadialGradient(X0, Y0, 0, X0, Y0, R);
     gd.addColorStop(0, `rgba(${hs},${0.45 * lw[k] * Math.min(1, Math.sqrt(40 / Math.max(1, linked.length)))})`); gd.addColorStop(1, `rgba(${hs},0)`); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X0, Y0, R, 0, 7); ctx.fill();
@@ -1614,6 +1626,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
   lo *= 0.85; return [an[0] + (p[0] - an[0]) * lo, an[1] + (p[1] - an[1]) * lo]; }   // a step back from the outline, so it stays inside when drawn (rounded to pixels)
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
 const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), scopeId: () => (cfg.scopes[st.scope] || {}).id || '', viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
+  dots: () => geo.dotsNow || [],
   project: (lon, lat, cc) => geoProject(lon, lat, cc),   // cc: the country the point belongs to (keeps it on that country's land under a distortion)
   center: () => { const v = geoView(); return [v.x * 360 - 180, 180 / Math.PI * Math.atan(Math.sinh(Math.PI * (1 - 2 * v.y)))]; },
   fly: (lon, lat, deg, instant) => { const F = geoFrame(), r = lat * Math.PI / 180, wx = (lon + 180) / 360, wy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2, z1 = { s: Math.min(maxZoom(), 360 * W / (F.p * deg)), cx: 0.5 + (wx - F.mx) * F.p / BW, cy: 0.5 + (wy - F.my) * F.p / BH };
@@ -2265,7 +2278,7 @@ function fitTo() {
 // the view after a filter or a switch: fitted to the visible roles or companies (one map), else the whole map (as per_scope always did)
 const fitOrWhole = () => { if (!perScope || st.mode === 'geo') fitTo(); else st.z = { s: 1, cx: 0.5, cy: 0.5 }; };
 function resample() {
-  draw();   // refreshes which entities are visible under the current filters
+  if (st.mode === 'geo') draw(); else { sizeCanvas(); prepare(THEMES[themeFor()]); }   // refreshes which entities are visible under the current filters (the picture follows in the draw at the end)
   // the geography's cards: the companies (their roles are on their cards; places are not drawn)
   if (st.mode === 'geo') { const Lg = lay(), pool = inLens().filter((k) => !Lg.ents[k].place), wOf2 = (e) => visibleRoles(e).length; st.sample = pool.sort((a, b) => wOf2(Lg.ents[b]) - wOf2(Lg.ents[a])).slice(0, 8); renderArea(pool); renderList(); draw(); return; }
   const Ly = lay(), pool = inLens(), per = new Map(); pool.forEach((k) => { const c = st.mode === 'roles' ? (Ly.past ? '' : rows[Ly.ents[k].idx[0]][2]) : Ly.ents[k].name; per.set(c, (per.get(c) || 0) + 1); });
