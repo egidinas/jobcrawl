@@ -687,7 +687,7 @@ function regionsLive(ctx, P, vis, cn) {
     regCache.img = FX.regionsImage(regOf(Ly), { W: MW, H: MH, res: 1, tx: (x) => x * MW, ty: (y) => y * MH, color, dim, pts, alpha: W < 600 ? 1 : 0.85, floor: W < 600 ? 0.55 : 0.30, noSeam: true }); regCache.key = key;
     if (location.search.indexOf('fxlog') >= 0) console.log('regions ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
-  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const rz = ez(Math.log2(Math.max(1, st.z.s / (st.fitS || 1))) / Math.log2(6)); ctx.globalAlpha = 1 - 0.55 * rz; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s); ctx.globalAlpha = 1 - 0.4 * rz;
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = 1; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s);
   ctx.lineJoin = 'round'; const seam = new Path2D();
   for (const f of regOf(Ly).families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
   ctx.strokeStyle = 'rgba(5,6,12,0.28)'; ctx.lineWidth = 7; ctx.stroke(seam); ctx.strokeStyle = 'rgba(5,6,12,0.85)'; ctx.lineWidth = 2.4; ctx.stroke(seam); ctx.restore();
@@ -749,7 +749,7 @@ function paintMap(ctx, P, o) {
   if (P.heat) heatField(ctx, ff, T, bg);
   let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [], famBright = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
-  const relZ = relZ0, zt = ez(Math.log2(Math.max(1, relZ)) / Math.log2(6)), d0 = W < 600 ? 0.9 : 1.1, dd = d0 + Math.max(0, dot - d0) * Math.pow(zt, 1.4), starK = ez((relZ - 1.8) / 2.5), bright = 0.4 * (1 - zt);   // dots: about 1 px at the fit zoom, full size at about 6 x; strength, off-area dimming, stars and markers follow the same curve   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
+  const relZ = relZ0, zt = ez(Math.log2(Math.max(1, relZ)) / Math.log2(6)), d0 = W < 600 ? 0.9 : 1.1, dd = d0 + (3.6 - d0) * Math.pow(zt, 1.2), starK = ez((relZ - 1.8) / 2.5), bright = 0.38;   // the far-out look at every zoom: dots stay fine texture (about 1 px to a 5 px disc at 6 x), a light tint of their area's colour, translucent; the areas keep full strength   // dots: about 1 px at the fit zoom, full size at about 6 x; strength, off-area dimming, stars and markers follow the same curve   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
   const starOf = (k) => (roles ? wE(Ly.ents[k]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
@@ -765,12 +765,12 @@ function paintMap(ctx, P, o) {
     if (e.ember) { ctx.globalAlpha = e.ea; ctx.fillStyle = 'rgb(190,120,60)'; ctx.fillRect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }   // a role last seen before the scrubbed time: a dim warm ember
     const sv = starOf(k), lk = lw ? lw[k] : -1;   // lk: the link's weight (-1: no link; 0: dimmed)
     if (sv > 0 && !(REG && roles)) { hot.push([k, sv, lk]); return; }
-    if (sv > 0 && starK > 0.04) { hot.push([k, sv, lk]); return; }   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
+    if (sv >= 0.4 && starK > 0.04) { hot.push([k, sv, lk]); return; }   // only this week's roles carry the new-role marker; older new ones stay ordinary dots   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
     if (roles && REG && FX.regionsImage) {   // fine texture on the areas: the family colour lightly brightened, a dot outside its own area dim (full again when zoomed in or its family is in focus)
       let fr = famBright[e.c1]; if (fr === undefined) { const fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null; fr = famBright[e.c1] = fk && TK.region[fk] ? hexRgb(TK.region[fk]).map((v) => Math.round(v * (1 - bright) + 255 * bright)) : null; }
-      if (fr) { const own = inOwnArea(Ly, e) || (focusFam >= 0 && e.c1 === focusFam), lkv = lw ? lw[k] : -1; let al = (act[k] ? 0.7 + 0.3 * zt : 0.4 + 0.2 * zt) * (own ? 1 : 0.5 + 0.5 * zt) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1); if (lkv > 0) al = 1; else if (lkv === 0) al *= 0.35;   // a focus (links shown): the linked dots at full strength and larger, the rest dimmed, the areas stay
+      if (fr) { const own = inOwnArea(Ly, e) || (focusFam >= 0 && e.c1 === focusFam), lkv = lw ? lw[k] : -1; let al = (act[k] ? 0.5 : 0.38) * (own ? 1 : 0.55 + 0.25 * zt) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1); if (lkv > 0) al = 1; else if (lkv === 0) al *= 0.35;   // a focus (links shown): the linked dots at full strength and larger, the rest dimmed, the areas stay
         const q = Math.round(al * 20), key = (e.c1 << 6) + q, ds = lkv > 0 ? Math.max(3, dd * 2) : dd;
-        let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); b.p.rect(X0 - ds / 2, Y0 - ds / 2, ds, ds); return; } }
+        let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); if (ds > 2.4) b.p.moveTo(X0 + ds / 2, Y0), b.p.arc(X0, Y0, ds / 2, 0, 7); else b.p.rect(X0 - ds / 2, Y0 - ds / 2, ds, ds); return; } }
     // crowded spots get fainter points so a dense cluster does not glare; sparse ones keep full strength
     const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1) * (P.heat ? 0.45 : 1);
     if (a <= 0.003) return;
@@ -786,7 +786,7 @@ function paintMap(ctx, P, o) {
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
   for (const [X0, Y0, col, dm, ck] of weakQ) neonDot(ctx, X0, Y0, 0, col, dm, 0.35 * (ck || 1), false, 0.5);   // underneath
-  { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 7 * zt);   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
+  { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 2.5 * zt);   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
     for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, Math.max(n, 2.5), col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }   // a mid-size employer is at least about 3 px; the biggest 7 px at the fit zoom, growing as the map is zoomed in
   // light theme: the linked points get a ring in a deep shade of their region colour, so they stand out on white
   if (lw && T.multiply) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
