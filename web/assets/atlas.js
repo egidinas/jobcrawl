@@ -98,7 +98,7 @@ style.textContent = `
 .atlas-gopts{flex:1 1 100%}.atlas-gopts>summary{cursor:pointer;font-size:12.5px;color:var(--accent-text);list-style:none;width:max-content}.atlas-gopts>summary::-webkit-details-marker{display:none}.atlas-gopts .gopts{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-top:6px}.atlas-gopts .gopt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.atlas-gopts .gopt input[type=range]{width:min(220px,40vw)}
 .atlas-mount.al-pre{display:flex;flex-direction:column}.atlas-mount.al-pre>.atlas-grid{order:1}.atlas-mount.al-pre>.atlas-bar{order:2;margin:10px 0 0}.atlas-mount.al-pre>.atlas-fieldbox{order:3}
 @media(min-width:1100px){.atlas-mount.al-pre:not(.al-ready) .atlas-stage{margin-right:354px}}   /* the module's side list takes 340 px + gap beside the map: kept free from the first frame, so the map keeps its width when the list arrives */   /* a site module puts the map first and the controls under it: the same order from the first paint, so nothing jumps when it arrives */
-.atlas-logos{position:absolute;inset:0;pointer-events:none;overflow:hidden}.atlas-lg{all:unset;position:absolute;left:0;top:0;width:30px;height:30px;box-sizing:border-box;border-radius:50%;border:2px solid var(--accent-text);background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.45);pointer-events:auto;cursor:pointer;overflow:hidden}.atlas-lg[hidden]{display:none}.atlas-lg:hover,.atlas-lg:focus-visible{z-index:3;border-color:var(--accent);outline:none}.atlas-lg .atlas-co-logo{width:100%;height:100%;margin:0;border-radius:50%}.atlas-lg .atlas-co-logo img{padding:3px}
+.atlas-logos{position:absolute;inset:0;pointer-events:none;overflow:hidden}.atlas-lg{all:unset;position:absolute;left:0;top:0;width:30px;height:30px;box-sizing:border-box;border-radius:50%;border:2px solid var(--accent-text);background:#fff;box-shadow:0 0 0 1px rgba(5,6,12,.75);transition:scale .15s;pointer-events:auto;cursor:pointer;overflow:hidden}.atlas-lg[hidden]{display:none}.atlas-lg:hover,.atlas-lg:focus-visible{z-index:3;scale:1.12;outline:none}.atlas-lg .atlas-co-logo{width:100%;height:100%;margin:0;border-radius:50%}.atlas-lg .atlas-co-logo img{padding:5px;box-sizing:border-box;object-fit:contain}
 .geo-both .gp-hub{background:color-mix(in srgb,var(--accent) 6%,transparent)!important;border-color:color-mix(in srgb,var(--accent-text) 16%,transparent)!important;box-shadow:none!important}.geo-both .gp-pin{display:none}   /* Both: the dots are the companies, the hub circle fades (its name and count stay), the pins' logos come from the dots */
 .atlas-method{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}.atlas-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.atlas-method>summary::-webkit-details-marker{display:none}.atlas-method .gm{max-width:70ch;margin-top:4px}
 .atlas-fields button[hidden]{display:none}.atlas-views{display:flex;gap:6px;flex-wrap:wrap}.atlas-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.atlas-ctl-l{font-size:12.5px;color:var(--muted);margin-right:2px}.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}.atlas-hide{display:none!important}.atlas-fields{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
@@ -1167,7 +1167,7 @@ function geoPaths(Lg) { const key = [geo.t, W, H, BW, BH, st.z.s, st.z.cx, st.z.
     if (big) { const [lx, ly, ar] = labelPoint(big); s.lx = lx; s.ly = ly; s.ar = ar; } }
   // the rivers: one path per rank band (the big ones drawn a little wider); the smaller ones only once the view is narrow enough (a continent
   // shows its big rivers, a country all of them)
-  const span = geoUni() ? 360 * geoView().w : 0, lim = span > 120 ? 3 : span > 25 ? 7 : 99;
+  const span = geoUni() ? 360 * geoView().w : 0, lim = 99; Lg.rspan = span;   // all ranks are in the paths; the small ones fade in with the zoom when drawn
   Lg.rpath = [new Path2D(), new Path2D()]; for (const r of Lg.rivers) { if (r.rank > lim) continue; const P2 = Lg.rpath[r.rank <= 3 ? 0 : 1]; r.pts.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); } }
 // the label point of a shape's largest ring (a flat px list): the area-weighted centroid when it lies inside the ring, else the sample of a
 // 12 x 12 grid inside the ring that is farthest from its edge (the edge's vertices, at most 64). Also the ring's on-screen area
@@ -1292,8 +1292,9 @@ function paintGeo(ctx, P, o) {
     for (const c of modCo) { if (!vis0(c)) continue; const col = c.rgb ? printGeoRgb(c.rgb) : grey; ctx.globalAlpha = A0 * fade * ca; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(c.path, 'evenodd'); ctx.globalAlpha = 0.35 * fade * ca * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(c.path); }
     ctx.restore(); }
   // the rivers, a thin line in a water colour (the big ones wider), for finding one's way on the map
-  if (Lg.rpath && (!XP || XP.rivers)) { const rw = Math.min(1.8, 0.8 + 0.25 * Math.log2(Math.max(1, st.z.s))) * (XP ? 0.6 : 1); ctx.globalAlpha = (T.glow ? 0.9 : 0.85) * fade * (XP ? 0.35 : 1); ctx.strokeStyle = T.glow ? 'rgb(150,205,255)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.lineWidth = 1.5 * rw; ctx.stroke(Lg.rpath[0]); ctx.lineWidth = 1.0 * rw; ctx.stroke(Lg.rpath[1]); }
+  if (Lg.rpath && (!XP || XP.rivers)) { const rw = Math.min(1.8, 0.8 + 0.25 * Math.log2(Math.max(1, st.z.s))) * (XP ? 0.6 : 1); const rsp = Lg.rspan || 0, small = 1 - Math.min(1, Math.max(0, (rsp - 12) / 60)), rwk = rw * 1.5; ctx.strokeStyle = T.glow ? 'rgb(110,155,205)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.globalAlpha = (T.glow ? 0.8 : 0.85) * fade * (XP ? 0.35 : 1); ctx.lineWidth = 2.2 * rwk; ctx.stroke(Lg.rpath[0]);
+    ctx.globalAlpha = (T.glow ? 0.7 : 0.8) * fade * (XP ? 0.35 : 1) * small; ctx.lineWidth = 1.2 * rwk; ctx.stroke(Lg.rpath[1]); }
   // the companies: the colour is the kind of employer (its company type, as on its card); a filled dot has open roles in the filter (larger with
   // more of them), a ring has none. One path per colour, kind and size; filled dots on top, a dark rim so they stand out on any area. The
   // linked ones (lw > 0) get a halo; the rest of a link (lw 0) is dimmed to a quarter
@@ -1340,7 +1341,7 @@ function paintGeo(ctx, P, o) {
     Lg.ents.forEach((e, k) => { if (e.place || !vis[k] || !(cn[k] > 0) || !domOf(e) || !coScopeOk(e)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (inBox(X0, Y0)) cand.push([k, X0, Y0]); });
     cand.sort((a, b) => cn[b[0]] - cn[a[0]]); const sp = new Map();
     cand.slice(0, N).forEach(([k, X0, Y0], i) => { const key = Math.round(X0 / 6) + ':' + Math.round(Y0 / 6), n = sp.get(key) || 0; sp.set(key, n + 1); const an = n * 2.39996, d = 5 * Math.sqrt(n);
-      const X = X0 + Math.cos(an) * d, Y = Y0 + Math.sin(an) * d; neonQ.push([k, X, Y]); if (i < 10) topLabels.push({ k, x: X, y: Y }); }); }
+      const X = X0 + Math.cos(an) * d, Y = Y0 + Math.sin(an) * d; neonQ.push([k, X, Y]); if (i < 5) topLabels.push({ k, x: X, y: Y }); }); }
   const viewDeg = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s), SPLIT = viewDeg < (bothMode ? 8 : 2.2);   // Both: every company is its own circle from the Bavaria zoom (a view up to 8 degrees wide), not a count bubble
   const hh = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
   const G0 = [...stacks.values()].map((ks) => { const e = Lg.ents[ks[0]]; return { x: sx(e.x), y: sy(e.y), ks }; }).sort((p, q) => q.ks.length - p.ks.length);
@@ -1374,8 +1375,8 @@ function paintGeo(ctx, P, o) {
   if (FX && TK && neonQ.length) {   // the glow of the circles accumulates per domain and keeps its hue (atlas-fx.js, as the deck), so a dense city reads many-coloured, not white
     const dk = Object.keys(TK.domain).filter((k) => k !== 'none'), cols = dk.map((k) => TK.domain[k]), pts = [];
     for (const [k, X0, Y0] of neonQ) { const e = Lg.ents[k], dm = domOf(e); if (!dm) continue; pts.push({ x: X0, y: Y0, d: dk.indexOf(dm), w: Math.max(0.6, cn[k] || 0) * (srcOf(e) === 'lists' ? 0.5 : 1) * (coScopeOk(e) ? 1 : 0.25), e: 1 }); }
-    if (pts.length) { const gk = [W, H, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), pts.length, Math.round(pts.reduce((t, q) => t + q.x + q.y, 0))].join('|');
-      if (fxGeo.key !== gk) { const fd = FX.field(W, H, pts, cols, { ...TK.field, glow_alpha: TK.field.glow_alpha * 0.8 }, W / 1180), res = FX.paint(fd, cols, TK.field, null, null), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h; sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxGeo.key = gk; fxGeo.img = sm; }
+    if (pts.length) { const gk = ['g2', W, H, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), pts.length, Math.round(pts.reduce((t, q) => t + q.x + q.y, 0))].join('|');
+      if (fxGeo.key !== gk) { const GF = { ...TK.field, sigma_px: 7, sigma_min: 0.85, sigma_max: 1.5, sigma_size_exp: 0.35, glow_alpha: 0.42, tone_k: 0.9, mix_power: 3 }, fd = FX.field(W, H, pts, cols, GF, W / 1180), res = FX.paint(fd, cols, GF, null, null), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h; sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxGeo.key = gk; fxGeo.img = sm; }
       ctx.save(); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = true; ctx.drawImage(fxGeo.img, 0, 0, W, H); ctx.restore(); } }
   neonQ.sort((a, b) => (cn[a[0]] || 0) - (cn[b[0]] || 0)); const haloFrom = Math.max(0, neonQ.length - 24);   // the soft clamp: only the 24 biggest circles of a scene carry a halo, so a dense city does not sum to a white blob
   neonQ.forEach(([k, X0, Y0], qi) => { const e = Lg.ents[k], dm = domOf(e), on = cn[k] > 0, ls = dm && srcOf(e) === 'lists';   // list evidence (a domain from programme lists): the domain colour at context brightness, a thin ring, no halo; no domain: domain.none, small, no halo
@@ -1384,7 +1385,7 @@ function paintGeo(ctx, P, o) {
     neonDot(ctx, X0, Y0, cn[k] || 0, TK.domain[dm], dm, inFocus ? (ls ? 0.5 : on ? 1 : 0.55) : 0.26, !FX && inFocus && !ls && on && qi >= haloFrom, ls || !inFocus ? 0.6 : 1); });
   if (screen && topLabels.length) {   // the ten largest named, compact two-line pills in the domain colour, none over another
     const brk = (t) => { t = String(t); if (t.length <= 14) return [t]; let b = -1, bs = 1e9; for (let i = 3; i < t.length - 3; i++) { if (t[i] !== ' ') continue; const sc = Math.abs(i - (t.length - i)); if (sc < bs) { bs = sc; b = i; } } return b < 0 ? [t] : [t.slice(0, b).trim(), t.slice(b).trim()]; };
-    ctx.save(); ctx.font = '600 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.save(); ctx.font = '700 11px "Hanken Grotesk", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     // one joint layout with the hub and region labels (DOM elements of the pills module): their boxes are obstacles that keep priority, the company pills move first, with a leader to
     // the circle when they had to move away; a long name wraps to two lines, never truncated
     const cr = cv.getBoundingClientRect(), sr0 = stage.getBoundingClientRect(), fx = W / Math.max(1, cr.width), obst = [];
@@ -1398,9 +1399,8 @@ function paintGeo(ctx, P, o) {
       for (const [x, y] of cands) { const bx = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
         if (bx[0] < 4 || bx[1] < 4 || bx[2] > W - 4 || bx[3] > H - 4 || hit(bx)) continue; used.push(bx);
         const col = TK.domain[domOf(e)], far = Math.hypot(x - l.x, y - l.y) > h / 2 + 14;
-        if (far) { ctx.globalAlpha = 0.7; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(Math.max(bx[0], Math.min(bx[2], l.x)), Math.max(bx[1], Math.min(bx[3], l.y))); ctx.stroke(); }
-        ctx.globalAlpha = 0.9; ctx.fillStyle = TK.color.bg; ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(bx[0], bx[1], w, h, 8); ctx.fill(); ctx.globalAlpha = 0.7; ctx.stroke();
-        ctx.globalAlpha = 1; ctx.fillStyle = col; ln.forEach((t, i2) => ctx.fillText(t, x, y - (ln.length - 1) * 6 + i2 * 12)); break; } }
+        ctx.globalAlpha = 1; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(5,6,12,0.92)'; ctx.lineWidth = 3; ctx.fillStyle = '#ffffff';   // the area labels' style: plain bold text, a dark halo
+        ln.forEach((t, i2) => { const ty = y - (ln.length - 1) * 6 + i2 * 12; ctx.strokeText(t, x, ty); ctx.fillText(t, x, ty); }); break; } }
     ctx.restore(); }
   const dl = [...dots.values()].sort((x, y) => (x.on - y.on) || x.r - y.r);
   for (const b of dl) { ctx.globalAlpha = b.a;
