@@ -168,9 +168,9 @@ def _fetch_url(cache, url, log):
 
 
 def load_vg250(cache, log=print):
-    """{NUTS code: [[(lon, lat), ...], ...]} of Germany's counties from the BKG's VG250 (1:250,000; (c) GeoBasis-DE / BKG, dl-de/by-2-0), cached as VG250_FILE and
+    """({NUTS code: [[(lon, lat), ...], ...]}, {NUTS code: name}) of Germany's counties from the BKG's VG250 (1:250,000; (c) GeoBasis-DE / BKG, dl-de/by-2-0), cached as VG250_FILE and
     downloaded into the cache when it is missing. Neighbouring counties share their border vertices, and the outlines are about 5 times as detailed as GISCO's
-    1:1M ones (the city of Munich: 529 points against 114). {} when it cannot be had (the callers keep GISCO's counties)."""
+    1:1M ones (the city of Munich: 529 points against 114). ({}, {}) when it cannot be had (the callers keep GISCO's counties)."""
     path = os.path.join(cache, VG250_FILE)
     try:
         if not os.path.exists(path):
@@ -184,14 +184,15 @@ def load_vg250(cache, log=print):
             feats = json.load(fh)['features']
     except (OSError, ValueError, KeyError) as e:
         log(f'VG250 counties not available ({e}); GISCO 1:1M counties stay')
-        return {}
-    out = {}
+        return {}, {}
+    out, names = {}, {}
     for f in feats:
         code = (f.get('properties') or {}).get('nuts')
         rings = _rings(f.get('geometry') or {'type': ''})
         if code and rings:
             out.setdefault(code, []).extend(rings)
-    return out
+            names[code] = (f['properties'].get('gen') or '')
+    return out, names
 
 
 def detail_of(scope):
@@ -237,8 +238,8 @@ def load_scope(cache, scope, state_country='DE', log=print):
     except Exception as e:   # optional: without it a missing country stays missing
         log(f'  Natural Earth countries not read ({e}); countries missing from GISCO stay missing')
     states = []
-    nuts3 = {}
-    vg = load_vg250(cache, log) if 'DE' in stc and level in ('states', 'districts') else {}
+    nuts3, nuts3_names = {}, {}
+    vg, vg_names = load_vg250(cache, log) if 'DE' in stc and level in ('states', 'districts') else ({}, {})
     if stc:
         en_of = {}                                         # the German name of a state (NUTS) -> its English name, from the Natural Earth state names
         with open(_fetch(cache, STATES_FILE, log), encoding='utf-8') as fh:
@@ -269,14 +270,17 @@ def load_scope(cache, scope, state_country='DE', log=print):
                     rings = _rings(f['geometry'])
                     if not rings:
                         continue
-                    rings = vg.get(p['NUTS_ID']) or rings        # the BKG's 1:250,000 outline of a German county, else GISCO's 1:1M one; either way neighbours share their border vertices
-                    nuts3[p['NUTS_ID']] = rings
+                    nuts3[p['NUTS_ID']] = rings                  # GISCO's NUTS 2021 county at 1:1M (a few codes of 2021 are other counties than in 2024: the names are kept to tell)
+                    nuts3_names[p['NUTS_ID']] = p.get('NAME_LATN') or ''
                     if keep and p['NUTS_ID'].startswith(keep):
                         nm = _district_name(p.get('NAME_LATN'))
                         states.append({'id': p['NUTS_ID'], 'cc': p['CNTR_CODE'], 'name': nm, 'de': nm, 'match': [p.get('NAME_LATN') or nm], 'kind': 'district',
                                        'parent': scope['match'].get('admin1'), 'rings': rings})
+    for code, rings in vg.items():                       # the BKG's 1:250,000 outlines (the shared place module's NUTS codes, 2024) win over GISCO's NUTS 2021 ones
+        nuts3[code] = rings
+        nuts3_names[code] = vg_names.get(code, '')
     log(f'shapes for scope {scope["id"]} ({level}, countries 1:{cres}): {len(countries)} countries, {len(states)} states/districts')
-    return {'countries': countries, 'states': states, 'unmatched': [], 'nuts3': nuts3}
+    return {'countries': countries, 'states': states, 'unmatched': [], 'nuts3': nuts3, 'nuts3_names': nuts3_names}
 
 
 # ---- Natural Earth rivers (optional: rivers are drawn when the files are there, and the build goes on without them) -----------------------------------

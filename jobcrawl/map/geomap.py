@@ -670,21 +670,31 @@ def read_levels(path, cc='DE'):
     return out
 
 
+def _name_key(name):
+    """A county name reduced to its first five letters without the words Landkreis, LK, Kreisfreie Stadt, city: the same county has the same key in the shared
+    file ('LK Muenchen', 'Landkreis Rostock') and in a source ('Muenchen', 'Rostock')."""
+    n = (name or '').lower().split(',')[0]
+    for w in ('landkreis', 'kreisfreie stadt', 'stadtkreis', 'landeshauptstadt', '(city)', 'lk '):
+        n = n.replace(w, '')
+    return ''.join(ch for ch in n if ch.isalpha())[:5]
+
+
 def nuts3_shapes(sh, counties, log=print):
     """A scope's shapes with the German counties from the shared NUTS3 file: a district scope's own districts (geo_base's NUTS 2021 1:1M) are
     replaced by the shared file's counties of the same state (the cartogram then runs on them), and every other German county becomes an overlay
     (drawn over its state by the page at county zoom; not part of the cartogram). Returns (shapes, overlay).
     The shared file's outlines are each simplified on their own (0.004 degrees), so two neighbours no longer share their border vertices; where geo_base
-    returned the county at 1:1M too (sh['nuts3'], same NUTS code) the county keeps the shared file's id and name but takes that geometry, in which
+    returned the county too (sh['nuts3']: BKG VG250 1:250,000, else GISCO 1:1M; same NUTS code and name) the county keeps the shared file's id and name but takes that geometry, in which
     neighbours do share every border vertex, and weld_rings then simplifies each border once."""
     if not counties:
         return sh, []
     raw = sh.get('nuts3') or {}
+    raw_names = sh.get('nuts3_names') or {}
     n_raw = 0
 
     def fine(c):
         nonlocal n_raw
-        if c['id'] in raw:
+        if c['id'] in raw and (not raw_names.get(c['id']) or _name_key(raw_names[c['id']]) == _name_key(c['name'])):     # same code AND same county (NUTS 2021 codes of a few Thuringian counties are other counties than in 2024)
             n_raw += 1
             return dict(c, rings=raw[c['id']])
         return c

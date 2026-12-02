@@ -173,6 +173,21 @@ class FineCore(unittest.TestCase):
         self.assertEqual(len(coarse['F'][0][0]), len(fine['F'][0][0]))                # an arc no core shape uses keeps the coarse tolerance
 
 
+class RawCounties(unittest.TestCase):
+    def test_raw_geometry_only_for_the_same_code_and_county(self):
+        from jobcrawl.map import geomap as g
+        sq = lambda x: [(x, 0.0), (x + 1, 0.0), (x + 1, 1.0), (x, 1.0), (x, 0.0)]
+        counties = [{'id': 'DEG0K', 'name': 'Saale-Orla-Kreis', 'de': 'x', 'rings': [sq(0)], 'kind': 'district'},
+                    {'id': 'DEG0F', 'name': 'Kyffhäuserkreis', 'de': 'x', 'rings': [sq(5)], 'kind': 'district'},
+                    {'id': 'DE212', 'name': 'München (city)', 'de': 'x', 'rings': [sq(9)], 'kind': 'district'},
+                    {'id': 'DE80K', 'name': 'Landkreis Rostock', 'de': 'x', 'rings': [sq(12)], 'kind': 'district'}]
+        sh = {'countries': [], 'states': [], 'nuts3': {'DEG0K': [sq(20)], 'DEG0F': [sq(30)], 'DE212': [sq(40)], 'DE80K': [sq(50)]},
+              'nuts3_names': {'DEG0K': 'Saale-Orla-Kreis', 'DEG0F': 'Ilm-Kreis', 'DE212': 'München', 'DE80K': 'Rostock'}}
+        _out, overlay = g.nuts3_shapes(sh, counties, silent)
+        x0 = {c['id']: c['rings'][0][0][0] for c in overlay}
+        self.assertEqual(x0, {'DEG0K': 20, 'DEG0F': 5, 'DE212': 40, 'DE80K': 50})     # DEG0F is another county in the 2021 source: it keeps the shared file's outline
+
+
 class WaterData(unittest.TestCase):
     def test_bundle_has_the_munich_lakes_and_rivers(self):
         from jobcrawl.map import geomap as g
