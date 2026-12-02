@@ -49,7 +49,12 @@ const GEO_SHADE = { on: (() => { try { return localStorage.getItem(storageKey('a
 const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
+function calmDot(ctx, X, Y, n, hex, a, zt) {   // the company atlas with shared regions: small dots in three tiers by open roles, a light tint, translucent, growing only modestly with the zoom
+  const r = (n >= 20 ? 3.4 : n >= 5 ? 2.5 : n >= 1 ? 1.8 : 1.3) * (1 + 0.5 * zt), [R0, G0, B0] = hexRgb(hex), lt = [R0, G0, B0].map((v) => Math.round(v * 0.7 + 255 * 0.3)).join(',');
+  ctx.globalAlpha = Math.min(1, 0.72 * a); ctx.fillStyle = `rgb(${lt})`; ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.fill();
+  if (r > 2) { ctx.globalAlpha = Math.min(1, 0.5 * a); ctx.strokeStyle = 'rgba(5,6,12,0.8)'; ctx.lineWidth = 0.7; ctx.stroke(); } }
 function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true, ringK = 1) {
+  if (REG && arguments.length && neonDot.calm) { calmDot(ctx, X, Y, n, hex, a, neonDot.zt); return; }
   const G = TK.glow, C = TK.company_circle, r = Math.min(NEON.rMax, C.r_base + C.r_per_sqrt_roles * Math.sqrt(Math.max(0, n))), [R0, G0, B0] = hexRgb(hex), rgba = (al) => `rgba(${R0},${G0},${B0},${Math.max(0, al)})`;
   ctx.save(); ctx.globalCompositeOperation = G.blend || 'lighter';
   if (halo && NEON.n < NEON.cap) { const hr = r * G.halo_radius_k + G.halo_radius_add, ha = G.halo_alpha * ((G.halo_domain_factor || {})[dom] || 1) * a, gd = ctx.createRadialGradient(X, Y, 0, X, Y, hr);
@@ -688,9 +693,12 @@ function regionsLive(ctx, P, vis, cn) {
     if (location.search.indexOf('fxlog') >= 0) console.log('regions ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = 1; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s);
-  ctx.lineJoin = 'round'; const seam = new Path2D();
-  for (const f of regOf(Ly).families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
-  ctx.strokeStyle = 'rgba(5,6,12,0.28)'; ctx.lineWidth = 7; ctx.stroke(seam); ctx.strokeStyle = 'rgba(5,6,12,0.85)'; ctx.lineWidth = 2.4; ctx.stroke(seam); ctx.restore();
+  // soft seams: a dark valley of about 8 px in screen pixels at every zoom (three widening, faint strokes of the area rings, no hard core); the map's outer outline keeps a crisp thin edge
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round'; const seam = new Path2D(), RG = regOf(Ly);
+  for (const f of RG.families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
+  for (const [w, a] of [[11, 0.10], [7, 0.12], [3.5, 0.14]]) { ctx.strokeStyle = `rgba(5,6,12,${a})`; ctx.lineWidth = w; ctx.stroke(seam); }
+  if (RG.outline && RG.outline.length) { const o = new Path2D(); for (const ring of RG.outline) { if (!ring || ring.length < 3 || typeof ring[0][0] !== 'number') continue; ring.forEach(([x, y], i) => { if (i) o.lineTo(sx(x), sy(y)); else o.moveTo(sx(x), sy(y)); }); o.closePath(); } ctx.strokeStyle = 'rgba(5,6,12,0.7)'; ctx.lineWidth = 1.6; ctx.stroke(o); }
+  ctx.restore();
 }
 function fxGlow(ctx, P, vis, cn) {
   const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain), famMode = roles || (COLORBY.v === 'family' && cats.length === (Ly.regions || []).length);
@@ -750,6 +758,7 @@ function paintMap(ctx, P, o) {
   let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [], famBright = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
   const relZ = relZ0, zt = ez(Math.log2(Math.max(1, relZ)) / Math.log2(6)), d0 = W < 600 ? 0.9 : 1.1, dd = d0 + (3.6 - d0) * Math.pow(zt, 1.2), starK = ez((relZ - 1.8) / 2.5), bright = 0.38;   // the far-out look at every zoom: dots stay fine texture (about 1 px to a 5 px disc at 6 x), a light tint of their area's colour, translucent; the areas keep full strength   // dots: about 1 px at the fit zoom, full size at about 6 x; strength, off-area dimming, stars and markers follow the same curve   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
+  neonDot.calm = !roles && !!regOf(Ly); neonDot.zt = zt;
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
   const starOf = (k) => (roles ? wE(Ly.ents[k]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
@@ -785,7 +794,9 @@ function paintMap(ctx, P, o) {
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
+  neonDot.calm = !roles && !!regOf(Ly); neonDot.zt = zt;
   for (const [X0, Y0, col, dm, ck] of weakQ) neonDot(ctx, X0, Y0, 0, col, dm, 0.35 * (ck || 1), false, 0.5);   // underneath
+  neonDot.calm = !roles && !!regOf(Ly); neonDot.zt = zt;
   { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 2.5 * zt);   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
     for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, Math.max(n, 2.5), col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }   // a mid-size employer is at least about 3 px; the biggest 7 px at the fit zoom, growing as the map is zoomed in
   // light theme: the linked points get a ring in a deep shade of their region colour, so they stand out on white
@@ -793,7 +804,9 @@ function paintMap(ctx, P, o) {
     const rgb = regionRgb(e, 0.35, T.C); ctx.globalAlpha = 1; ctx.strokeStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(X0, Y0, (roles ? dot * 1.6 : rcOf(k)) + 1.5, 0, 7); ctx.stroke(); });
   for (const b of buckets.values()) { if (!b.q) continue; ctx.globalAlpha = b.q / 20; ctx.fillStyle = `rgb(${b.rgb[0]},${b.rgb[1]},${b.rgb[2]})`; ctx.fill(b.p); }
   // the new roles and the companies with some, on top
-  if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? (REG ? dd : dot) : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, (lk === 0 ? 0.25 : 1) * (roles && REG ? starK : 1), roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
+  if (hot.length && roles && REG) { ctx.save(); for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null, c = fk && TK.region[fk] ? hexRgb(TK.region[fk]) : [200, 210, 230], lt = c.map((v) => Math.round(v * 0.45 + 255 * 0.55)), al = (lk === 0 ? 0.25 : 1) * starK;
+      ctx.globalAlpha = 0.85 * al; ctx.strokeStyle = `rgb(${lt[0]},${lt[1]},${lt[2]})`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(X0, Y0, 2.6, 0, 7); ctx.stroke(); ctx.globalAlpha = al; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X0, Y0, 0.9, 0, 7); ctx.fill(); } ctx.restore(); }
+  else if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? (REG ? dd : dot) : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, (lk === 0 ? 0.25 : 1) * (roles && REG ? starK : 1), roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
   // the point whose card is open: a ring (on screen only)
   if (screen && sel && sel.ly === Ly && vis[sel.k]) {
     const e = Ly.ents[sel.k], R = (roles ? dot * (1 + 1.6 * wE(e)) : rcOf(sel.k) * (1 + 1.6 * starOf(sel.k))) + 4;
@@ -923,7 +936,7 @@ function paintMap(ctx, P, o) {
   // with none are labelled in the lens only
   if (!roles && (many || zoomed)) {
     const order = Ly.ents.map((e, k) => k).filter((k) => vis[k] && Ly.ents[k].name && (cn[k] > 0 || (lw && lw[k] > 0))).sort((a, b) => (lw ? lw[b] - lw[a] : 0) || cn[b] - cn[a]);
-    for (const k of order) { if (counts.companies >= Math.round((many ? 300 : 15 * ez((relZ0 - 1.8) / 3)) * ks)) break; const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
+    for (const k of order) { if (counts.companies >= Math.round((many ? 300 : 12 * ez((relZ0 - 2.5) / 1.5)) * ks)) break; const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
       const nm = shortName(e.name); if (seenC.has(nm)) continue; seenC.add(nm);
       const col = T.tintL ? tintOf(e) : ink, rr = rcOf(k) + 3, lines = wrapText(coLabel(nm, cn[k]), 22, 2).map((t) => ({ t, fs: ENT_FS, face: 'italic 400', alpha: 0.9, color: col }));
       if (place(lines, cand(X0, Y0, lines), false, OPP, { self: [X0, Y0] })) counts.companies++; }
