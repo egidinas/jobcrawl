@@ -44,6 +44,7 @@ const REGL = REG && FX.regionLookup ? FX.regionLookup(REG) : null, REGLC = REGC 
 if (FX) { FX.regionsData = REG; FX.regionsDataCo = REGC || REG; }
 const regOf = (Ly) => (Ly.kind === 'companies' ? REGC || REG : REG), reglOf = (Ly) => (Ly.kind === 'companies' ? REGLC : REGL);
 const lighten = (hex, k) => { const [r, g, b] = hexRgb(hex); return '#' + [r, g, b].map((v) => Math.round(v * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join(''); };
+const ez = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };   // 0..1 eased: every zoom-dependent look is a continuous function of the zoom, never a switch
 const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
@@ -685,7 +686,7 @@ function regionsLive(ctx, P, vis, cn) {
     regCache.img = FX.regionsImage(regOf(Ly), { W: MW, H: MH, res: 1, tx: (x) => x * MW, ty: (y) => y * MH, color, dim, pts, alpha: W < 600 ? 1 : 0.85, floor: W < 600 ? 0.55 : 0.30, noSeam: true }); regCache.key = key;
     if (location.search.indexOf('fxlog') >= 0) console.log('regions ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
-  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = 1; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s);
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const rz = ez(Math.log2(Math.max(1, st.z.s / (st.fitS || 1))) / Math.log2(6)); ctx.globalAlpha = 1 - 0.55 * rz; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s); ctx.globalAlpha = 1 - 0.4 * rz;
   ctx.lineJoin = 'round'; const seam = new Path2D();
   for (const f of regOf(Ly).families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
   ctx.strokeStyle = 'rgba(5,6,12,0.28)'; ctx.lineWidth = 7; ctx.stroke(seam); ctx.strokeStyle = 'rgba(5,6,12,0.85)'; ctx.lineWidth = 2.4; ctx.stroke(seam); ctx.restore();
@@ -719,7 +720,7 @@ function fxGlow(ctx, P, vis, cn) {
 }
 function paintMap(ctx, P, o) {
   NEON.n = 0;
-  const { Ly, roles, T, ink, paper, stat, cn, cw, lw } = P, screen = o.screen, many = o.names === 'many', zoomed = st.z.s >= 2.2, ff = o.ff || 1, ks = Math.max(1, W * H / (900 * 640));   // ks: the label caps grow with the area
+  const { Ly, roles, T, ink, paper, stat, cn, cw, lw } = P, screen = o.screen, many = o.names === 'many', relZ0 = st.z.s / (st.fitS || 1), zoomed = relZ0 >= 1.8, ff = o.ff || 1, ks = Math.max(1, W * H / (900 * 640));   // ks: the label caps grow with the area
   const light = !!o.noLabels;   // a frame kept for a change of view: the field and the points, no labels
   const ts = screen ? fsk() : (o.ts || 1), zf = Math.min(2.5, Math.sqrt(st.z.s)), dot = (VIEWM.mode === 'dots' ? 2.2 : 2) * zf;
   const bg = T.bg || paper, halo = T.halo || paper, tintOf = (c) => { const r = regionRgb(c, T.tintL, T.C); return `rgb(${r[0]},${r[1]},${r[2]})`; };
@@ -739,7 +740,7 @@ function paintMap(ctx, P, o) {
     Ly.ents.forEach((e, k) => { if (!vis[k]) return; const X0 = sx(e.x) / W, Y0 = sy(e.y) / H; if (X0 < 0 || X0 >= 1 || Y0 < 0 || Y0 >= 1) return; raw[Math.floor(Y0 * GH) * GW + Math.floor(X0 * GW)]++; });
     const nz = [...raw].filter((x) => x > 0).sort((a, b) => a - b), typical = nz.length ? nz[Math.floor(nz.length / 2)] : 1;
     densAt = (px, py) => Math.max(1, raw[Math.min(GH - 1, Math.max(0, Math.floor(py / H * GH))) * GW + Math.min(GW - 1, Math.max(0, Math.floor(px / W * GW)))] / typical); }
-  else if (FX && !lw && (roles || Ly.kind === 'companies')) fxGlow(ctx, P, vis, cn);   // the deck's glow and territories
+  else if (FX && (!lw || regOf(Ly)) && (roles || Ly.kind === 'companies')) fxGlow(ctx, P, vis, cn);   // with the shared regions the areas stay under a focus too (no colour blobs)   // the deck's glow and territories
   else { if (T.glow) { colourField(ctx, Ly, fl); colourField(ctx, Ly, { ...fl, strength: T.glow.strength, extra: T.glow.extra, additive: true }); }
   else colourField(ctx, Ly, fl);
   if (lw) colourField(ctx, Ly, { ...fo, wt: (k) => lw[k] }); }
@@ -747,7 +748,7 @@ function paintMap(ctx, P, o) {
   if (P.heat) heatField(ctx, ff, T, bg);
   let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [], famBright = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
-  const relZ = st.z.s / (st.fitS || 1), zoomK = Math.min(1, Math.max(0, (relZ - 1.4) / 1.6)), dd = Math.min(dot, (W < 600 ? 0.9 : 1.1) + 0.9 * Math.log2(Math.max(1, relZ)));   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
+  const relZ = relZ0, zt = ez(Math.log2(Math.max(1, relZ)) / Math.log2(6)), d0 = W < 600 ? 0.9 : 1.1, dd = d0 + Math.max(0, dot - d0) * Math.pow(zt, 1.4), starK = ez((relZ - 1.8) / 2.5), bright = 0.4 * (1 - zt);   // dots: about 1 px at the fit zoom, full size at about 6 x; strength, off-area dimming, stars and markers follow the same curve   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
   const starOf = (k) => (roles ? wE(Ly.ents[k]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
@@ -755,18 +756,20 @@ function paintMap(ctx, P, o) {
   if (!roles) Ly.ents.forEach((e, k) => { if (cn[k] || !vis[k] || (lw && lw[k] > 0)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, T.dimL, T.C); ctx.globalAlpha = T.dimA ?? 0.28; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill(); });
   // the linked points (see linkBuild): a soft halo in the region colour, larger and stronger with the weight
-  if (lw) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
+  if (lw && !regOf(Ly)) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, T.pointL, T.C), R = (roles ? dot : rcOf(k)) * (3 + 6 * lw[k]), gd = ctx.createRadialGradient(X0, Y0, 0, X0, Y0, R), hs = `${rgb[0]},${rgb[1]},${rgb[2]}`;
     gd.addColorStop(0, `rgba(${hs},${0.55 * lw[k]})`); gd.addColorStop(1, `rgba(${hs},0)`); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X0, Y0, R, 0, 7); ctx.fill(); });
   Ly.ents.forEach((e, k) => { if (!vis[k]) return; if ((act[k] || !roles) && !e.ember) shown++; /* every company is drawn, those without open roles small and dim */ if (e.hidden && !st.all) return;
     const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     if (e.ember) { ctx.globalAlpha = e.ea; ctx.fillStyle = 'rgb(190,120,60)'; ctx.fillRect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }   // a role last seen before the scrubbed time: a dim warm ember
     const sv = starOf(k), lk = lw ? lw[k] : -1;   // lk: the link's weight (-1: no link; 0: dimmed)
-    if (sv > 0 && !(REG && roles && relZ < 2.2)) { hot.push([k, sv, lk]); return; }   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
+    if (sv > 0 && !(REG && roles)) { hot.push([k, sv, lk]); return; }
+    if (sv > 0 && starK > 0.04) { hot.push([k, sv, lk]); return; }   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
     if (roles && REG && FX.regionsImage) {   // fine texture on the areas: the family colour lightly brightened, a dot outside its own area dim (full again when zoomed in or its family is in focus)
-      let fr = famBright[e.c1]; if (fr === undefined) { const fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null; fr = famBright[e.c1] = fk && TK.region[fk] ? hexRgb(TK.region[fk]).map((v) => Math.round(v * 0.6 + 255 * 0.4)) : null; }
-      if (fr) { const own = inOwnArea(Ly, e) || zoomK >= 1 || (focusFam >= 0 && e.c1 === focusFam), al = (act[k] ? 0.7 : 0.4) * (own ? 1 : 0.5 + 0.5 * zoomK) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1), q = Math.round(al * 20), key = (e.c1 << 6) + q;
-        let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); b.p.rect(X0 - dd / 2, Y0 - dd / 2, dd, dd); return; } }
+      let fr = famBright[e.c1]; if (fr === undefined) { const fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null; fr = famBright[e.c1] = fk && TK.region[fk] ? hexRgb(TK.region[fk]).map((v) => Math.round(v * (1 - bright) + 255 * bright)) : null; }
+      if (fr) { const own = inOwnArea(Ly, e) || (focusFam >= 0 && e.c1 === focusFam), lkv = lw ? lw[k] : -1; let al = (act[k] ? 0.7 + 0.3 * zt : 0.4 + 0.2 * zt) * (own ? 1 : 0.5 + 0.5 * zt) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1); if (lkv > 0) al = 1; else if (lkv === 0) al *= 0.35;   // a focus (links shown): the linked dots at full strength and larger, the rest dimmed, the areas stay
+        const q = Math.round(al * 20), key = (e.c1 << 6) + q, ds = lkv > 0 ? Math.max(3, dd * 2) : dd;
+        let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); b.p.rect(X0 - ds / 2, Y0 - ds / 2, ds, ds); return; } }
     // crowded spots get fainter points so a dense cluster does not glare; sparse ones keep full strength
     const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1) * (P.heat ? 0.45 : 1);
     if (a <= 0.003) return;
@@ -782,14 +785,14 @@ function paintMap(ctx, P, o) {
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
   for (const [X0, Y0, col, dm, ck] of weakQ) neonDot(ctx, X0, Y0, 0, col, dm, 0.35 * (ck || 1), false, 0.5);   // underneath
-  { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 5 * Math.min(1, Math.log2(Math.max(1, st.z.s / (st.fitS || 1)))));   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
+  { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 7 * zt);   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
     for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, Math.max(n, 2.5), col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }   // a mid-size employer is at least about 3 px; the biggest 7 px at the fit zoom, growing as the map is zoomed in
   // light theme: the linked points get a ring in a deep shade of their region colour, so they stand out on white
   if (lw && T.multiply) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, 0.35, T.C); ctx.globalAlpha = 1; ctx.strokeStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(X0, Y0, (roles ? dot * 1.6 : rcOf(k)) + 1.5, 0, 7); ctx.stroke(); });
   for (const b of buckets.values()) { if (!b.q) continue; ctx.globalAlpha = b.q / 20; ctx.fillStyle = `rgb(${b.rgb[0]},${b.rgb[1]},${b.rgb[2]})`; ctx.fill(b.p); }
   // the new roles and the companies with some, on top
-  if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? dot : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, lk === 0 ? 0.25 : 1, roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
+  if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? (REG ? dd : dot) : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, (lk === 0 ? 0.25 : 1) * (roles && REG ? starK : 1), roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
   // the point whose card is open: a ring (on screen only)
   if (screen && sel && sel.ly === Ly && vis[sel.k]) {
     const e = Ly.ents[sel.k], R = (roles ? dot * (1 + 1.6 * wE(e)) : rcOf(sel.k) * (1 + 1.6 * starOf(sel.k))) + 4;
@@ -902,8 +905,8 @@ function paintMap(ctx, P, o) {
   // roles (roles map): one representative role per neighbourhood, the most typical first, in rounds across the neighbourhoods
   // (the first of every neighbourhood, then the second of each, ...) so the labels spread over the map; each label is the role's
   // title and its company in brackets, beside a small dot marker at the role's own position. A title is used once.
-  if (roles && !Ly.past && (many || zoomed) && !(screen && hk.ownLabels && st.z.s < 6)) {   // with a module's labels: role titles only when zoomed in far
-    const cap = Math.round((many ? 120 : 14) * ks), lists = roleRounds(Ly, lw), order = [...Ly.hoods.keys()].sort((x, y) => (stat ? stat.hood[y].n - stat.hood[x].n : Ly.hoods[y].n - Ly.hoods[x].n));
+  if (roles && !Ly.past && (many || (zoomed && relZ0 >= 4 && !(screen && hk.ownLabels && false)))) {   // role titles come one by one from about 4 x the fit zoom
+    const cap = Math.round((many ? 120 : 14 * ez((relZ0 - 4) / 3)) * ks), lists = roleRounds(Ly, lw), order = [...Ly.hoods.keys()].sort((x, y) => (stat ? stat.hood[y].n - stat.hood[x].n : Ly.hoods[y].n - Ly.hoods[x].n));
     rounds: for (let r = 0; ; r++) { let any = false;
       for (const h of order) { const list = lists[h]; if (r >= list.length) continue; any = true;
         if (counts.roles >= cap) break rounds;
@@ -919,7 +922,7 @@ function paintMap(ctx, P, o) {
   // with none are labelled in the lens only
   if (!roles && (many || zoomed)) {
     const order = Ly.ents.map((e, k) => k).filter((k) => vis[k] && Ly.ents[k].name && (cn[k] > 0 || (lw && lw[k] > 0))).sort((a, b) => (lw ? lw[b] - lw[a] : 0) || cn[b] - cn[a]);
-    for (const k of order) { if (counts.companies >= Math.round((many ? 300 : 15) * ks)) break; const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
+    for (const k of order) { if (counts.companies >= Math.round((many ? 300 : 15 * ez((relZ0 - 1.8) / 3)) * ks)) break; const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
       const nm = shortName(e.name); if (seenC.has(nm)) continue; seenC.add(nm);
       const col = T.tintL ? tintOf(e) : ink, rr = rcOf(k) + 3, lines = wrapText(coLabel(nm, cn[k]), 22, 2).map((t) => ({ t, fs: ENT_FS, face: 'italic 400', alpha: 0.9, color: col }));
       if (place(lines, cand(X0, Y0, lines), false, OPP, { self: [X0, Y0] })) counts.companies++; }
@@ -927,7 +930,7 @@ function paintMap(ctx, P, o) {
   }
   if (screen) {   // the lens and the sampled points
     const r = st.size * BW, lx = sx(st.lens.x), ly = sy(st.lens.y); ctx.globalAlpha = 1; if (lensOn()) { ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc(lx, ly, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.fillStyle = ink; if (!(REG && !lensOn() && st.z.s / (st.fitS || 1) < 2.2)) st.sample.forEach((k) => {   // with the shared regions the whole-map view is texture and labels only: the sampled points show once zoomed in or with the lens on
+    ctx.fillStyle = ink; const mk = REG && !lensOn() ? ez((relZ0 - 1.8) / 1.5) : 1; if (mk > 0.02) st.sample.forEach((k) => { ctx.globalAlpha = mk;   // with the shared regions the whole-map view is texture and labels only: the sampled points show once zoomed in or with the lens on
        const e = Ly.ents[k]; if (!e) return; ctx.beginPath(); ctx.arc(sx(e.x), sy(e.y), 4, 0, 7); ctx.fill(); });
   }
   return { shown, counts };
@@ -2635,7 +2638,7 @@ globalThis.__atlasFit = () => { const Ly = lay(); let a = 1e9, b = 1e9, c = -1e9
 globalThis.__atlasDom = () => { const Ly = lay(), ents = Ly.ents.filter((e) => !e.place && e.slug), miss = ents.filter((e) => !domOf(e)); const hiring = Ly.ents.map((e, k) => [e, k]).filter(([e, k]) => !e.place && e.slug && (coN && coN[k] > 0)), hMiss = hiring.filter(([e]) => !domOf(e)); return { hiring: hiring.length, hiringWithDomain: hiring.length - hMiss.length, hiringMiss: hMiss.slice(0, 6).map(([e]) => e.slug), ctLoaded: !!CT, ctN: CT && CT.ids ? Object.keys(CT.ids).length : 0, kind: Ly.kind, n: ents.length, withDomain: ents.length - miss.length, missSample: miss.slice(0, 8).map((e) => e.slug + '|' + (CT && CT.ids && CT.ids[e.slug] ? JSON.stringify(CT.ids[e.slug]) : 'noCT')) }; };   // a check of the domain lookup (used by the page checks)
 const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
-  ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
+  ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, fitS: st.fitS, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
   setFilter: (fn) => { hk.filter = fn || null; if (lnk) linkBuild(lnk); }, setMask: (ids) => { hk.mask = ids || null; }, setLabels: (on) => { hk.ownLabels = !!on; }, own: (on) => { hk.own = !!on; },
   colorBy: () => COLORBY.v, domOf: (e) => domOf(e), setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
@@ -2665,7 +2668,7 @@ if (CAM) window.jobcrawlPlace = { camera: ({ lon, lat, deg }) => { cancelAnimati
     return { sel: D.nSel, cnt: { ...D.cnt }, coOnlyDE: D.coOnly.DE || 0, inView: paInView(), deg: geoDeg(), zoom: paZoom(geoDeg()), tier: paTier(geoDeg()), detail: PA.detail, missing: D.missing, surface: PA.pv.surface, built: PA.pv.built,
       compare: PA.pv.compare || null, bavaria: u('state', 'DE2'), oberbayern: null, munich: u('county', 'DE212'), munichLand: u('county', 'DE21H'), germany: u('country', 'DE'), singapore: u('country', 'SG'), sgCountryOnly: D.coOnly.SG || 0, clusters: PA.circles.length, labels: PA.lastLabels || [],
       deCountiesInScope: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))), deCountiesMissing: [...geo.lays.values()].flatMap((Lg) => Lg.counties.map((c) => c.id).concat(Lg.shapes.filter((s) => s.kind === 'district').map((s) => s.id))).filter((id) => PA.detail && !PA.n.has('county:' + id)) }; } };
-window.jobcrawlAtlas = { renderImage, setView, ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), 
+window.jobcrawlAtlas = { renderImage, setView, zoomRel: (f, cx, cy) => hook.setZoom({ s: (st.fitS || 1) * f, cx: cx ?? st.z.cx, cy: cy ?? st.z.cy }, false), zoomInfo: () => ({ s: st.z.s, fitS: st.fitS, cx: st.z.cx, cy: st.z.cy }), ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), 
   ne: () => (PA.ready ? { loaded: [...(PA.M.GEO.neLoaded || [])], drawn: [...PA.ne], log: PA.neLog, stats: PA.D.neStats || null, regions: (PA.M.GEO.regions || []).length, gen: PA.neGen } : null), pills: () => (PILLS.mod ? PILLS.mod.state() : null), pillsApi: () => PILLS.mod, geo: { t: () => geo.t, set: (t) => { geoStop(); geoSetT(t); }, play: (to) => geoPlay(to), loaded: () => !!GEO }, link: () => (lnk ? { from: lnk.from, to: lnk.to, n: lnk.n, lit: lnk.lit, maxShare: lnk.maxShare, sim: !!lnk.sim, picked: !!lnk.picked, empty: lnk.empty, top: lnk.top } : null), lastRender: () => lastRender, view: () => ({ W, H, BW, BH, z: { ...st.z } }),
   lens: () => ({ x: st.lens.x, y: st.lens.y, size: st.size }), inLens: () => inLens(), pointAt: (k) => { const e = lay().ents[k]; return e ? [sx(e.x), sy(e.y)] : null; },
   timeline: () => (TL ? { steps: TL.steps.length, kind: TL.kind, idx: scrub.idx, tm: scrub.tm, end: TL.end, records: TLN } : null), scrubTo: (i) => { tlStop(); setScrub(i); }, play: () => tlPlay(), heatMean: (c) => heatMeanOf(c), heatOn: (on) => { $('atlas-heat').checked = !!on; draw(); }, layer: () => { const Ly = lay(); return { n: Ly.ents.length, embers: Ly.ents.filter((e) => e.ember).length }; }, heatCells: () => { if (!lastHeat) return null; let mx = 0, big = 0, pos = 0, neg = 0; for (const v of lastHeat.sc) { const m = Math.abs(v); if (m > mx) mx = m; if (m >= 0.05) { big++; if (v > 0) pos++; else neg++; } } return { cells: lastHeat.sc.length, max: +mx.toFixed(3), warm: pos, cool: neg }; } };
