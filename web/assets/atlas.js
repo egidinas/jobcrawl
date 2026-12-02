@@ -2593,11 +2593,13 @@ function placePop(X, Y) { const sr = stage.getBoundingClientRect(), cr = cv.getB
   let l = x + 14; if (l + pw > sw - 6) l = x - 14 - pw; l = Math.max(6, Math.min(l, sw - pw - 6)); const t = Math.max(6, Math.min(y - ph / 2, sh - ph - 6));
   pop.style.left = l + 'px'; pop.style.top = t + 'px'; }
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; emit('escape', {}); if (sel) { hidePop(); draw(); } });
-cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); stopAnim(); touches.set(e.pointerId, ptr(e));
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); stopAnim(); if (e.isPrimary) { touches.clear(); pinch = null; }   // the first contact of a gesture: no entry of an earlier one (a missed up or cancel) survives
+  touches.set(e.pointerId, ptr(e));
   if (touches.size === 2) { const [a1, b1] = [...touches.values()]; pinch = { d: Math.hypot(a1[0] - b1[0], a1[1] - b1[1]), s: st.z.s, ax: ux((a1[0] + b1[0]) / 2), ay: uy((a1[1] + b1[1]) / 2) }; drag = null; return; }
   const [px, py] = ptr(e), dx = px - sx(st.lens.x), dy = py - sy(st.lens.y);
   drag = lensOn() && Math.hypot(dx, dy) <= st.size * BW + 8 ? { kind: 'lens', px, py, moved: 0 } : { kind: 'pan', px, py, cx: st.z.cx, cy: st.z.cy, moved: 0 }; });
-cv.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } touches.set(e.pointerId, ptr(e));
+cv.addEventListener('pointermove', (e) => { if (touches.has(e.pointerId) && e.pointerType === 'mouse' && e.buttons === 0) { touches.delete(e.pointerId); drag = null; if (touches.size < 2) pinch = null; }   // a mouse that reports no button is not down any more
+  if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } touches.set(e.pointerId, ptr(e));
   if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); iactStart(false); { const s1 = Math.max(minZoom(), Math.min(maxZoom(), pinch.s * d / Math.max(pinch.d, 1))), mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2; st.z.s = s1; if (s1 <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = pinch.ax - (mx - W / 2) / (s1 * BW); st.z.cy = pinch.ay - (my - H / 2) / (s1 * BH); } draw(); } return; }   // two fingers: zoom and move, the point under the fingers' middle stays under it
   if (!drag) return; const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
   if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; iactStart(false); }
