@@ -707,7 +707,7 @@ def nuts3_shapes(sh, counties, log=print):
         log(f'  NUTS3: {len(own)} districts of {sorted(prefixes)} replaced by {len(mine)} counties of the shared file')
     overlay = [fine(c) for c in counties if c['id'][:3] not in prefixes]
     if raw:
-        log(f'  NUTS3: {n_raw} of {len(counties)} counties drawn from the 1:1M outlines with shared borders (the rest from the shared file)')
+        log(f'  NUTS3: {n_raw} of {len(counties)} counties drawn from the county source with shared borders (the rest from the shared file)')
     return sh, overlay
 
 
@@ -965,6 +965,10 @@ def weld_rings(rings, tol, step, carto, carto_m, fine=None, coarse=None):
                 pieces.append((idx, 'o'))
         order = []
         for idx, kind in pieces:
+            if kind == 'c':                      # a closed arc (an enclave's border, seen from both sides): the neighbour's ring starts at another vertex; start at the smallest one
+                m = min(range(len(idx) - 1), key=lambda q: ks[idx[q]])
+                idx = idx[m:-1] + idx[:m]
+                idx = idx + [idx[0]]
             seq = tuple(ks[i] for i in idx)
             canon = min(seq, seq[::-1])
             ck = (kind, canon)

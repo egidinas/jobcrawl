@@ -188,6 +188,27 @@ class RawCounties(unittest.TestCase):
         self.assertEqual(x0, {'DEG0K': 20, 'DEG0F': 5, 'DE212': 40, 'DE80K': 50})     # DEG0F is another county in the 2021 source: it keeps the shared file's outline
 
 
+@need
+class Enclave(unittest.TestCase):
+    def test_enclave_border_is_one_line_whatever_ring_start_and_direction(self):
+        import numpy as np
+        from jobcrawl.map import geomap as g
+
+        class Ident:
+            def apply(self, p):
+                return np.asarray(p, float)
+        t = np.linspace(0, 2 * np.pi, 41)[:-1]
+        r = 0.1 + 0.006 * np.random.RandomState(3).rand(len(t))
+        city = np.stack([0.5 + r * np.cos(t), 0.5 + r * np.sin(t)], 1)
+        hole = np.roll(city, 13, axis=0)[::-1]                                        # the county's hole: another start, the other direction
+        county = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], float)
+        out = g.weld_rings({'city': [city], 'county': [county, hole]}, 0.002, 0.5, Ident(), Ident())
+        a = {tuple(np.round(p, 6)) for p in out['city'][0][0]}
+        b = {tuple(np.round(p, 6)) for p in out['county'][1][0]}
+        self.assertEqual(a, b)
+        self.assertGreater(len(a), 8)
+
+
 class WaterData(unittest.TestCase):
     def test_bundle_has_the_munich_lakes_and_rivers(self):
         from jobcrawl.map import geomap as g
