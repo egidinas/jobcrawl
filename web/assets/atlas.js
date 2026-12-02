@@ -39,7 +39,10 @@ const slugWords = (n) => { n = String(n ?? ''); return /^[a-z0-9]+(-[a-z0-9]+)*$
 // "1 open role", "2 open roles"
 const rolesW = (n) => (n === 1 ? L('open role', 'offene Stelle') : L('open roles', 'offene Stellen'));
 // the shared regions (side/regions.json of the data folder: one colour per area, the same file on the role and the company atlas); missing or unusable: the map keeps its own glow
-const REG = FX && FX.loadRegions ? await FX.loadRegions(dataUrl('side/regions.json')) : null, REGL = REG && FX.regionLookup ? FX.regionLookup(REG) : null;
+const REG = FX && FX.loadRegions ? await FX.loadRegions(dataUrl('side/regions.json')) : null, REGC = FX && FX.loadRegions ? await FX.loadRegions(dataUrl('side/company-regions.json')) : null;   // REG: the role map's areas; REGC: the company map's own (else it takes REG)
+const REGL = REG && FX.regionLookup ? FX.regionLookup(REG) : null, REGLC = REGC && FX.regionLookup ? FX.regionLookup(REGC) : REGL;
+if (FX) { FX.regionsData = REG; FX.regionsDataCo = REGC || REG; }
+const regOf = (Ly) => (Ly.kind === 'companies' ? REGC || REG : REG), reglOf = (Ly) => (Ly.kind === 'companies' ? REGLC : REGL);
 const lighten = (hex, k) => { const [r, g, b] = hexRgb(hex); return '#' + [r, g, b].map((v) => Math.round(v * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join(''); };
 const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
@@ -662,7 +665,7 @@ function fxCats(Ly, roles) {
   return [...Object.keys(TK.domain), 'none'].map((k) => TK.domain[k] || TK.color.context_dot);
 }
 function inOwnArea(Ly, e) {
-  if (e._io === undefined || e._ioL !== Ly.kind) { let v = 1; if (REGL) { const fi = REGL.at(e.x, e.y), k = e.mf || (Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null); if (fi >= 0 && k) v = REG.families[fi].key === k ? 1 : 0; } e._io = v; e._ioL = Ly.kind; }
+  if (e._io === undefined || e._ioL !== Ly.kind) { let v = 1; const RL = reglOf(Ly), RG = regOf(Ly); if (RL && RG) { const fi = RL.at(e.x, e.y), k = e.mf || (Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null); if (fi >= 0 && k) v = RG.families[fi].key === k ? 1 : 0; } e._io = v; e._ioL = Ly.kind; }
   return e._io;
 }
 // the shared regions, drawn without recomputing on a pan or zoom: the fill is rendered once per selection in map space (1024 x 728 for the unit map) and drawn under the
@@ -670,7 +673,7 @@ function inOwnArea(Ly, e) {
 const regCache = { key: '', img: null };
 function regionsLive(ctx, P, vis, cn) {
   const { Ly, roles } = P, MW = 1024, MH = 728;
-  const key = [Ly.kind, COLORBY.v, Ly.n, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
+  const key = [Ly.kind, REGC ? 'c' : 'r', COLORBY.v, Ly.n, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
   if (regCache.key !== key) {
     const fkeys = {}, color = {}, dim = {}, nco = {}, bins = new Map(), t0 = performance.now(); let tot = 0;
     (Ly.regions || []).forEach((r, d) => { const k = r && r.label ? FAMKEY[r.label[0]] : null; if (k) { fkeys[d] = k; color[k] = TK.region[k]; } });
@@ -679,17 +682,17 @@ function regionsLive(ctx, P, vis, cn) {
       const w = roles ? 1 : Math.min(18, 1 + 2 * Math.sqrt(cn[k] || 0)), cx = Math.round(e.x * MW / 3), cy = Math.round(e.y * MH / 3), bk = cx + ':' + cy; let b = bins.get(bk); if (!b) bins.set(bk, b = { x: cx * 3, y: cy * 3, a: 0 }); b.a += Math.pow(w, 0.6); });
     if (!roles) Object.keys(color).forEach((k) => { dim[k] = 0.35 + 0.65 * Math.min(1, Math.sqrt((nco[k] || 0) / Math.max(1, 0.04 * tot))); });
     const pts = []; bins.forEach((b) => pts.push({ x: b.x, y: b.y, w: Math.pow(b.a, 1 / 0.6) }));
-    regCache.img = FX.regionsImage(REG, { W: MW, H: MH, res: 1, tx: (x) => x * MW, ty: (y) => y * MH, color, dim, pts, alpha: 0.85, noSeam: true }); regCache.key = key;
+    regCache.img = FX.regionsImage(regOf(Ly), { W: MW, H: MH, res: 1, tx: (x) => x * MW, ty: (y) => y * MH, color, dim, pts, alpha: W < 600 ? 1 : 0.85, floor: W < 600 ? 0.55 : 0.30, noSeam: true }); regCache.key = key;
     if (location.search.indexOf('fxlog') >= 0) console.log('regions ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = 1; ctx.drawImage(regCache.img, sx(0), sy(0), BW * st.z.s, BH * st.z.s);
   ctx.lineJoin = 'round'; const seam = new Path2D();
-  for (const f of REG.families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
+  for (const f of regOf(Ly).families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
   ctx.strokeStyle = 'rgba(5,6,12,0.28)'; ctx.lineWidth = 7; ctx.stroke(seam); ctx.strokeStyle = 'rgba(5,6,12,0.85)'; ctx.lineWidth = 2.4; ctx.stroke(seam); ctx.restore();
 }
 function fxGlow(ctx, P, vis, cn) {
   const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain), famMode = roles || (COLORBY.v === 'family' && cats.length === (Ly.regions || []).length);
-  if (REG && FX.regionsImage && famMode && (roles || COLORBY.v === 'family')) return regionsLive(ctx, P, vis, cn);   // the company map takes the role families' colours too: territory = label = dot
+  if (regOf(Ly) && FX.regionsImage && famMode && (roles || COLORBY.v === 'family')) return regionsLive(ctx, P, vis, cn);   // the company map takes the role families' colours too: territory = label = dot
   const key = [Ly.kind, COLORBY.v, focusFam, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
   if (fxCache.key !== key) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
@@ -744,7 +747,7 @@ function paintMap(ctx, P, o) {
   if (P.heat) heatField(ctx, ff, T, bg);
   let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [], famBright = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
-  const relZ = st.z.s / (st.fitS || 1), zoomK = Math.min(1, Math.max(0, (relZ - 1.4) / 1.6)), dd = Math.min(dot, 1.1 + 0.9 * Math.log2(Math.max(1, relZ)));   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
+  const relZ = st.z.s / (st.fitS || 1), zoomK = Math.min(1, Math.max(0, (relZ - 1.4) / 1.6)), dd = Math.min(dot, (W < 600 ? 0.9 : 1.1) + 0.9 * Math.log2(Math.max(1, relZ)));   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
   const starOf = (k) => (roles ? wE(Ly.ents[k]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
@@ -773,7 +776,7 @@ function paintMap(ctx, P, o) {
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
     if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists', weak = (weakPos(e) || scopedNarrow()) && !(cn[k] > 0);   // positions from evidence or fallback text, with no open role: lighter, smaller, drawn first (underneath)
-      const fam = COLORBY.v === 'family' ? (e.mf && TK.region[e.mf]) || (Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '') : '', col = REG && fam ? lighten(fam, 0.15) : fam || (dm ? TK.domain[dm] : NODOM()), ctxK = (focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1) * (REG && !inOwnArea(Ly, e) ? 0.4 : 1);   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
+      const fam = COLORBY.v === 'family' ? (e.mf && TK.region[e.mf]) || (Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '') : '', col = REG && fam ? lighten(fam, 0.15) : fam || (dm ? TK.domain[dm] : NODOM()), ctxK = (focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1);   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
       if (weak) weakQ.push([X0, Y0, col, dm || 'none', ctxK]); else if (!dm && !fam) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5 * ctxK, false, 0.8); else strongQ.push([X0, Y0, cn[k], col, dm || 'none', Math.min(1, a) * (ls ? 0.5 : 1) * ctxK, ls]); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
