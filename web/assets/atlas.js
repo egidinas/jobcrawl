@@ -51,6 +51,7 @@ function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true, ringK = 1) {
 // the address, read here so the first paint is already the chosen view
 // how the roles and companies are drawn (owner 2026-12-01, "I like the dot view"): 'dots' = every point on its own (the default), 'clusters' = the
 // colour field and glow behind the points. Read before the first paint and kept per visitor, so the map never starts in one look and swaps to the other.
+const COLORBY = { v: new URLSearchParams(location.search).get('colorby') === 'field' ? 'field' : 'family' };   // company atlas: colour by role family (default) or by field (the deck's company slide); ?colorby=field links to it
 const VIEWM = { mode: (() => { try { const q = new URLSearchParams(location.search).get('look'), v = q || localStorage.getItem(storageKey('atlas-look')); return v === 'dots' ? 'dots' : 'clusters'; } catch (e) { return 'clusters'; } })() };   // the galaxy (glow and territories) is the default (owner 2026-12-01); Dots stays as the other look
 const GEO_VIEW0 = /(^#|&)m=co(&|$)/.test(location.hash) ? 'co' : /(^#|&)m=areas(&|$)/.test(location.hash) ? 'areas' : 'both';   // the geography opens on Both: district shading and company dots (owner 2026-12-01); #m=co: the companies alone (?kind=co only says the page belongs to Companies: it opens on Both too); #m=areas: the areas alone
 PF.setPersonas(cfg.personas);
@@ -147,6 +148,7 @@ mount.innerHTML = `<div class="atlas-bar">
 <div class="atlas-views" id="atlas-mode" role="group"><button type="button" data-m="roles" aria-pressed="true">${L('Roles', 'Stellen')}</button><button type="button" data-m="companies" aria-pressed="false">${L('Companies', 'Firmen')}</button>${cfg.geomap ? `<button type="button" data-m="geo" aria-pressed="false">${L('Geography', 'Geografie')}</button>` : ''}</div>
 <div class="atlas-ctl"><span class="atlas-ctl-l">${L('Where', 'Wo')}</span><span class="atlas-pills" data-for="atlas-scope" role="group"></span><select id="atlas-scope" class="atlas-hide" aria-hidden="true" tabindex="-1">${scopeOpts}</select></div>
 <div class="atlas-ctl" id="atlas-cocol-ctl" hidden><span class="atlas-ctl-l">${L('Colour', 'Farbe')}</span><span class="atlas-pills" data-for="atlas-cocol" role="group"></span><select id="atlas-cocol" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="type" selected>${L('company type', 'Firmentyp')}</option><option value="domain">${L('domain', 'Domäne')}</option><option value="hiring">${L('hiring for', 'sucht für')}</option></select></div>
+<div class="atlas-ctl" id="atlas-colorby-ctl" hidden><span class="atlas-ctl-l">${L('Colour by', 'Farbe nach')}</span><span class="atlas-pills" data-for="atlas-colorby" role="group"></span><select id="atlas-colorby" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="family">${L('Role family', 'Berufsfamilie')}</option><option value="field">${L('Field', 'Fachgebiet')}</option></select></div>
 <div class="atlas-ctl" id="atlas-look-ctl"><span class="atlas-ctl-l">${L('View', 'Ansicht')}</span><span class="atlas-pills" data-for="atlas-look" role="group"></span><select id="atlas-look" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="dots">${L('Dots', 'Punkte')}</option><option value="clusters">${L('Clusters', 'Cluster')}</option></select></div>
 <div class="atlas-ctl"><span class="atlas-ctl-l">${L('Lens', 'Lupe')}</span><span class="atlas-pills" data-for="atlas-size" role="group"></span><select id="atlas-size" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="0.05">${L('small', 'klein')}</option><option value="0.09">${L('medium', 'mittel')}</option><option value="0.16">${L('large', 'groß')}</option><option value="0" selected>${L('off', 'aus')}</option></select></div>
 <div class="atlas-ctl"><span class="atlas-pills" role="group"><button type="button" data-toggle="atlas-linked" title="${esc(pick('Carry the selection to the other view when switching', 'Die Auswahl beim Wechsel in die andere Ansicht mitnehmen'))}">${L('Linked views', 'Verknüpfte Ansichten')}</button></span><input type="checkbox" id="atlas-linked" class="atlas-hide" checked aria-hidden="true" tabindex="-1"></div>
@@ -646,18 +648,19 @@ function star(ctx, X0, Y0, R, w, c1, spark, T, ink, a, tier = 3) {   // tier (ro
 const coLabel = (nm, n) => (n ? `${nm} (${n})` : nm);
 // the deck's glow and territories on a role or company map: one density field per category (role family, or company domain), the hue of the weighted mix, tone-mapped
 // brightness, and for the six largest categories a KDE territory tint; cached while the view and the selection do not change
-const fxCache = { key: '', img: null }, fxGeo = { key: '', img: null }; const placeLabelsMemo = { n: -1 }; let focusFam = -1;
+const fxCache = { key: '', img: null }, fxGeo = { key: '', img: null }; const scopedNarrow = () => (cfg.scopes[st.scope] || {}).id !== 'worldwide';
+const placeLabelsMemo = { n: -1 }; let focusFam = -1;
 function fxCats(Ly, roles) {
-  if (roles || (Ly.regions && Ly.regions.some((r) => r && r.label && FAMKEY[r.label[0]]))) return Ly.regions.map((r) => { const hx = r && r.label ? TK.region[FAMKEY[r.label[0]]] : null; return hx || '#8E9BC0'; });
+  if (roles || (COLORBY.v === 'family' && Ly.regions && Ly.regions.some((r) => r && r.label && FAMKEY[r.label[0]]))) return Ly.regions.map((r) => { const hx = r && r.label ? TK.region[FAMKEY[r.label[0]]] : null; return hx || '#8E9BC0'; });
   return [...Object.keys(TK.domain), 'none'].map((k) => TK.domain[k] || TK.color.context_dot);
 }
 function fxGlow(ctx, P, vis, cn) {
-  const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain), famMode = roles || cats.length === (Ly.regions || []).length;   // the company map takes the role families' colours too: territory = label = dot
+  const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain), famMode = roles || (COLORBY.v === 'family' && cats.length === (Ly.regions || []).length);   // the company map takes the role families' colours too: territory = label = dot
   const key = [Ly.kind, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
   if (fxCache.key !== key) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
-      if (!roles && weakPos(e)) return;   // a position from evidence or fallback text adds no glow and no territory
+      if (!roles && (weakPos(e) || (scopedNarrow() && !(cn[k] > 0)))) return;   // a position from evidence or fallback text, or a company with no role in the focused place, adds no glow and no territory
       const d = famMode ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q; })(); if (d == null || d < 0 || d >= cats.length) return;   // companies without a domain (watch list, no roles) add no glow and no territory
       // a company's weight grows with sqrt(open roles) and is capped, so no single employer (3,000 roles) paints a region
       const w = (roles ? 1 : Math.min(18, 1 + 2 * Math.sqrt(cn[k] || 0))) * (!roles && srcOf(e) === 'lists' ? 0.5 : 1); count[d] += w;   // a domain from programme lists counts at half weight
@@ -728,15 +731,15 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
-    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists', weak = weakPos(e) && !(cn[k] > 0);   // positions from evidence or fallback text, with no open role: lighter, smaller, drawn first (underneath)
-      const fam = Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '', col = fam || (dm ? TK.domain[dm] : NODOM()), ctxK = focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1;   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
+    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists', weak = (weakPos(e) || scopedNarrow()) && !(cn[k] > 0);   // positions from evidence or fallback text, with no open role: lighter, smaller, drawn first (underneath)
+      const fam = COLORBY.v === 'family' && Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '', col = fam || (dm ? TK.domain[dm] : NODOM()), ctxK = focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1;   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
       if (weak) weakQ.push([X0, Y0, col, dm || 'none', ctxK]); else if (!dm && !fam) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5 * ctxK, false, 0.8); else strongQ.push([X0, Y0, cn[k], col, dm || 'none', Math.min(1, a) * (ls ? 0.5 : 1) * ctxK, ls]); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
   for (const [X0, Y0, col, dm, ck] of weakQ) neonDot(ctx, X0, Y0, 0, col, dm, 0.35 * (ck || 1), false, 0.5);   // underneath
-  { const was = NEON.rMax; NEON.rMax = Math.min(was, 9 + 3 * Math.min(1, Math.log2(st.z.s)));   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
-    for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, n, col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }
+  { const was = NEON.rMax; NEON.rMax = Math.min(was, 7 + 5 * Math.min(1, Math.log2(Math.max(1, st.z.s / (st.fitS || 1)))));   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
+    for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, Math.max(n, 2.5), col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }   // a mid-size employer is at least about 3 px; the biggest 7 px at the fit zoom, growing as the map is zoomed in
   // light theme: the linked points get a ring in a deep shade of their region colour, so they stand out on white
   if (lw && T.multiply) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, 0.35, T.C); ctx.globalAlpha = 1; ctx.strokeStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(X0, Y0, (roles ? dot * 1.6 : rcOf(k)) + 1.5, 0, 7); ctx.stroke(); });
@@ -955,6 +958,7 @@ function geoFly(z1, then) { cancelAnimationFrame(geo.fly); const z0 = { ...st.z 
     st.z = { s: s1, cx: z0.cx + (z1.cx - z0.cx) * q, cy: z0.cy + (z1.cy - z0.cy) * q }; draw(); if (p < 1) geo.fly = requestAnimationFrame(step); else if (then) then(); };
   geo.fly = requestAnimationFrame(step); }
 const maxZoom = () => (st.mode === 'geo' && geoUni() ? 4000 : 24);
+const minZoom = () => (st.mode === 'geo' ? 1 : 0.8);   // the role and company maps may zoom out a little below the map box, so the default fit leaves empty space around all points
 // a scope's layer: its shapes (q: the density rank, -1 with no role), its places (q: the rank by roles) and its companies (the catalogue entity
 // with the geo position, so the company cards work); coAt: the companies at each place, within 1.2 % of the box (by their geo position)
 function geoLayer(sid) { if (geo.lays.has(sid)) return geo.lays.get(sid);
@@ -1588,6 +1592,7 @@ function placeLogos(list) {
 }
 function draw() {
   syncPills();
+  if ($('atlas-colorby-ctl')) $('atlas-colorby-ctl').hidden = st.mode !== 'companies';
   if ($('atlas-look-ctl')) $('atlas-look-ctl').hidden = st.mode === 'geo';   // the geography has its own look
   if ($('atlas-cocol-ctl')) $('atlas-cocol-ctl').hidden = st.mode !== 'geo' || !CT || (PILLS.on && geoLook() === 'areas');   // the colour of the company dots: with the pills only in the companies view
   sizeCanvas();
@@ -2144,14 +2149,16 @@ function fitTo() {
   Ly.ents.forEach((e, k) => { if (Ly.past || (st.mode === 'roles' ? visibleRoles(e).length : (vis && vis[k]))) { xs.push(e.x); ys.push(e.y); } });
   if (xs.length < 5) { st.z = { s: 1, cx: 0.5, cy: 0.5 }; st.lens = { x: 0.5, y: 0.5 }; return; }
   const pct = (a, p) => { const q = [...a].sort((u, v) => u - v); return q[Math.min(q.length - 1, Math.floor(p * q.length))]; };
-  const co = st.mode === 'companies', lo = co ? 0 : 0.02, x0 = pct(xs, lo), x1 = pct(xs, 1 - lo), y0 = pct(ys, lo), y1 = pct(ys, 1 - lo);   // companies: all of them (their groups sit apart)
-  const pad = co ? 1.18 : 1.12, bw = (x1 - x0) * pad, bh = (y1 - y0) * pad, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const co = st.mode === 'companies', lo = 0,   // every point inside the frame (roles included)
+     x0 = pct(xs, lo), x1 = pct(xs, 1 - lo), y0 = pct(ys, lo), y1 = pct(ys, 1 - lo);   // companies: all of them (their groups sit apart)
+  const pad = 1.16, bw = (x1 - x0) * pad,   // about 7-8 % of empty space on every side, all points inside
+     bh = (y1 - y0) * pad, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   // the lens goes to the visible point nearest the middle: on a map of separate islands the middle itself can be empty
   let best = 0, bd = Infinity; xs.forEach((x, i) => { const d = (x - cx) ** 2 + (ys[i] - cy) ** 2; if (d < bd) { bd = d; best = i; } });
   // the zoom buttons cover a strip at the right edge (8 + 30 px + a margin): the fitted points stay left of it, so a tap on a dot never
   // lands on a button (phones: the first role of the list sat under the zoom column and could not be tapped)
-  const zr = Math.min(0.3, 46 / Math.max(1, W)), s1 = Math.max(1, Math.min(24, (1 - zr) / bw, 1 / bh));
-  st.z = { s: s1, cx: s1 > 1 ? cx + zr / 2 / s1 * (W / BW) : cx, cy }; st.lens = { x: xs[best], y: ys[best] };
+  const zr = Math.min(0.3, 46 / Math.max(1, W)), s1 = Math.max(minZoom(), Math.min(24, W * (1 - zr) / (BW * bw), H / (BH * bh)));   // the canvas may be wider or taller than the map box: the visible span is W / (s BW) by H / (s BH)
+  st.fitS = s1; st.z = { s: s1, cx: s1 > 1 ? cx + zr / 2 / s1 * (W / BW) : cx, cy }; st.lens = { x: xs[best], y: ys[best] };
 }
 // the view after a filter or a switch: fitted to the visible roles or companies (one map), else the whole map (as per_scope always did)
 const fitOrWhole = () => { if (!perScope || st.mode === 'geo') fitTo(); else st.z = { s: 1, cx: 0.5, cy: 0.5 }; };
@@ -2454,7 +2461,7 @@ const endPtr = (e) => { touches.delete(e.pointerId); if (pinch) { if (touches.si
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
   if (moved) PF.bumpExplored(); resample(); if (moved) { computeTaste(); renderPersonas(); draw(); } };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
-function zoomTo(s1, px, py, then = true) { const x0 = ux(px), y0 = uy(py); st.z.s = Math.max(1, Math.min(maxZoom(), s1)); if (st.z.s === 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = x0 - (px - W / 2) / (st.z.s * BW); st.z.cy = y0 - (py - H / 2) / (st.z.s * BH); } if (then) resample(); else draw(); }
+function zoomTo(s1, px, py, then = true) { const x0 = ux(px), y0 = uy(py); st.z.s = Math.max(minZoom(), Math.min(maxZoom(), s1)); if (st.z.s <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = x0 - (px - W / 2) / (st.z.s * BW); st.z.cy = y0 - (py - H / 2) / (st.z.s * BH); } if (then) resample(); else draw(); }
 function zoom(f, px = W / 2, py = H / 2) { zoomTo(st.z.s * f, px, py); }
 cv.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });      // a double click zooms; it should not select page text
 cv.addEventListener('dblclick', (e) => { e.preventDefault(); const [px, py] = ptr(e); zoom(2, px, py); });
@@ -2556,6 +2563,8 @@ $('atlas-scope').addEventListener('change', (e) => { if (st.mode === 'geo' && ge
   resample(); }); });
 const lensHead = () => { $('atlas-in').textContent = lensOn() ? pick('In the lens', 'In der Lupe') : pick('In view', 'Im Blick'); };
 $('atlas-size').addEventListener('change', (e) => { st.size = +e.target.value; lensHead(); resample(); });
+$('atlas-colorby').value = COLORBY.v;
+$('atlas-colorby').addEventListener('change', (e) => { COLORBY.v = e.target.value === 'field' ? 'field' : 'family'; try { const u = new URL(location.href); if (COLORBY.v === 'field') u.searchParams.set('colorby', 'field'); else u.searchParams.delete('colorby'); history.replaceState(null, '', u.href); } catch (x) { /* the address stays */ } fxCache.key = ''; syncPills(); draw(); window.dispatchEvent(new CustomEvent('atlas-colorby', { detail: COLORBY.v })); });
 $('atlas-look').value = VIEWM.mode;
 $('atlas-look').addEventListener('change', (e) => { VIEWM.mode = e.target.value === 'clusters' ? 'clusters' : 'dots'; try { localStorage.setItem(storageKey('atlas-look'), VIEWM.mode); } catch (x) { /* this visit only */ } syncPills(); draw(); });
 $('atlas-cocol').addEventListener('change', () => { geo.colTouched = true; draw(); });   // the geography's company colours: type, domain or hiring
@@ -2577,13 +2586,14 @@ else updateModeHeader();
 // 'draw' (after every frame, also the frames of a change of view), 'tap' (a point, or id null for the empty map), 'escape', 'data' (late files in);
 // setFilter(fn of a role's board index | null) narrows the roles like a field filter; setMask(Set of entity ids | null) lights those and dims the rest
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
+globalThis.__atlasFit = () => { const Ly = lay(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9, n = 0; Ly.ents.forEach((e, k) => { if (e.place || !vis[k]) return; const x = sx(e.x), y = sy(e.y); n++; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); }); return { n, l: +(a / W).toFixed(3), r: +(1 - c / W).toFixed(3), t: +(b / H).toFixed(3), b: +(1 - d / H).toFixed(3), z: +st.z.s.toFixed(2) }; };   // the margins of the fitted points as shares of the canvas (page check)
 globalThis.__atlasDom = () => { const Ly = lay(), ents = Ly.ents.filter((e) => !e.place && e.slug), miss = ents.filter((e) => !domOf(e)); const hiring = Ly.ents.map((e, k) => [e, k]).filter(([e, k]) => !e.place && e.slug && (coN && coN[k] > 0)), hMiss = hiring.filter(([e]) => !domOf(e)); return { hiring: hiring.length, hiringWithDomain: hiring.length - hMiss.length, hiringMiss: hMiss.slice(0, 6).map(([e]) => e.slug), ctLoaded: !!CT, ctN: CT && CT.ids ? Object.keys(CT.ids).length : 0, kind: Ly.kind, n: ents.length, withDomain: ents.length - miss.length, missSample: miss.slice(0, 8).map((e) => e.slug + '|' + (CT && CT.ids && CT.ids[e.slug] ? JSON.stringify(CT.ids[e.slug]) : 'noCT')) }; };   // a check of the domain lookup (used by the page checks)
 const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
   setFilter: (fn) => { hk.filter = fn || null; if (lnk) linkBuild(lnk); }, setMask: (ids) => { hk.mask = ids || null; }, setLabels: (on) => { hk.ownLabels = !!on; }, own: (on) => { hk.own = !!on; },
-  setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; fxCache.key = ''; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
+  colorBy: () => COLORBY.v, domOf: (e) => domOf(e), setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; fxCache.key = ''; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
   change: (fn) => viewChange(() => { fn(); resample(); }), setScope: (k) => { st.scope = k; $('atlas-scope').value = String(k); layers.roles = roleMapFor(k); if (lnk) linkBuild(lnk); },
   card: (id) => { const Ly = lay(), k = Ly.ents.findIndex((e) => e.id === id); if (k < 0) { hidePop(); return; } showPop(k); draw(); }, closeCard: () => { hidePop(); draw(); } };
 if (cfg.atlas_links && cfg.atlas_links.module) {   // the module's address: next to this file, with this file's version and the data's build
