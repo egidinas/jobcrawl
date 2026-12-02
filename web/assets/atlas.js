@@ -555,9 +555,10 @@ const shortName = (name) => { const full = cleanCo(name || ''); let s = full.rep
 // a label is a list of lines: [{t, fs, face, alpha, color}] (fs in logical px; p is the text scale). Its box: the widest line,
 // the lines at 1.15 x their size, and the padding. align 'center': the block centred on (x, y); 'left' / 'right': the block beside
 // the anchor (right of it, or left of it), its first line centred on y (so a dot at the anchor marks the first line).
+const MEASURE = new Map();   // text widths by font and text: a name is laid out many times per frame and in every frame of a zoom
 function labelLayout(ctx, lines, x, y, align, p = 1) {
   let wmax = 0, hsum = 0;
-  const L = lines.map((ln) => { ctx.font = `${ln.face} ${ln.fs * p}px system-ui, sans-serif`; const w = ctx.measureText(ln.t).width, lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
+  const L = lines.map((ln) => { const fnt = `${ln.face} ${ln.fs * p}px system-ui, sans-serif`, mk = fnt + '|' + ln.t; let w = MEASURE.get(mk); if (w === undefined) { ctx.font = fnt; w = ctx.measureText(ln.t).width; if (MEASURE.size > 20000) MEASURE.clear(); MEASURE.set(mk, w); } const lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
   const padX = (align === 'center' ? 5 : 2) * p, padY = 3 * p, W = wmax + 2 * padX, H = hsum + 2 * padY;
   const x0 = align === 'left' ? x : align === 'right' ? x - W : x - W / 2;
   const top = align === 'center' ? y - H / 2 : y - L[0].lh / 2 - padY;
@@ -589,7 +590,13 @@ function wrapText(s, width, maxLines) {
 }
 // the representative roles of each neighbourhood (the layout's representatives, i.e. the shown roles), the most typical first:
 // nearest to the neighbourhood's centre in the embedding. Returns lists[h] = entity indices.
+const RR = new WeakMap();   // roleRounds by layer: the result depends on the filter, the link weights and the ages, not on the view, so a zoom frame reuses it
 function roleRounds(Ly, lw) {
+  let sg = 0; for (let k = 0; k < Ly.ents.length; k++) { const e = Ly.ents[k]; if (!vis[k] || e.hidden || pos[e.idx[0]] < 0) continue; sg = (Math.imul(sg, 31) + k + 7 * Math.round(100 * wOf(e.idx[0])) + (lw ? 13 * Math.round(100 * lw[k]) : 0)) | 0; }
+  const hit = RR.get(Ly); if (hit && hit.sg === sg && hit.lw === lw && hit.D === D && hit.vr === vecReady) return hit.out;
+  const out = roleRoundsBuild(Ly, lw); RR.set(Ly, { sg, lw, D, vr: vecReady, out }); return out;
+}
+function roleRoundsBuild(Ly, lw) {
   const byH = Ly.hoods.map(() => []);
   Ly.ents.forEach((e, k) => { if (!vis[k] || e.hidden || pos[e.idx[0]] < 0) return; byH[e.c2].push(k); });
   return byH.map((ks) => { if (!ks.length) return []; const c = new Float32Array(D);
@@ -832,7 +839,10 @@ function paintMap(ctx, P, o) {
   Ly.ents.forEach((e, k) => { if (!vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 >= W || Y0 >= H) return; grid2[Math.floor(Y0 / CELL2) * gw2 + Math.floor(X0 / CELL2)]++;
     const w = roles ? wE(e) : starOf(k); if (w > 0) bright.push([X0, Y0, (roles ? dot * (1 + 1.6 * w) : rcOf(k) * (1 + 1.6 * w)) + 2 * ts]); });
   const crowd = (b) => { let c = 0, n = 0; for (let gy = Math.max(0, Math.floor(b[1] / CELL2)); gy <= Math.min(gh2 - 1, Math.floor(b[3] / CELL2)); gy++) for (let gx = Math.max(0, Math.floor(b[0] / CELL2)); gx <= Math.min(gw2 - 1, Math.floor(b[2] / CELL2)); gx++) { c += grid2[gy * gw2 + gx]; n++; } return n ? c / n : 0; };
-  const hitBright = (b, self) => { let n = 0; for (const q of bright) { if (self && Math.abs(q[0] - self[0]) < 1 && Math.abs(q[1] - self[1]) < 1) continue; if (!(q[0] + q[2] < b[0] || q[0] - q[2] > b[2] || q[1] + q[2] < b[1] || q[1] - q[2] > b[3])) n++; } return n; };
+  let brGrid = null, brMax = 0; const BCELL = 48;
+  const hitBright = (b, self) => { let n = 0; if (!brGrid) { brGrid = new Map(); for (const q of bright) { brMax = Math.max(brMax, q[2]); const key = Math.floor(q[0] / BCELL) * 100003 + Math.floor(q[1] / BCELL); let a = brGrid.get(key); if (!a) brGrid.set(key, a = []); a.push(q); } }
+    const gx0 = Math.floor((b[0] - brMax) / BCELL), gx1 = Math.floor((b[2] + brMax) / BCELL), gy0 = Math.floor((b[1] - brMax) / BCELL), gy1 = Math.floor((b[3] + brMax) / BCELL);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const cell = brGrid.get(gx * 100003 + gy); if (!cell) continue; for (const q of cell) { if (self && Math.abs(q[0] - self[0]) < 1 && Math.abs(q[1] - self[1]) < 1) continue; if (!(q[0] + q[2] < b[0] || q[0] - q[2] > b[2] || q[1] + q[2] < b[1] || q[1] - q[2] > b[3])) n++; } } return n; };
   const place = (lines, cands, free, pad = 0, o2 = {}) => { let best = null;
     cands.forEach(([x, y, a], idx) => { const lay = labelLayout(ctx, lines, x, y, a, ts), b = lay.box;
       if (b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4) return;
@@ -1686,6 +1696,7 @@ function draw() {
   sizeCanvas();
   if (anim && anim.setting) { prepare(THEMES[themeFor()]); return; }   // a change of view is setting the view: its frames come from the bitmaps (see viewChange)
   if (anim && anim.light) { tweenDraw(); return; }
+  if (iact && base && base.z && st.mode !== 'geo' && !geo.morph) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); blit(base, 1); return; }
   const T = THEMES[themeFor()], P = prepare(T), ff = Math.min(3, Math.max(1, Math.sqrt(st.z.s))), res = paintAny(g, P, { screen: true, names: 'few', ff, ts: 1, keep: !geo.morph, noLabels: geo.morph }), Ly = P.Ly;
   const unitEn = P.roles ? 'roles' : 'companies', unitDe = P.roles ? 'Stellen' : 'Firmen', showTaste = P.showTaste;
   stage.classList.toggle('geo-both', !!P.geo && geoUni() && geoLook() === 'both'); placeLogos(P.geo && !geo.morph ? res.counts && res.counts.logos : null);
@@ -2164,6 +2175,9 @@ function fitOf(Ly) {
 // a soft colour field behind the points: each region's colour, blended where regions meet, stronger where points are dense.
 // o.strength; o.L and o.C: the colours' lightness and chroma target; o.ff: the grid factor (the grid is ff times finer and the blur
 // passes ff*ff more, so the softness stays the same in map units); o.extra: more blur passes (a wider glow); o.additive: 'lighter'; o.op: the blend mode; o.alpha: the layer's alpha (a change of view cross-fades it)
+let iact = 0, iactT = 0, iactRes = false;   // a zoom or pan in progress: its frames are the last full frame, scaled (no labels, no re-layout); the full draw follows 150 ms after the last step
+const iactStart = (res) => { iact = performance.now(); iactRes = iactRes || res; clearTimeout(iactT); iactT = setTimeout(() => { iact = 0; const r = iactRes; iactRes = false; if (r) resample(); else draw(); }, 150); };
+const iactStop = () => { iact = 0; iactRes = false; clearTimeout(iactT); };
 let lastField = null, coN = null, anim = null, animRaf = 0, labA = 1, base = null;   // base: the last full frame without labels (see paintMap's keep)   // coN: the open roles of each company in the filter (prepare)
 function colourField(ctx, Ly, o) {
   const f = o.ff || 1, GW = Math.round(96 * f * W / BW), GH = Math.round(68 * f * H / BH);
@@ -2535,11 +2549,11 @@ cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); s
   const [px, py] = ptr(e), dx = px - sx(st.lens.x), dy = py - sy(st.lens.y);
   drag = lensOn() && Math.hypot(dx, dy) <= st.size * BW + 8 ? { kind: 'lens', px, py, moved: 0 } : { kind: 'pan', px, py, cx: st.z.cx, cy: st.z.cy, moved: 0 }; });
 cv.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } touches.set(e.pointerId, ptr(e));
-  if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); zoomTo(pinch.s * d / Math.max(pinch.d, 1), (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2, false); return; }
+  if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); iactStart(false); zoomTo(pinch.s * d / Math.max(pinch.d, 1), (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2, false); return; }
   if (!drag) return; const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
-  if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; }
+  if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; iactStart(false); }
   draw(); });
-const endPtr = (e) => { touches.delete(e.pointerId); if (pinch) { if (touches.size < 2) { pinch = null; resample(); } return; }
+const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if (touches.size < 2) { pinch = null; resample(); } return; }
   if (!drag) return; const [px, py] = ptr(e), tap = drag.moved < 5, k = tap ? hitAt(px, py) : -1, kind = drag.kind; drag = null;
   if (k >= 0 && st.mode === 'geo' && lay().ents[k].grp) { const vd = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s); zoomTo(st.z.s * Math.max(2, vd / 1.9), px, py); return; }   // a place point: zoom in until it splits
   const e0 = k >= 0 ? lay().ents[k] : null; if (k >= 0 && !e0) { draw(); return; }
@@ -2560,7 +2574,7 @@ let wheelF = 1, wheelAt = null, wheelRaf = 0;
 const wheelPx = (e) => e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
 cv.addEventListener('wheel', (e) => { e.preventDefault(); const d = wheelPx(e); if (!d) return; wheelAt = ptr(e);
   wheelF *= Math.exp(-Math.max(-300, Math.min(300, d)) * (e.ctrlKey ? 0.01 : 0.00223));
-  if (!wheelRaf) wheelRaf = requestAnimationFrame(() => { wheelRaf = 0; const f = wheelF; wheelF = 1; zoom(f, ...wheelAt); }); }, { passive: false });
+  if (!wheelRaf) wheelRaf = requestAnimationFrame(() => { wheelRaf = 0; const f = wheelF; wheelF = 1; iactStart(true); zoomTo(st.z.s * f, ...wheelAt, false); }); }, { passive: false });
 const zAt = () => (lensOn() ? [sx(st.lens.x), sy(st.lens.y)] : [W / 2, H / 2]);   // the buttons zoom about the lens, or the middle without it
 $('atlas-zin').addEventListener('click', () => viewChange(() => zoom(1.5, ...zAt())));
 $('atlas-zout').addEventListener('click', () => viewChange(() => zoom(1 / 1.5, ...zAt())));
