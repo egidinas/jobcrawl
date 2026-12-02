@@ -698,7 +698,8 @@ function regionsLive(ctx, P, vis, cn) {
   // soft seams: a dark valley of about 8 px in screen pixels at every zoom (three widening, faint strokes of the area rings, no hard core); the map's outer outline keeps a crisp thin edge
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; const seam = new Path2D(), RG = regOf(Ly);
   for (const f of RG.families) for (const ring of f.rings) { ring.forEach(([x, y], i) => { if (i) seam.lineTo(sx(x), sy(y)); else seam.moveTo(sx(x), sy(y)); }); seam.closePath(); }
-  for (const [w, a] of [[11, 0.10], [7, 0.12], [3.5, 0.14]]) { ctx.strokeStyle = `rgba(5,6,12,${a})`; ctx.lineWidth = w; ctx.stroke(seam); }
+  const sk = Ly.kind === 'companies' ? 1.7 : 1;   // the company atlas: its dots are dense, so its seams carry a little more
+  for (const [w, a] of [[11, 0.10], [7, 0.12], [3.5, 0.14]]) { ctx.strokeStyle = `rgba(5,6,12,${Math.min(0.4, a * sk)})`; ctx.lineWidth = w; ctx.stroke(seam); }
   if (RG.outline && RG.outline.length) { const o = new Path2D(); for (const ring of RG.outline) { if (!ring || ring.length < 3 || typeof ring[0][0] !== 'number') continue; ring.forEach(([x, y], i) => { if (i) o.lineTo(sx(x), sy(y)); else o.moveTo(sx(x), sy(y)); }); o.closePath(); } ctx.strokeStyle = 'rgba(5,6,12,0.7)'; ctx.lineWidth = 1.6; ctx.stroke(o); }
   ctx.restore();
 }
