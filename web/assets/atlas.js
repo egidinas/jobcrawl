@@ -1183,7 +1183,7 @@ function geoPaths(Lg) { const key = [geo.t, W, H, BW, BH, st.z.s, st.z.cx, st.z.
     s.path = path; s.lx = s.ly = 0; s.ar = 0;
     if (big) { const [lx, ly, ar] = labelPoint(big); s.lx = lx; s.ly = ly; s.ar = ar; } }
   // the rivers: one path per band (rank <= 3 the big ones; 4 to 9 always; 10 and 11 from zoom 1.5; 12 and up from zoom 2.5); drawn in constant screen pixels
-  const rb = (r) => (r.rank <= 3 ? 0 : r.rank <= 9 ? 1 : r.rank <= 11 ? 2 : 3);
+  const rb = (r) => (r.rank <= 3 ? 0 : r.rank <= 9 ? 1 : r.rank <= 11 ? 2 : 3); Lg.inPath = null;
   Lg.rpath = [new Path2D(), new Path2D(), new Path2D(), new Path2D()]; for (const r of Lg.rivers) { const P2 = Lg.rpath[rb(r)]; r.pts.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); }
   // the lakes (when the file has them): the first ring is the shore, the others islands (even-odd); rank 1 to 3 always, 4 and 5 from zoom 1.5, 6 from zoom 3
   Lg.lpath = [new Path2D(), new Path2D(), new Path2D()]; Lg.lname = [];
@@ -1313,7 +1313,8 @@ function paintGeo(ctx, P, o) {
     if (!outside) { ctx.globalAlpha = 0.6 * a / A0 * areaA * ca; ctx.strokeStyle = ink; ctx.lineWidth = 0.75; for (const c of L.counties) { if (c.key && c.path && geoInScope(c.id)) ctx.stroke(c.path); } } };
   for (const sid of below) { const Lc = geoLayer(sid); geoSync(Lc); geoPaths(Lc); const a = sid === (geo.fade && geo.fade.from) && geo.t >= 0.02 ? A0 * (1 - fade) : A0; shapesOf(Lc, a, false, true); countiesOf(Lc, a, true); }
   shapesOf(Lg, A0 * fade, below.length > 0 && geo.t < 0.02);
-  countiesOf(Lg, A0 * fade);
+  const scId = (cfg.scopes[st.scope] || {}).id, deeper = !!(scId && scId !== Lg.sid && GEO.scopes[scId] && GEO.scopes[scId].box && Lg.box && GEO.scopes[scId].box[2] - GEO.scopes[scId].box[0] > Lg.box[2] - Lg.box[0]);   // the view is on a deeper level than the selected area: its neighbour counties (cut at its box) stay undrawn, so no straight cut edge shows
+  if (!deeper) countiesOf(Lg, A0 * fade);
   if (modRg.length && !modOut) { const { k, e, f } = MT, vis0 = (c) => !(c.bb[2] * k + e < -10 || c.bb[0] * k + e > W + 10 || c.bb[3] * k + f < -10 || c.bb[1] * k + f > H + 10); ctx.save(); ctx.transform(k, 0, 0, k, e, f);
     for (const r of modRg) { const al = rgA(r.cc); if (!(al > 0) || !vis0(r)) continue; const col = geoFill(0, modOut); ctx.globalAlpha = A0 * fade * al; ctx.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`; ctx.fill(r.path, 'evenodd');
       ctx.globalAlpha = 0.4 * fade * al * areaA; ctx.strokeStyle = ink; ctx.lineWidth = 0.5 / k; ctx.stroke(r.path); }
@@ -1328,9 +1329,12 @@ function paintGeo(ctx, P, o) {
     if (zz >= 1.5 && Lg.lname.length) { ctx.save(); ctx.font = "italic 500 10.5px 'Hanken Grotesk', system-ui, sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,6,12,.9)'; ctx.fillStyle = 'rgb(150,190,230)'; ctx.globalAlpha = ez2((zz - 1.5) / 0.6);
       for (const n of Lg.lname) { if (n.x < 10 || n.y < 10 || n.x > W - 10 || n.y > H - 10) continue; ctx.strokeText(n.t, n.x, n.y); ctx.fillText(n.t, n.x, n.y); } ctx.restore(); } }
   // the rivers: thin clear lines of a calm blue in constant screen pixels (big ones about 1.8, small ones about 1); the small ranks fade in with the zoom
-  if (Lg.rpath && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, 1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.2) / 0.6)], wd = [1.8, 1.2, 1, 0.9], k = XP ? 0.6 : 1;
-    ctx.strokeStyle = T.glow ? 'rgb(104,156,214)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    for (let b = 3; b >= 0; b--) { if (!(ba[b] > 0.02)) continue; ctx.globalAlpha = 0.95 * fade * (XP ? 0.35 : 1) * ba[b]; ctx.lineWidth = wd[b] * k; ctx.stroke(Lg.rpath[b]); } }
+  if (Lg.rpath && (!XP || XP.rivers)) { const ez2 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, zz = geoRelZ(), ba = [1, 1, ez2((zz - 1.2) / 0.5), ez2((zz - 2.2) / 0.6)], wd = [1.8, 1.2, 1, 0.9], kx = XP ? 0.6 : 1;
+    ctx.strokeStyle = T.glow ? 'rgb(98,150,208)' : 'rgb(30,95,190)'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';   // outside the selected area (the phased-out land) a third of the strength
+    const rv = (m) => { for (let b = 3; b >= 0; b--) { if (!(ba[b] > 0.02)) continue; ctx.globalAlpha = 0.85 * fade * (XP ? 0.35 : 1) * ba[b] * m; ctx.lineWidth = wd[b] * kx; ctx.stroke(Lg.rpath[b]); } };
+    if (Lg.inPath && Lg.inPath.sc !== st.scope) Lg.inPath = null;
+    if (!Lg.inPath) { const ip = new Path2D(); let any = false, all = true; for (const s of Lg.shapes) { if (s.edge || !s.path) continue; if (geoInScope(s.id)) { ip.addPath(s.path); any = true; } else all = false; } if (!any) for (const c of Lg.counties) { if (!c.path) continue; if (geoInScope(c.id)) { ip.addPath(c.path); any = true; } else all = false; } Lg.inPath = { p: ip, any, all, sc: st.scope }; }
+    const ipp = Lg.inPath; if (ipp.all) rv(1); else if (!ipp.any) rv(0.33); else { ctx.save(); const cp = new Path2D(); cp.rect(-1e5, -1e5, 2e5, 2e5); cp.addPath(ipp.p); ctx.clip(cp, 'evenodd'); rv(0.33); ctx.restore(); ctx.save(); ctx.clip(ipp.p, 'evenodd'); rv(1); ctx.restore(); } }
   // the companies: the colour is the kind of employer (its company type, as on its card); a filled dot has open roles in the filter (larger with
   // more of them), a ring has none. One path per colour, kind and size; filled dots on top, a dark rim so they stand out on any area. The
   // linked ones (lw > 0) get a halo; the rest of a link (lw 0) is dimmed to a quarter
