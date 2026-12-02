@@ -111,7 +111,7 @@ style.textContent = `
 .atlas-method{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}.atlas-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.atlas-method>summary::-webkit-details-marker{display:none}.atlas-method .gm{max-width:70ch;margin-top:4px}
 .atlas-fields button[hidden]{display:none}.atlas-views{display:flex;gap:6px;flex-wrap:wrap}.atlas-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.atlas-ctl-l{font-size:12.5px;color:var(--muted);margin-right:2px}.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}.atlas-hide{display:none!important}.atlas-fields{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .atlas-stage{user-select:none;-webkit-user-select:none;position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
-.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}@media (pointer:coarse){.atlas-stage canvas{touch-action:pan-x pan-y}}.atlas-stage.iact .gp-layer,.atlas-stage.iact .atlas-hover{visibility:hidden}.atlas-hint{position:absolute;left:10px;top:10px;z-index:4;max-width:60%;padding:5px 9px;border-radius:8px;background:color-mix(in srgb,var(--paper,#0b1424) 82%,transparent);color:var(--muted,#9aa6b2);font-size:12px;line-height:1.3;pointer-events:none;transition:opacity .6s}.atlas-hint.off{opacity:0}
+.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}.atlas-stage.iact .gp-layer,.atlas-stage.iact .atlas-hover{visibility:hidden}
 .atlas-stage:fullscreen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-stage:-webkit-full-screen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}.atlas-zoom button{all:unset;cursor:pointer;width:30px;height:30px;text-align:center;line-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px}.atlas-zoom button:focus-visible{outline:2px solid var(--accent)}
@@ -2594,13 +2594,12 @@ function placePop(X, Y) { const sr = stage.getBoundingClientRect(), cr = cv.getB
   pop.style.left = l + 'px'; pop.style.top = t + 'px'; }
 document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; emit('escape', {}); if (sel) { hidePop(); draw(); } });
 cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); stopAnim(); touches.set(e.pointerId, ptr(e));
-  if (touches.size === 2) { const [a1, b1] = [...touches.values()]; pinch = { d: Math.hypot(a1[0] - b1[0], a1[1] - b1[1]), s: st.z.s, ax: ux((a1[0] + b1[0]) / 2), ay: uy((a1[1] + b1[1]) / 2) }; drag = null; hintOff(); return; }
+  if (touches.size === 2) { const [a1, b1] = [...touches.values()]; pinch = { d: Math.hypot(a1[0] - b1[0], a1[1] - b1[1]), s: st.z.s, ax: ux((a1[0] + b1[0]) / 2), ay: uy((a1[1] + b1[1]) / 2) }; drag = null; return; }
   const [px, py] = ptr(e), dx = px - sx(st.lens.x), dy = py - sy(st.lens.y);
   drag = lensOn() && Math.hypot(dx, dy) <= st.size * BW + 8 ? { kind: 'lens', px, py, moved: 0 } : { kind: 'pan', px, py, cx: st.z.cx, cy: st.z.cy, moved: 0 }; });
 cv.addEventListener('pointermove', (e) => { if (!touches.has(e.pointerId)) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } touches.set(e.pointerId, ptr(e));
   if (pinch && touches.size === 2) { const [a1, b1] = [...touches.values()], d = Math.hypot(a1[0] - b1[0], a1[1] - b1[1]); iactStart(false); { const s1 = Math.max(minZoom(), Math.min(maxZoom(), pinch.s * d / Math.max(pinch.d, 1))), mx = (a1[0] + b1[0]) / 2, my = (a1[1] + b1[1]) / 2; st.z.s = s1; if (s1 <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = pinch.ax - (mx - W / 2) / (s1 * BW); st.z.cy = pinch.ay - (my - H / 2) / (s1 * BH); } draw(); } return; }   // two fingers: zoom and move, the point under the fingers' middle stays under it
-  if (!drag) return; if (e.pointerType === 'touch' && drag.kind === 'pan') return;   // one finger on a touch screen scrolls the page, it does not move the map
-  const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
+  if (!drag) return; const [px, py] = ptr(e); drag.moved = Math.max(drag.moved, Math.hypot(px - drag.px, py - drag.py));
   if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; iactStart(false); }
   draw(); });
 const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if (touches.size < 2) { pinch = null; resample(); } return; }
@@ -2612,10 +2611,7 @@ const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if
   if (tap) hidePop();
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
   if (moved) PF.bumpExplored(); resample(); if (moved) { computeTaste(); renderPersonas(); draw(); } };
-cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', (e) => { if (e.pointerType === 'touch' && !pinch) { touches.delete(e.pointerId); drag = null; return; } endPtr(e); });   // the browser took the finger for scrolling: nothing to redraw
-// a touch screen: a short hint on the map, gone with the first two-finger gesture or after a few seconds
-const hint = (() => { try { if (!window.matchMedia('(pointer:coarse)').matches) return null; } catch (e) { return null; } const h = document.createElement('div'); h.className = 'atlas-hint'; h.textContent = pick('One finger scrolls the page. Two fingers zoom and move the map.', 'Ein Finger scrollt die Seite. Zwei Finger zoomen und verschieben die Karte.'); stage.appendChild(h); setTimeout(() => hintOff(), 7000); return h; })();
-function hintOff() { if (hint) hint.classList.add('off'); }
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 function zoomTo(s1, px, py, then = true) { const x0 = ux(px), y0 = uy(py); st.z.s = Math.max(minZoom(), Math.min(maxZoom(), s1)); if (st.z.s <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = x0 - (px - W / 2) / (st.z.s * BW); st.z.cy = y0 - (py - H / 2) / (st.z.s * BH); } if (then) resample(); else draw(); }
 function zoom(f, px = W / 2, py = H / 2) { zoomTo(st.z.s * f, px, py); }
 cv.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });      // a double click zooms; it should not select page text
