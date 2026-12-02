@@ -67,6 +67,7 @@
     {"provider":"dsi","kind":"site","hosts":["(?:^|\\.)dsi-as\\.de$"],"url":["dsi(?:-as)?\\.space|dsi-as\\.de"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"const","value":"dsi"}]},
     {"provider":"hps","kind":"site","hosts":["(?:^|\\.)hps-gmbh\\.com$"],"url":["hps-gmbh\\.com"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"const","value":"hps"}]},
     {"provider":"avilus","kind":"site","hosts":["(?:^|\\.)avilus\\.com$"],"url":["avilus\\.com"],"cname":[],"html":{},"headers":[],"api":["https://www.avilus.com{slug}"],"slug":[{"from":"const","value":"avilus"}]},
+    {"provider":"lufthansagroup","kind":"site","hosts":["(?:^|.)lufthansagroup.careers$"],"url":["lufthansagroup.careers"],"cname":[],"html":{},"headers":[],"api":["https://api-apply.lufthansagroup.careers/search/"],"slug":[{"from":"const","value":"lh"}]},
     {"provider":"swissto12","kind":"site","hosts":["(?:^|\\.)swissto12\\.com$"],"url":["swissto12\\.com"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"const","value":"swissto12"}]},
     {"provider":"infiniteorbits","kind":"site","hosts":["(?:^|\\.)infiniteorbits\\.io$"],"url":["infiniteorbits\\.io"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"const","value":"infiniteorbits"}]},
     {"provider":"sybilla","kind":"site","hosts":["(?:^|\\.)sybillatechnologies\\.com$"],"url":["sybillatechnologies\\.com"],"cname":[],"html":{},"headers":[],"api":[],"slug":[{"from":"const","value":"sybilla"}]},

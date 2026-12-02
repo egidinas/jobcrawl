@@ -1,0 +1,423 @@
+[
+ {
+  "LanguageCode": "DE",
+  "SearchParameters": {},
+  "SearchResult": {
+   "SearchResultCount": 2,
+   "SearchResultCountAll": 4,
+   "SearchResultItems": [
+    {
+     "MatchedObjectId": "134077",
+     "MatchedObjectDescriptor": {
+      "ID": "134077",
+      "PositionID": "J000134077",
+      "PositionTitle": "Sales Manager Defense Programs (m/w/divers)",
+      "PublicationCode": "157dddd2e77f96311b8627821e18a8a3",
+      "PositionURI": "https://apply.lufthansagroup.careers/index.php?ac=jobad&id=134077",
+      "ApplyURI": [
+       "https://apply.lufthansagroup.careers/index.php?ac=application&jobad_id=134077"
+      ],
+      "PublicationLanguage": {
+       "Code": "1"
+      },
+      "PublicationChannel": [
+       {
+        "Id": 1,
+        "StartDate": "2026-12-01",
+        "EndDate": "2026-12-30"
+       },
+       {
+        "Id": 2,
+        "StartDate": "2026-12-01",
+        "EndDate": "2026-12-30"
+       },
+       {
+        "Id": 12,
+        "StartDate": "2026-12-01",
+        "EndDate": "2026-12-30"
+       },
+       {
+        "Id": 1234,
+        "StartDate": "2026-12-01",
+        "EndDate": "2026-12-30"
+       }
+      ],
+      "PublicationEndDate": "2026-12-30",
+      "PositionIndustry": [],
+      "JobCategory": [
+       {
+        "Code": "32",
+        "Name": "Vertrieb / CRM"
+       }
+      ],
+      "CareerLevel": [
+       {
+        "Code": "1",
+        "Name": "Direkteinstieg"
+       }
+      ],
+      "TargetGroup": [
+       {
+        "Code": "3",
+        "Name": "Berufseinsteiger:in"
+       },
+       {
+        "Code": "4",
+        "Name": "Berufserfahrene:r"
+       }
+      ],
+      "PositionOfferingType": [
+       {
+        "Code": "2",
+        "Name": "Unbefristet"
+       }
+      ],
+      "ParentOrganization": "772",
+      "ParentOrganizationName": "Lufthansa Technik AG",
+      "PositionLocation": [
+       {
+        "Continent": "1",
+        "ContinentName": "Europa",
+        "Country": "46",
+        "CountryName": "Deutschland",
+        "CountryCode": "DE",
+        "CountrySubDivision": "4606",
+        "CountrySubDivisionName": "Hamburg",
+        "City": "58",
+        "CityName": "Hamburg",
+        "PostalCode": "22335",
+        "StreetName": "Weg beim J‰ger ",
+        "BuildingNumber": "193",
+        "Longitude": 9.9960507,
+        "Latitude": 53.6208432
+       }
+      ],
+      "Organization": "7988",
+      "OrganizationName": "Hamburg",
+      "LogoURI": [
+       "anzeige_logo_lht_2.png"
+      ],
+      "PositionStartDate": "",
+      "PositionSchedule": [
+       {
+        "Code": "5",
+        "Name": "Vollzeit"
+       }
+      ],
+      "PublicationStartDate": "2026-12-01"
+     },
+     "RelevanceRank": 5
+    },
+    {
+     "MatchedObjectId": "136799",
+     "MatchedObjectDescriptor": {
+      "ID": "136799",
+      "PositionID": "J000136799",
+      "PositionTitle": "Praktikum im Bereich Digital Literacy",
+      "PublicationCode": "1d723e3082816175fe897747e7a56dc8",
+      "PositionURI": "https://apply.lufthansagroup.careers/index.php?ac=jobad&id=136799",
+      "ApplyURI": [
+       "https://apply.lufthansagroup.careers/index.php?ac=application&jobad_id=136799"
+      ],
+      "PublicationLanguage": {
+       "Code": "1"
+      },
+      "PublicationChannel": [
+       {
+        "Id": 1,
+        "StartDate": "2026-11-27",
+        "EndDate": "2026-12-31"
+       },
+       {
+        "Id": 2,
+        "StartDate": "2026-11-27",
+        "EndDate": "2026-12-31"
+       },
+       {
+        "Id": 12,
+        "StartDate": "2026-11-27",
+        "EndDate": "2026-12-31"
+       },
+       {
+        "Id": 1234,
+        "StartDate": "2026-11-27",
+        "EndDate": "2026-12-31"
+       }
+      ],
+      "PublicationEndDate": "2026-12-31",
+      "PositionIndustry": [],
+      "JobCategory": [
+       {
+        "Code": "16",
+        "Name": "IT"
+       },
+       {
+        "Code": "30",
+        "Name": "Training / Aus- und Weiterbildung"
+       }
+      ],
+      "CareerLevel": [
+       {
+        "Code": "5",
+        "Name": "Hochschulpraktikum"
+       }
+      ],
+      "TargetGroup": [
+       {
+        "Code": "2",
+        "Name": "Student:in"
+       }
+      ],
+      "PositionOfferingType": [
+       {
+        "Code": "1",
+        "Name": "Befristet"
+       }
+      ],
+      "ParentOrganization": "772",
+      "ParentOrganizationName": "Lufthansa Technik AG",
+      "PositionLocation": [
+       {
+        "Continent": "1",
+        "ContinentName": "Europa",
+        "Country": "46",
+        "CountryName": "Deutschland",
+        "CountryCode": "DE",
+        "CountrySubDivision": "4606",
+        "CountrySubDivisionName": "Hamburg",
+        "City": "58",
+        "CityName": "Hamburg",
+        "PostalCode": "22335",
+        "StreetName": "Weg beim J‰ger ",
+        "BuildingNumber": "193",
+        "Longitude": 9.9960507,
+        "Latitude": 53.6208432
+       }
+      ],
+      "Organization": "7739",
+      "OrganizationName": "Hamburg, Weg beim J‰ger ",
+      "LogoURI": [
+       "anzeige_logo_lht_2.png"
+      ],
+      "PositionStartDate": "",
+      "PositionSchedule": [
+       {
+        "Code": "5",
+        "Name": "Vollzeit"
+       }
+      ],
+      "PublicationStartDate": "2026-11-27"
+     },
+     "RelevanceRank": 31
+    }
+   ]
+  }
+ },
+ {
+  "LanguageCode": "DE",
+  "SearchParameters": {},
+  "SearchResult": {
+   "SearchResultCount": 2,
+   "SearchResultCountAll": 4,
+   "SearchResultItems": [
+    {
+     "MatchedObjectId": "136758",
+     "MatchedObjectDescriptor": {
+      "ID": "136758",
+      "PositionID": "J000136758",
+      "PositionTitle": "Internship XR Training Development Testing & Evaluation",
+      "PublicationCode": "77f40a9ab34a69d13aeb0b7892aedb8b",
+      "PositionURI": "https://apply.lufthansagroup.careers/index.php?ac=jobad&id=136758",
+      "ApplyURI": [
+       "https://apply.lufthansagroup.careers/index.php?ac=application&jobad_id=136758"
+      ],
+      "PublicationLanguage": {
+       "Code": "2"
+      },
+      "PublicationChannel": [
+       {
+        "Id": 1,
+        "StartDate": "2026-11-17",
+        "EndDate": "2026-12-08"
+       },
+       {
+        "Id": 2,
+        "StartDate": "2026-11-17",
+        "EndDate": "2026-12-08"
+       },
+       {
+        "Id": 12,
+        "StartDate": "2026-11-17",
+        "EndDate": "2026-12-08"
+       },
+       {
+        "Id": 1234,
+        "StartDate": "2026-11-17",
+        "EndDate": "2026-12-08"
+       }
+      ],
+      "PublicationEndDate": "2026-12-08",
+      "PositionIndustry": [],
+      "JobCategory": [
+       {
+        "Code": "30",
+        "Name": "Training / Aus- und Weiterbildung"
+       },
+       {
+        "Code": "16",
+        "Name": "IT"
+       }
+      ],
+      "CareerLevel": [
+       {
+        "Code": "5",
+        "Name": "Hochschulpraktikum"
+       }
+      ],
+      "TargetGroup": [
+       {
+        "Code": "2",
+        "Name": "Student:in"
+       }
+      ],
+      "PositionOfferingType": [
+       {
+        "Code": "1",
+        "Name": "Befristet"
+       }
+      ],
+      "ParentOrganization": "5997",
+      "ParentOrganizationName": "Lufthansa Aviation Training Germany GmbH",
+      "PositionLocation": [
+       {
+        "Continent": "1",
+        "ContinentName": "Europa",
+        "Country": "46",
+        "CountryName": "Deutschland",
+        "CountryCode": "DE",
+        "CountrySubDivision": "4607",
+        "CountrySubDivisionName": "Hessen",
+        "City": "51",
+        "CityName": "Frankfurt am Main",
+        "PostalCode": "60549",
+        "StreetName": "Airportring",
+        "Longitude": 8.5638099,
+        "Latitude": 50.0503205
+       }
+      ],
+      "Organization": "8025",
+      "OrganizationName": "Frankfurt, Airportring",
+      "LogoURI": [
+       "anzeige_logo_LAT_1_neu.png"
+      ],
+      "PositionStartDate": "",
+      "PositionSchedule": [
+       {
+        "Code": "5",
+        "Name": "Vollzeit"
+       }
+      ],
+      "PublicationStartDate": "2026-11-17"
+     },
+     "RelevanceRank": 107
+    },
+    {
+     "MatchedObjectId": "137002",
+     "MatchedObjectDescriptor": {
+      "ID": "137002",
+      "PositionID": "J000137002",
+      "PositionTitle": "Praktikum CAMO Engineering (all genders)",
+      "PublicationCode": "09c60affa43001b7904a0686e0fd1ad0",
+      "PositionURI": "https://apply.lufthansagroup.careers/index.php?ac=jobad&id=137002",
+      "ApplyURI": [
+       "https://apply.lufthansagroup.careers/index.php?ac=application&jobad_id=137002"
+      ],
+      "PublicationLanguage": {
+       "Code": "1"
+      },
+      "PublicationChannel": [
+       {
+        "Id": 1,
+        "StartDate": "2026-11-25",
+        "EndDate": "2027-01-25"
+       },
+       {
+        "Id": 2,
+        "StartDate": "2026-11-25",
+        "EndDate": "2027-01-25"
+       },
+       {
+        "Id": 12,
+        "StartDate": "2026-11-25",
+        "EndDate": "2027-01-25"
+       },
+       {
+        "Id": 1234,
+        "StartDate": "2026-11-25",
+        "EndDate": "2027-01-25"
+       }
+      ],
+      "PublicationEndDate": "2027-01-25",
+      "PositionIndustry": [],
+      "JobCategory": [
+       {
+        "Code": "9",
+        "Name": "Engineering"
+       }
+      ],
+      "CareerLevel": [
+       {
+        "Code": "5",
+        "Name": "Hochschulpraktikum"
+       }
+      ],
+      "TargetGroup": [
+       {
+        "Code": "2",
+        "Name": "Student:in"
+       }
+      ],
+      "PositionOfferingType": [
+       {
+        "Code": "1",
+        "Name": "Befristet"
+       }
+      ],
+      "ParentOrganization": "5909",
+      "ParentOrganizationName": "Austrian Airlines AG",
+      "PositionLocation": [
+       {
+        "Continent": "1",
+        "ContinentName": "Europa",
+        "Country": "161",
+        "CountryName": "÷sterreich",
+        "CountryCode": "AT",
+        "City": "452",
+        "CityName": "Wien Flughafen",
+        "PostalCode": "1300",
+        "StreetName": "Towerstraﬂe",
+        "BuildingNumber": "3",
+        "Longitude": 16.562882,
+        "Latitude": 48.1230212
+       }
+      ],
+      "Organization": "8020",
+      "OrganizationName": "Austrian Head Office, Office Park 2",
+      "LogoURI": [
+       "anzeige_logo_austrian_191216.png"
+      ],
+      "PositionStartDate": "",
+      "PositionSchedule": [
+       {
+        "Code": "5",
+        "Name": "Vollzeit"
+       }
+      ],
+      "PublicationStartDate": "2026-11-25"
+     },
+     "RelevanceRank": 48
+    }
+   ]
+  }
+ }
+]

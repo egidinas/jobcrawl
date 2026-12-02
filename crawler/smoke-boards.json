@@ -608,6 +608,17 @@
     "headquarters": "Lichtenau, Germany"
    }
   },
+  "lufthansagroup": {
+   "board": {
+    "name": "Lufthansa Aviation Training",
+    "careers_url": "https://www.lufthansagroup.careers/de/",
+    "provider": "lufthansagroup",
+    "slug": "lh",
+    "org_filter": "^Lufthansa Aviation Training",
+    "probation": true,
+    "interval_hours": 6
+   }
+  },
   "manatal": {
    "board": {
     "name": "Jobs24",

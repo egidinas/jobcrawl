@@ -2136,6 +2136,89 @@ export const providers = {
     },
   },
 
+  // Lufthansa Group careers (www.lufthansagroup.careers, an Angular front end by milch & zucker). The site reads its postings from the
+  // public search API https://api-apply.lufthansagroup.careers/search/?data=<JSON> (USAJOBS-shaped: SearchResult.SearchResultItems[].
+  // MatchedObjectDescriptor), no key or login; its robots.txt is absent (404) and apply.lufthansagroup.careers/robots.txt has no Disallow.
+  // Request: {SearchParameters:{FirstItem (1-based), CountItem, Sort:[{Criterion:'PublicationStartDate',Direction:'DESC'}],
+  // MatchedObjectDescriptor:[]}, SearchCriteria:[], LanguageCode:'DE'}; SearchResultCountAll is the total. Measured 2026-12-02: 366 postings
+  // Group-wide in 4 pages of 100. One shared board for the whole Group: entry.org_ids (ParentOrganization ids, e.g. 772 = Lufthansa
+  // Technik AG) and/or entry.org_filter (regex on the company name) and entry.countries (ISO codes of any posting location) pick the
+  // postings, so several entries (Technik, Aviation Training, ...) read the same API. The list has no description: the detail page
+  // (PositionURI) carries a JobPosting JSON-LD whose description is entity-escaped HTML. slug is unused ('lh').
+  lufthansagroup: {
+    detect: (u) => (/lufthansagroup\.careers/i.test(u) ? 'lh' : null),
+    async fetch(_slug, entry = {}) {
+      const ids = new Set([].concat(entry.org_ids ?? []).flatMap((x) => String(x).split(',')).map((x) => x.trim()).filter(Boolean));
+      const orgPat = entry.org_filter ? new RegExp(entry.org_filter, 'i') : null;
+      const countries = new Set([].concat(entry.countries ?? []).flatMap((x) => String(x).split(',')).map((x) => x.trim().toUpperCase()).filter(Boolean));
+      const out = [], seen = new Set();
+      const raw = new Set();   // every posting id the API listed (before the entry's filters)
+      let total = Infinity;
+      for (let first = 1, page = 0; first <= total && page < PAGE_CAP; page++) {
+        const data = JSON.stringify({
+          SearchParameters: { FirstItem: first, CountItem: 100, Sort: [{ Criterion: 'PublicationStartDate', Direction: 'DESC' }], MatchedObjectDescriptor: [] },
+          SearchCriteria: [], LanguageCode: 'DE',
+        });
+        const d = await get(`https://api-apply.lufthansagroup.careers/search/?data=${encodeURIComponent(data)}`, { timeoutMs: 25000 });
+        const res = d.SearchResult;
+        if (!res || !Array.isArray(res.SearchResultItems)) throw new Error('lufthansagroup: no SearchResult in the answer (API changed?)');
+        total = Number(res.SearchResultCountAll ?? res.SearchResultItems.length);
+        const rows = res.SearchResultItems;
+        if (!rows.length) break;
+        const before = raw.size;
+        for (const it of rows) {
+          const p = it.MatchedObjectDescriptor ?? {};
+          raw.add(String(p.ID ?? p.PositionURI ?? raw.size));
+          const url = p.PositionURI || (p.ID ? `https://apply.lufthansagroup.careers/index.php?ac=jobad&id=${p.ID}` : '');
+          const company = String(p.ParentOrganizationName ?? '').trim();
+          const locs = Array.isArray(p.PositionLocation) ? p.PositionLocation : [];
+          if (!url || !p.PositionTitle || seen.has(url)) continue;
+          if (ids.size && !ids.has(String(p.ParentOrganization))) continue;
+          if (orgPat && !orgPat.test(company)) continue;
+          if (countries.size && !locs.some((l) => countries.has(String(l.CountryCode ?? '').toUpperCase()))) continue;
+          seen.add(url);
+          const names = (a) => (Array.isArray(a) ? a.map((x) => x?.Name).filter(Boolean) : []);
+          const place = (l) => [l.CityName, l.CountryCode ? String(l.CountryCode).toUpperCase() : ''].filter(Boolean).join(', ');
+          out.push({
+            id: p.PositionID || String(p.ID ?? ''),
+            title: decode(String(p.PositionTitle)).trim(),
+            url,
+            location: [...new Set(locs.map(place).filter(Boolean))].join(' / '),
+            company: company || undefined,
+            department: names(p.JobCategory).join(', '),
+            postedAt: isoDate(p.PublicationStartDate),
+            meta: metaOf({
+              org_id: p.ParentOrganization, site: p.OrganizationName, valid_through: p.PublicationEndDate,
+              employment: names(p.PositionOfferingType).join(', '), schedule: names(p.PositionSchedule).join(', '),
+              level: [...new Set(names(p.CareerLevel))].join(', '), target_group: names(p.TargetGroup).join(', '),
+            }),
+          });
+        }
+        if (raw.size === before) break;   // a page without new postings (the server ignored FirstItem): stop, the rest is reported as missing
+        first += rows.length;
+        await sleep(300);
+      }
+      return markIncomplete(out, Number.isFinite(total) ? Math.max(0, total - raw.size) : 0);
+    },
+    // The detail page's JobPosting JSON-LD (description: entity-escaped HTML); the generic page reader is the fallback.
+    async fetchDescription(job) {
+      const html = await get(job.url, { json: false, timeoutMs: 20000 });
+      for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+        try {
+          const j = JSON.parse(m[1]);
+          for (const x of Array.isArray(j) ? j : (j['@graph'] ?? [j])) {
+            const t = x?.['@type'];
+            if ((Array.isArray(t) ? t.includes('JobPosting') : t === 'JobPosting') && x.description) {
+              const text = plain(String(x.description));
+              if (text) return text;
+            }
+          }
+        } catch { /* not valid JSON: try the next block */ }
+      }
+      return pageDescriptionOf(html, job);
+    },
+  },
+
   // Concludis: used by TOPTICA Photonics
   concludis: {
     detect: (u) => /careers\.toptica\.com/i.test(u) ? 'toptica' : null,
