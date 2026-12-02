@@ -111,7 +111,7 @@ style.textContent = `
 .atlas-method{margin:6px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5}.atlas-method>summary{cursor:pointer;color:var(--accent-text);list-style:none;width:max-content}.atlas-method>summary::-webkit-details-marker{display:none}.atlas-method .gm{max-width:70ch;margin-top:4px}
 .atlas-fields button[hidden]{display:none}.atlas-views{display:flex;gap:6px;flex-wrap:wrap}.atlas-ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.atlas-ctl-l{font-size:12.5px;color:var(--muted);margin-right:2px}.atlas-pills{display:flex;gap:6px;flex-wrap:wrap}.atlas-hide{display:none!important}.atlas-fields{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .atlas-stage{user-select:none;-webkit-user-select:none;position:relative;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
-.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}@media (pointer:coarse){.atlas-stage canvas{touch-action:pan-x pan-y}}.atlas-hint{position:absolute;left:10px;top:10px;z-index:4;max-width:60%;padding:5px 9px;border-radius:8px;background:color-mix(in srgb,var(--paper,#0b1424) 82%,transparent);color:var(--muted,#9aa6b2);font-size:12px;line-height:1.3;pointer-events:none;transition:opacity .6s}.atlas-hint.off{opacity:0}
+.atlas-stage canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}@media (pointer:coarse){.atlas-stage canvas{touch-action:pan-x pan-y}}.atlas-stage.iact .gp-layer,.atlas-stage.iact .atlas-hover{visibility:hidden}.atlas-hint{position:absolute;left:10px;top:10px;z-index:4;max-width:60%;padding:5px 9px;border-radius:8px;background:color-mix(in srgb,var(--paper,#0b1424) 82%,transparent);color:var(--muted,#9aa6b2);font-size:12px;line-height:1.3;pointer-events:none;transition:opacity .6s}.atlas-hint.off{opacity:0}
 .atlas-stage:fullscreen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-stage:-webkit-full-screen{border-radius:0;border:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center}
 .atlas-zoom{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:4px}.atlas-zoom button{all:unset;cursor:pointer;width:30px;height:30px;text-align:center;line-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px}.atlas-zoom button:focus-visible{outline:2px solid var(--accent)}
@@ -1515,7 +1515,7 @@ function paintGeo(ctx, P, o) {
   // no dots for the cities: the map is the borders and the companies; a city with companies is named (below)
   ctx.globalAlpha = 1;
   // the frame is kept for the view tween, except on the one zoomable map (it flies live; a copy of the canvas every frame slows the zoom)
-  if (o.keep && !geoUni()) { const kf = base || (base = { c: document.createElement('canvas') }); kf.c.width = ctx.canvas.width; kf.c.height = ctx.canvas.height; kf.c.getContext('2d').drawImage(ctx.canvas, 0, 0); kf.z = { ...st.z }; }
+  if (o.keep && (!geoUni() || !iact)) { const kf = base || (base = { c: document.createElement('canvas') }); kf.c.width = ctx.canvas.width; kf.c.height = ctx.canvas.height; kf.c.getContext('2d').drawImage(ctx.canvas, 0, 0); kf.z = { ...st.z }; }
   const counts = { logos: logoCand, areas: 0, places: pl.length, companies: nCo, lens: 0, fresh: 0, clusters: PA.circles.length, tier: paTier(deg), deg, dotsOn, clOn };
   if (!light && PA.ready && geoUni() && coMode) paNames(ctx, Lg, { deg, zc, areaA: areaA * 0.45, screen, counts, trueMap, dim: true, avoid: (geo.nameBoxes || []).concat(geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]])) });
   else if (!light && PA.ready && geoUni() && !coMode) { if (!PILLS.on) paNames(ctx, Lg, { deg, zc, areaA, screen, counts, trueMap }); }
@@ -1732,7 +1732,7 @@ function draw() {
   sizeCanvas();
   if (anim && anim.setting) { prepare(THEMES[themeFor()]); return; }   // a change of view is setting the view: its frames come from the bitmaps (see viewChange)
   if (anim && anim.light) { tweenDraw(); return; }
-  if (iact && base && base.z && st.mode !== 'geo' && !geo.morph) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); blit(base, 1); return; }
+  if (iact && base && base.z && !geo.morph) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, cv.width, cv.height); g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); blit(base, 1); return; }
   const T = THEMES[themeFor()], P = prepare(T), ff = Math.min(3, Math.max(1, Math.sqrt(st.z.s))), res = paintAny(g, P, { screen: true, names: 'few', ff, ts: 1, keep: !geo.morph, noLabels: geo.morph }), Ly = P.Ly;
   const unitEn = P.roles ? 'roles' : 'companies', unitDe = P.roles ? 'Stellen' : 'Firmen', showTaste = P.showTaste;
   stage.classList.toggle('geo-both', !!P.geo && geoUni() && geo.view === 'both'); placeLogos(null);   // no logo or initials discs on the map (owner 2026-12-02): every company is a dot; logos stay in the lists and cards
@@ -2212,8 +2212,8 @@ function fitOf(Ly) {
 // o.strength; o.L and o.C: the colours' lightness and chroma target; o.ff: the grid factor (the grid is ff times finer and the blur
 // passes ff*ff more, so the softness stays the same in map units); o.extra: more blur passes (a wider glow); o.additive: 'lighter'; o.op: the blend mode; o.alpha: the layer's alpha (a change of view cross-fades it)
 let iact = 0, iactT = 0, iactRes = false;   // a zoom or pan in progress: its frames are the last full frame, scaled (no labels, no re-layout); the full draw follows 150 ms after the last step
-const iactStart = (res) => { iact = performance.now(); iactRes = iactRes || res; clearTimeout(iactT); iactT = setTimeout(() => { iact = 0; const r = iactRes; iactRes = false; if (r) resample(); else draw(); }, 150); };
-const iactStop = () => { iact = 0; iactRes = false; clearTimeout(iactT); };
+const iactStart = (res) => { stage.classList.add('iact'); iact = performance.now(); iactRes = iactRes || res; clearTimeout(iactT); iactT = setTimeout(() => { iact = 0; stage.classList.remove('iact'); const r = iactRes; iactRes = false; if (r) resample(); else draw(); }, 150); };
+const iactStop = () => { stage.classList.remove('iact'); iact = 0; iactRes = false; clearTimeout(iactT); };
 let lastField = null, coN = null, anim = null, animRaf = 0, labA = 1, base = null;   // base: the last full frame without labels (see paintMap's keep)   // coN: the open roles of each company in the filter (prepare)
 function colourField(ctx, Ly, o) {
   const f = o.ff || 1, GW = Math.round(96 * f * W / BW), GH = Math.round(68 * f * H / BH);
