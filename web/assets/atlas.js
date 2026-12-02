@@ -657,6 +657,7 @@ function fxGlow(ctx, P, vis, cn) {
   if (fxCache.key !== key) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
+      if (!roles && weakPos(e)) return;   // a position from evidence or fallback text adds no glow and no territory
       const d = roles ? e.c1 : (() => { const dm = domOf(e), q = dm ? dkeys.indexOf(dm) : -1; return q; })(); if (d == null || d < 0 || d >= cats.length) return;   // companies without a domain (watch list, no roles) add no glow and no territory
       const w = (roles ? 1 : Math.max(1, cn[k] || 0)) * (!roles && srcOf(e) === 'lists' ? 0.5 : 1) * (!roles && weakPos(e) ? 0.4 : 1); count[d] += w;   // a domain from programme lists counts at half weight
       // points of one category in the same field cell are one splat (their weights^0.6 summed, as the field adds them): the same field, a fraction of the work
@@ -667,7 +668,7 @@ function fxGlow(ctx, P, vis, cn) {
     // territories as the deck: every role family (company map: the deck's three domains), a wide KDE field (sigma x territory.sigma_scale, no size clamp), the same scale (canvas width / 1180)
     const only = [...count.keys()].filter((d) => count[d] > 0);   // a territory per category with companies or roles in view
     const dim = TK.region.dim || 0.7, cols = cats.map((c, d) => { if (!roles || six.includes(d)) return c; const [r, g, b] = hexRgb(c); return '#' + [r, g, b].map((v) => Math.round(v * dim).toString(16).padStart(2, '0')).join(''); });
-    const F = TK.field, TT = !roles && TK.territory_company ? { ...TK.territory, ...TK.territory_company } : TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
+    const F = !roles ? { ...TK.field, glow_alpha: TK.field.glow_alpha * 0.6 } : TK.field, TT = !roles && TK.territory_company ? { ...TK.territory, ...TK.territory_company } : TK.territory, sc = W / 1180, fd = FX.field(W, H, pts, cols, F, sc), fdT = FX.field(W, H, pts, cols, { ...F, sigma_px: F.sigma_px * TT.sigma_scale, sigma_max: 99, sigma_min: 0 }, sc);
     const res = FX.paint(fd, cols, F, { ...TT, only }, fdT), sm = document.createElement('canvas'); sm.width = res.w; sm.height = res.h;
     sm.getContext('2d').putImageData(new ImageData(res.rgba, res.w, res.h), 0, 0); fxCache.key = key; fxCache.img = sm; if (location.search.indexOf('fxlog') >= 0) console.log('fx ' + pts.length + ' splats ' + Math.round(performance.now() - t0) + ' ms');
   }
@@ -701,7 +702,7 @@ function paintMap(ctx, P, o) {
   if (lw) colourField(ctx, Ly, { ...fo, wt: (k) => lw[k] }); }
   // hot and cold spots: after the colour field, before the points; an area keeps its colour and only gets brighter or dimmer
   if (P.heat) heatField(ctx, ff, T, bg);
-  let shown = 0; const hot = [], buckets = new Map();
+  let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
@@ -726,10 +727,14 @@ function paintMap(ctx, P, o) {
       const q = Math.round(a * 20), key = `${fxr ? 'f' + e.c1 : Math.round(hueOf(e))}|${act[k] ? 1 : 0}|${q}`; let b = buckets.get(key);
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
-    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists'; if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', weakPos(e) ? 0.3 : 0.5, false, 0.8); else neonDot(ctx, X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1) * (weakPos(e) ? 0.45 : 1), false, ls || weakPos(e) ? 0.6 : 1); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
+    if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists', weak = weakPos(e) && !(cn[k] > 0);   // positions from evidence or fallback text, with no open role: lighter, smaller, drawn first (underneath)
+      if (weak) weakQ.push([X0, Y0, dm ? TK.domain[dm] : NODOM(), dm || 'none']); else if (!dm) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5, false, 0.8); else strongQ.push([X0, Y0, cn[k], TK.domain[dm], dm, Math.min(1, a) * (ls ? 0.5 : 1), ls]); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
     if (!T.multiply) { ctx.strokeStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.4)`; ctx.lineWidth = 1.2; ctx.stroke(); } });
+  for (const [X0, Y0, col, dm] of weakQ) neonDot(ctx, X0, Y0, 0, col, dm, 0.35, false, 0.5);   // underneath
+  { const was = NEON.rMax; NEON.rMax = Math.min(was, 9 + 3 * Math.min(1, Math.log2(st.z.s)));   // at the whole-map view the biggest circles stop at 9 px, so they overlap less and the territories read through; they grow back as the map is zoomed
+    for (const [X0, Y0, n, col, dm, al, ls] of strongQ) neonDot(ctx, X0, Y0, n, col, dm, al, false, ls ? 0.6 : 1); NEON.rMax = was; }
   // light theme: the linked points get a ring in a deep shade of their region colour, so they stand out on white
   if (lw && T.multiply) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, 0.35, T.C); ctx.globalAlpha = 1; ctx.strokeStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(X0, Y0, (roles ? dot * 1.6 : rcOf(k)) + 1.5, 0, 7); ctx.stroke(); });
@@ -1165,7 +1170,7 @@ function geoShapeOf(Lg, e) { if (e.shp !== undefined) return e.shp; const rank =
   return (e.shp = best); }
 // a company's colour on the map: its company type (the colour of its type on its card), grey when it has none
 const coColBy = () => ($('atlas-cocol') ? $('atlas-cocol').value : 'type');
-const weakPos = (e) => e.pos === 'partners' || e.pos === 'lists' || e.pos === 'domain';   // a position placed from evidence, not from the company's own roles or text: dimmed
+const weakPos = (e) => e.pos === 'partners' || e.pos === 'lists' || e.pos === 'domain' || e.pos === 'fallback';   // a position placed from evidence, not from the company's own roles or text: dimmed
 const srcOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], q = CT && CT.fields ? CT.fields.indexOf('domain_src') : -1; return v && q >= 0 ? v[q] || '' : ''; };   // declared | roles | lists | empty (company-types.json from the 1 Dec night build)
 const NODOM = () => (TK && TK.domain && TK.domain.none) || '#5E6878';   // no domain: the token's neutral grey
 const domOf = (e) => { const v = CT && CT.ids && CT.ids[e.slug], d = v && v[3]; return d && TK && TK.domain[d] ? d : ''; };   // the company's domain id when the tokens know it
