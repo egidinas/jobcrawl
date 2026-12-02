@@ -1,0 +1,22 @@
+Data licence: the MADE taxonomy and title-word classifier data
+
+The files listed below, and only these, are licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/ (legal code: https://creativecommons.org/licenses/by/4.0/legalcode)
+
+  packs/atlas/data/functions.json               the 57 board functions in 16 families (ids, English and German names, title seeds)
+  packs/atlas/data/function-title-model.json    the title-word classifier: per word or word pair the roles per function, and the smoothing
+  packs/atlas/data/made-ext/made-occ.ttl        made-ext classification extensions (occupations)
+  packs/atlas/data/made-ext/made-act.ttl        made-ext classification extensions (activities)
+  packs/atlas/data/made-ext/made-domain.ttl     made-ext classification extensions (domains)
+
+You may share and adapt them for any purpose, including commercially, if you give appropriate credit, link to the licence and say
+whether you made changes. Attribution line:
+
+  "MADE in Bavaria taxonomy (MADE Atlas, madenetwork.de contributors), CC BY 4.0"
+
+made-ext extends ESCO v1.2.1 (European Commission, CC BY 4.0) and NACE Rev. 2.1 (Eurostat, reuse with attribution); those parts stay
+under their own terms and need their own attribution.
+
+Everything else in this repository, the code that reads these files included (jobcrawl/classify/, packs/atlas/stages/, core/), stays
+under the code licence in LICENSE (MIT). Third-party data shipped here (GeoNames, Eurostat / GISCO) keeps the terms listed in NOTICE.md.
+The same terms for the pack alone: packs/atlas/LICENSE-DATA.

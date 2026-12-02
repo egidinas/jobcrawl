@@ -1,6 +1,6 @@
 # Third-party notices
 
-jobcrawl's own code is MIT licensed (see `LICENSE`). The third-party code and data below are included, used or downloaded
+jobcrawl's own code is MIT licensed (see `LICENSE`); its own taxonomy and title-word classifier data (`packs/atlas/data/`) are CC BY 4.0 (see `LICENSE-DATA`). The third-party code and data below are included, used or downloaded
 under the terms stated here. Where a licence text is shipped, it sits next to the code it covers.
 
 ## Shipped in the web app (`web/assets/vendor/`)

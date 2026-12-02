@@ -639,3 +639,14 @@ that belong to those sites are not included.
 * The code is MIT licensed ([LICENSE](LICENSE), copyright 2026 jobcrawl contributors).
 * Third-party code and data, and the terms of the model, are listed in [NOTICE.md](NOTICE.md).
 * The demo data is public job postings; see `demo/README.md` for the terms of the excerpts and how to ask for a removal.
+
+### Data licence
+
+The MADE taxonomy and the title-word classifier data are public under **CC BY 4.0** ([LICENSE-DATA](LICENSE-DATA)): the 57 board functions
+(`packs/atlas/data/functions.json`), the title-word model (`packs/atlas/data/function-title-model.json`) and the made-ext extensions
+(`packs/atlas/data/made-ext/*.ttl`). Credit them as:
+
+> MADE in Bavaria taxonomy (MADE Atlas, madenetwork.de contributors), CC BY 4.0
+
+The code licence is unchanged: all code, the code that reads these files included, stays MIT. made-ext's ESCO and NACE parts keep their
+own terms (see LICENSE-DATA).

@@ -5,6 +5,10 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Data licence** (`LICENSE-DATA`, README "Data licence"): the MADE taxonomy (57 board functions), the title-word classifier data and the made-ext
+  extensions in `packs/atlas/data/` are CC BY 4.0, listed file by file, with the attribution line "MADE in Bavaria taxonomy (MADE Atlas,
+  madenetwork.de contributors), CC BY 4.0". The code licence (MIT) is unchanged. The data files themselves are unchanged (their sha256 pins hold);
+  the licence travels in `packs/atlas/pack.json` (`licence`, `attribution`) and the two LICENSE-DATA files.
 - **JSON-LD pay and contract type** (`jsonLdMeta`, `crawler/providers-generic.mjs`): a JobPosting's `baseSalary` (currency, min/max or value, unit YEAR/MONTH/WEEK/HOUR),
   `employmentType` and `jobLocationType: TELECOMMUTE` become the role's board metadata (`job.meta.salary` as `"EUR 70000 85000 year"`, `employment`, `workplace`), the same
   shape the ATS providers give. Pay that the markup does not state clearly (no currency or unit, a day rate, min above max, a non-numeric value) is left out.
