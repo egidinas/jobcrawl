@@ -86,3 +86,26 @@ test('own-arm: boards the live fetch failed but the replay answered (no row diff
     } finally { rmSync(d2, { recursive: true, force: true }); }
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('own-arm: boards the live crawl backed off (--backoff-log), with no differing row, are not judged; without the log they are (2 Dec)', () => {
+  const { d, routing } = setup();
+  try {
+    // the 1 Dec 18:26Z shape: 394 owned, 351 identical; 40 boards differ only in crawl-state.json (back-off due times), 3 real differences
+    const boards = {};
+    for (let i = 0; i < 40; i++) boards[`dead${i}`] = { input: 'both failed', row_diffs: 0, identical: false };
+    for (let i = 0; i < 3; i++) boards[`real${i}`] = { input: 'same', row_diffs: 0, identical: false };
+    const write = (name, start) => writeFileSync(join(d, 'reports', `${name}.json`), JSON.stringify({ cycle: start, clock: { start }, boards_owned: 394, boards_identical: 351, boards,
+      files: { 'scan-history.tsv': { compared: 30000, identical: 30000, differ: 0 } } }));
+    write('20000101T001000Z', '2000-01-01T00:10:00Z');
+    write('20000101T003500Z', '2000-01-01T00:35:00Z');
+    const bl = join(d, 'backoff-changes.jsonl');
+    writeFileSync(bl, Object.keys(boards).filter((b) => b.startsWith('dead')).map((b) => JSON.stringify({ ts: '2000-01-01T00:00:00Z', board: b, rule: 'dead', event: 'back_off' })).join('\n') + '\n');
+    const args = (extra) => [SCRIPT, '--routing', join(d, 'jcx', 'routing.json'), '--reports', join(d, 'reports'), '--cycles', join(d, 'cycles'), '--state', join(d, 'jcx', 'own-arm-state.json'), '--after', '2000-01-01T00:00:00Z', '--dry-run', ...extra];
+    const without = spawnSync(process.execPath, args([]), { encoding: 'utf8' }).stdout;
+    assert.match(without, /BLOCKED|RED/);
+    const withLog = spawnSync(process.execPath, args(['--backoff-log', bl]), { encoding: 'utf8' }).stdout;
+    assert.match(withLog, /back-off differences on 40 board\(s\)/);
+    assert.match(withLog, /ARM after 2 green cycles/);   // 351/354 = 99.15 %
+    assert.equal(routing().own_armed, undefined);         // --dry-run writes nothing
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});

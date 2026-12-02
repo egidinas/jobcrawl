@@ -16,11 +16,21 @@ import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync, copyF
 import { join, dirname } from 'node:path';
 
 const a = process.argv.slice(2), opt = (n, d) => (a.includes(`--${n}`) ? a[a.indexOf(`--${n}`) + 1] : d);
-if (a.includes('--help')) { console.log('usage: own-arm.mjs --routing <routing.json> --reports <own out/reports> --cycles <cycle log dir> --state <file> --after <ISO> [--shadow-log <file>] [--need 2] [--watch 2] [--min-share 0.99] [--max-diff-share 0.0001] [--dry-run]'); process.exit(0); }
+if (a.includes('--help')) { console.log('usage: own-arm.mjs --routing <routing.json> --reports <own out/reports> --cycles <cycle log dir> --state <file> --after <ISO> [--shadow-log <file>] [--backoff-log <backoff-changes.jsonl>] [--need 2] [--watch 2] [--min-share 0.99] [--max-diff-share 0.0001] [--dry-run]'); process.exit(0); }
 const ROUTING = opt('routing'), REPORTS = opt('reports'), CYCLES = opt('cycles'), STATE = opt('state'), AFTER = opt('after');
 const NEED = Number(opt('need', 2)), WATCH = Number(opt('watch', 2)), MIN = Number(opt('min-share', 0.99)), MAXD = Number(opt('max-diff-share', 0.0001)), DRY = a.includes('--dry-run');
 if (!ROUTING || !REPORTS || !CYCLES || !STATE || !AFTER) { console.error('own-arm: missing arguments (--help)'); process.exit(2); }
 const log = (m) => console.log(`${new Date().toISOString()} [own-arm] ${m}`);
+// Back-off awareness (2 Dec): the live crawl's per-board interval back-off (madenetwork.de crawler/backoff.mjs, JOBCRAWL_INTERVAL_HOOK) writes a
+// backed-off board's weekly due time into crawl-state.json; the own-path shadow does not run that hook, so the two crawl-state entries differ
+// while both writers read the same input and wrote the same rows. Boards with a back-off event (back_off or reset) are compared on what the
+// live cycle actually read: such a board with no differing row is not judged (logged). Without --backoff-log nothing changes.
+const BACKOFF = (() => {
+  const f = opt('backoff-log'); const s = new Set();
+  if (!f) return s;
+  try { for (const ln of readFileSync(f, 'utf8').split(String.fromCharCode(10))) { if (!ln.trim()) continue; try { const e = JSON.parse(ln); if (e.board) s.add(e.board); } catch {} } } catch {}
+  return s;
+})();
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
 const st = readJson(STATE, { phase: 'waiting', seen: [] });
 const save = () => { if (!DRY) { writeFileSync(`${STATE}.tmp`, JSON.stringify(st, null, 1) + '\n'); renameSync(`${STATE}.tmp`, STATE); } };
@@ -49,7 +59,10 @@ function verdict(r) {
   // boards out of 375 owned, all TIMEOUT_TLS, history 26,894/26,894 identical, held the arm at 98.93 %).
   const inputBoards = new Set(Object.entries(r.boards ?? {}).filter(([b, v]) => v && v.identical === false && !policyBoards.has(b)
     && /^legacy failed, replay answered/.test(String(v.input ?? '')) && !Number(v.row_diffs || 0)).map(([b]) => b));
-  const judged = Math.max(0, owned - policyBoards.size - inputBoards.size), shareJ = judged ? Math.min(1, ident / judged) : share;
+  const backoffBoards = new Set(Object.entries(r.boards ?? {}).filter(([b, v]) => v && v.identical === false && !policyBoards.has(b) && !inputBoards.has(b)
+    && BACKOFF.has(b) && !Number(v.row_diffs || 0)).map(([b]) => b));
+  const judged = Math.max(0, owned - policyBoards.size - inputBoards.size - backoffBoards.size), shareJ = judged ? Math.min(1, ident / judged) : share;
+  if (backoffBoards.size) { try { log(`back-off differences on ${backoffBoards.size} board(s) (the live crawl's interval back-off, no row differs): not judged (${[...backoffBoards].slice(0, 5).join(', ')})`); } catch {} }
   if (policyBoards.size) { try { log(`policy differences on ${policyBoards.size} board(s) (admission/probation), ${policyDiff} history row(s): not judged`); } catch {} }
   if (inputBoards.size) { try { log(`input differences on ${inputBoards.size} board(s) (legacy fetch failed, replay answered, no row differs): not judged (${[...inputBoards].slice(0, 5).join(', ')})`); } catch {} }
   const why = [];
