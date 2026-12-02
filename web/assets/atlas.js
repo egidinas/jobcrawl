@@ -34,6 +34,10 @@ const FX = await new Promise((ok) => { if (!TK || !TK.field) return ok(null); if
 const FAMKEY = { 'Software & Data': 'software', 'IT & Cybersecurity': 'it', 'Systems & Mission Engineering': 'systems', 'Electronics & RF': 'electronics', 'Optics, Photonics & Quantum': 'optics', 'Mechanical & Structures': 'mechanical',
   'Propulsion & Thermal': 'propulsion', 'Manufacturing & Production': 'manufacturing', 'Test & Verification': 'test', 'Quality & Product Assurance': 'quality', 'Supply Chain & Procurement': 'supply', 'Facilities & EHS': 'facilities',
   'Programmes, Projects & Product': 'programmes', 'Business, Sales & Communications': 'business', 'Corporate, Finance & People': 'corporate', 'Research & Academia': 'research' };
+// a company the data holds only by its slug ("yardstick-robotics") is shown as words ("Yardstick Robotics"); other names stay as they are
+const slugWords = (n) => { n = String(n ?? ''); return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n) ? n.replace(/-/g, ' ').replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : n; };
+// "1 open role", "2 open roles"
+const rolesW = (n) => (n === 1 ? L('open role', 'offene Stelle') : L('open roles', 'offene Stellen'));
 const NEON = { n: 0, cap: 1800, rMax: 14 };   // rMax: no circle wider than 14 px (3,000 open roles would be 74 px), so the biggest employers do not cover the map   // neon circles per frame beyond this are drawn as plain dots (a soft clamp on the summed glow of a dense scene)
 // one company / site circle (deck slides 3 and 5): a translucent disc, a crisp ring in the domain colour, a soft halo and a bright small centre, blended additively;
 // n = open roles (size), dom = the domain id (the per-domain halo factor), a = overall alpha
@@ -271,7 +275,7 @@ function companyLayer() {
   // every catalogue company, also those without open roles (placed from their own profile text); their vector for marks:
   // the centre of their roles, or else their profile vector (company-vec)
   const ents = C.slugs.map((slug, k) => { const idx = byCo.get(slug) || [];
-    return { id: 'co:' + slug, slug, name: C.names ? C.names[k] : (idx.length ? rows[idx[0]][2] : slug), about: C.about ? C.about[k] : '', field: C.field ? C.field[k] : '', idx, vec: null, x: C.x[k], y: C.y[k], c1: C.c1[k], c2: C.c1[k], pos: C.pos_src ? C.pos_src[k] || '' : '' }; });   // pos: how the position was found (roles / text / fallback / partners / lists / domain); the last three are weak
+    return { id: 'co:' + slug, slug, name: slugWords(C.names ? C.names[k] : (idx.length ? rows[idx[0]][2] : slug)), mf: C.main_family ? C.main_family[k] : null, about: C.about ? C.about[k] : '', field: C.field ? C.field[k] : '', idx, vec: null, x: C.x[k], y: C.y[k], c1: C.c1[k], c2: C.c1[k], pos: C.pos_src ? C.pos_src[k] || '' : '' }; });   // pos: how the position was found (roles / text / fallback / partners / lists / domain); the last three are weak
   // the vector of a company: the centre of its roles, or else its profile vector (company-vec); set when the vectors are in
   onVectors(() => {
     const cv0 = new Map(); if (CVEC) CVEC.slugs.forEach((slug, k) => { const v = new Float32Array(D); for (let d = 0; d < D; d++) v[d] = CVEC.vec[k * D + d]; cv0.set(slug, unit(v)); });
@@ -656,7 +660,7 @@ function fxCats(Ly, roles) {
 }
 function fxGlow(ctx, P, vis, cn) {
   const { Ly, roles } = P, cats = fxCats(Ly, roles), dkeys = Object.keys(TK.domain), famMode = roles || (COLORBY.v === 'family' && cats.length === (Ly.regions || []).length);   // the company map takes the role families' colours too: territory = label = dot
-  const key = [Ly.kind, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
+  const key = [Ly.kind, COLORBY.v, focusFam, Ly.n, st.z.s.toFixed(3), st.z.cx.toFixed(4), st.z.cy.toFixed(4), W, H, st.scope, [...st.fields].join(), vis.reduce((t, v) => t + (v ? 1 : 0), 0)].join('|');
   if (fxCache.key !== key) {
     const pts = [], bins = new Map(), count = new Float64Array(cats.length), t0 = performance.now();
     Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const x = sx(e.x), y = sy(e.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) return;
@@ -732,7 +736,7 @@ function paintMap(ctx, P, o) {
       if (!b) buckets.set(key, b = { q, rgb, p: new Path2D() }); b.p.rect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }
     // a company with open roles: a dot by its number of roles; on neon a thin ring in its colour, on light none
     if (TK && !T.multiply) { const dm = domOf(e), ls = dm && srcOf(e) === 'lists', weak = (weakPos(e) || scopedNarrow()) && !(cn[k] > 0);   // positions from evidence or fallback text, with no open role: lighter, smaller, drawn first (underneath)
-      const fam = COLORBY.v === 'family' && Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '', col = fam || (dm ? TK.domain[dm] : NODOM()), ctxK = focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1;   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
+      const fam = COLORBY.v === 'family' ? (e.mf && TK.region[e.mf]) || (Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : '') : '', col = fam || (dm ? TK.domain[dm] : NODOM()), ctxK = focusFam >= 0 && e.c1 !== focusFam ? 0.3 : 1;   // the dot takes its territory's colour (label = area = dot); a hovered territory leaves the rest as context
       if (weak) weakQ.push([X0, Y0, col, dm || 'none', ctxK]); else if (!dm && !fam) neonDot(ctx, X0, Y0, 0, NODOM(), 'none', 0.5 * ctxK, false, 0.8); else strongQ.push([X0, Y0, cn[k], col, dm || 'none', Math.min(1, a) * (ls ? 0.5 : 1) * ctxK, ls]); return; }   // the field under the circles is the glow: no extra halo here, so dense centres do not sum to white
     ctx.globalAlpha = a; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
     ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill();
@@ -1143,7 +1147,7 @@ const shapeN = (s) => { if (!PA.ready) return s.roles || 0; const u = paUnit(s);
 // the companies at a place (their catalogue entities)
 const placeCos = (k) => { const Lg = lay(); return (Lg.coAt.get(k) || []).map((j) => Lg.ents[j]); };
 // a place in the lens: its name, its open roles and the companies located there (the data gives no city per role: a place card, not a role list)
-function placeCardHtml(k, e) { const cs = placeCos(k); return `<li class="atlas-item" data-k="${k}" data-id="${e.id}"><div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${L('open roles here', 'offene Stellen hier')} · ${cs.length} ${L('companies here', 'Firmen hier')}</div>${cs.length ? `<div class="m">${cs.slice(0, 6).map((c) => esc(shortName(c.name))).join(' · ')}${cs.length > 6 ? ` · +${cs.length - 6}` : ''}</div>` : ''}</li>`; }
+function placeCardHtml(k, e) { const cs = placeCos(k); return `<li class="atlas-item" data-k="${k}" data-id="${e.id}"><div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${e.n === 1 ? L('open role here', 'offene Stelle hier') : L('open roles here', 'offene Stellen hier')} · ${cs.length} ${L('companies here', 'Firmen hier')}</div>${cs.length ? `<div class="m">${cs.slice(0, 6).map((c) => esc(shortName(c.name))).join(' · ')}${cs.length > 6 ? ` · +${cs.length - 6}` : ''}</div>` : ''}</li>`; }
 // the geography's marks for this view: the places always (their counts are all their roles), the companies by the chips and the Where scope
 // which branch points the geography shows (toggles, any mix): 'now' where roles are open now, 'past' where the company had roles before, 'file' the locations on file
 // (checked addresses, branch coordinates, the company's own places), also where nothing is open. Headquarters are always shown.
@@ -2287,7 +2291,7 @@ function cardHtml(k) {
 
   return `<li class="atlas-item${open ? ' open' : ''}" data-k="${k}" data-id="${e.id}">`
     + `<button type="button" class="hd" aria-expanded="${open}">${coLogo(e.slug, e.name)}${coHtml(e.name)}${archName ? ` <span class="atlas-tag-tier" style="background:${archCol}">${esc(archName)}</span>` : ''}${tracked ? ` <span class="atlas-badge-tracked">● ${L('Tracked', 'Überwacht')}</span>` : ''}</button>`
-    + `<div class="m">${loc ? esc(loc) + ' · ' : ''}${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : vr.length ? `<span class="co-has-roles">${vr.length} ${L('open roles', 'offene Stellen')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}${flds.length ? ' · ' + esc(flds.join(', ')) : (e.field ? ' · ' + esc(e.field) : '')}</div>`
+    + `<div class="m">${loc ? esc(loc) + ' · ' : ''}${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : vr.length ? `<span class="co-has-roles">${vr.length} ${rolesW(vr.length)}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}${flds.length ? ' · ' + esc(flds.join(', ')) : (e.field ? ' · ' + esc(e.field) : '')}</div>`
     + `<div class="snip">${esc(snip(desc, 170))}</div>`
     + `<div class="more">`
     + (facts.length ? `<div class="facts">${facts.map((f) => `<span>${esc(f)}</span>`).join('')}</div>` : '')
@@ -2413,7 +2417,7 @@ const banner = document.createElement('div'); banner.className = 'atlas-banner';
 const ageText = (i) => { const a = AGE[i]; return !isFinite(a) ? '' : a < 1 ? pick('new today', 'neu heute') : a < 7 ? pick('new this week', 'neu diese Woche') : a < 30 ? pick('new this month', 'neu diesen Monat') : pick(`${Math.round(a)} days ago`, `vor ${Math.round(a)} Tagen`); };
 function popHtml(k) { const e = lay().ents[k], close = `<button type="button" class="atlas-pop-x" aria-label="${esc(pick('Close', 'Schließen'))}">×</button>`;
   if (e.past) return close + `<div class="t tl-t">…</div><div class="m tl-c"></div><div class="m">${esc(tlDates(e))}</div>`;
-  if (e.place) { const cs = placeCos(k); return close + `<div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${L('open roles here', 'offene Stellen hier')}</div>` + (cs.length ? `<div class="m" style="margin-top:4px;">${esc(cs.slice(0, 8).map((c) => shortName(c.name)).join(' · '))}${cs.length > 8 ? ' …' : ''}</div>` : ''); }
+  if (e.place) { const cs = placeCos(k); return close + `<div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${e.n === 1 ? L('open role here', 'offene Stelle hier') : L('open roles here', 'offene Stellen hier')}</div>` + (cs.length ? `<div class="m" style="margin-top:4px;">${esc(cs.slice(0, 8).map((c) => shortName(c.name)).join(' · '))}${cs.length > 8 ? ' …' : ''}</div>` : ''); }
   if (st.mode === 'roles') { const i = e.idx[0], r = rows[i], reg = ix.regions[ix.attrs[i][3]] || '', age = ageText(i);
     return close + `<a class="t link" href="${roleLink(e.id, r[3])}">${esc(r[1])}</a><div class="m">${coHtml(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}</div>${age ? `<div class="m">${esc(age)}</div>` : ''}<button type="button" class="atlas-pop-go">${L('Show the company', 'Firma zeigen')}</button>${voteHtml(e.id)}`; }
   const co = coRows[e.slug] || [e.about || ''];
@@ -2430,7 +2434,7 @@ function popHtml(k) { const e = lay().ents[k], close = `<button type="button" cl
     + (link ? `<a class="t link" href="${link}">${coHtml(e.name)}</a>` : `<div class="t">${coHtml(e.name)}</div>`)
     + (srcOf(e) === 'lists' ? `<div class="m" style="margin-top:2px;">${L('field from programme lists', 'Fachgebiet aus Programmlisten')}</div>` : '')
     + (archName || loc ? `<div class="m" style="margin-top:2px;">${archName ? `<span style="color:${archCol};font-weight:600;">${esc(archName)}</span>` : ''}${loc ? (archName ? ' · ' : '') + esc(loc) : ''}</div>` : '')
-    + `<div class="m">${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : e.idx.length ? `<span class="co-has-roles">${vr.length} ${L('open roles here', 'offene Stellen hier')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}</div>`
+    + `<div class="m">${lk ? `<span class="co-has-roles">${lk.n} ${L('of', 'von')} ${lk.N} ${L('roles in the selection', 'Stellen in der Auswahl')}</span>` : e.idx.length ? `<span class="co-has-roles">${vr.length} ${vr.length === 1 ? L('open role here', 'offene Stelle hier') : L('open roles here', 'offene Stellen hier')}</span>` : `<span class="co-no-roles">${L('No open roles found', 'Keine offenen Stellen gefunden')}</span>`}</div>`
     + (desc ? `<div class="m" style="margin-top:4px;">${esc(snip(desc, 150))}</div>` : '')
     + `<div class="links" style="margin-top:6px;display:flex;gap:12px;font-size:12.5px;">${link ? `<a class="link" href="${link}">${L('Company page →', 'Firmenseite →')}</a>` : ''}${carUrl ? `<a class="link" href="${esc(carUrl)}" target="_blank" rel="noopener">${L('Careers ↗', 'Karriere ↗')}</a>` : (webUrl ? `<a class="link" href="${esc(webUrl)}" target="_blank" rel="noopener">${L('Website ↗', 'Webseite ↗')}</a>` : '')}</div>`
     + `<button type="button" class="atlas-pop-go">${L('Show its roles', 'Ihre Stellen zeigen')}</button>` + voteHtml(e.id); }
@@ -2593,7 +2597,7 @@ const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), c
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
   setFilter: (fn) => { hk.filter = fn || null; if (lnk) linkBuild(lnk); }, setMask: (ids) => { hk.mask = ids || null; }, setLabels: (on) => { hk.ownLabels = !!on; }, own: (on) => { hk.own = !!on; },
-  colorBy: () => COLORBY.v, domOf: (e) => domOf(e), setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; fxCache.key = ''; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
+  colorBy: () => COLORBY.v, domOf: (e) => domOf(e), setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
   change: (fn) => viewChange(() => { fn(); resample(); }), setScope: (k) => { st.scope = k; $('atlas-scope').value = String(k); layers.roles = roleMapFor(k); if (lnk) linkBuild(lnk); },
   card: (id) => { const Ly = lay(), k = Ly.ents.findIndex((e) => e.id === id); if (k < 0) { hidePop(); return; } showPop(k); draw(); }, closeCard: () => { hidePop(); draw(); } };
 if (cfg.atlas_links && cfg.atlas_links.module) {   // the module's address: next to this file, with this file's version and the data's build
