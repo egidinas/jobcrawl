@@ -70,7 +70,7 @@ export function jdOverlay(dir, { readDir = null, createdAfterStart = new Set() }
  * | { skipped: true }) and writes every output into dataDir. Returns a summary { fresh, problems, stats, triage, written }.
  */
 export async function runOwnCycle({ dataDir, jd, cfg, configPath, profile = {}, companies, results, clock, history: historyIn = null, flags = {}, decide = null, reached = null,
-  lazyJd = null, env = process.env, log = console.log, lifecycleMode = undefined }) {
+  lazyJd = null, env = process.env, log = console.log, lifecycleMode = undefined, boardAt = null, sweepExempt = null }) {
   const F = { jd: true, all: false, refreshOnly: false, noTitleRelease: false, ...flags };
   const OUT_DIR = dataDir;
   const HISTORY = pathResolve(OUT_DIR, 'scan-history.tsv');
@@ -220,7 +220,7 @@ export async function runOwnCycle({ dataDir, jd, cfg, configPath, profile = {}, 
   const decisions = { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 };
   const counts = { gatedSg: 0, gatedProbation: 0 }, dirty = { labels: false, simHash: false, probation: false };
   const processBoard = makeBoardProcessor({ companies, cfg, history, adm, lc, decide, reached, compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg,
-    guardState, crawlState, nowMs, stagger, date, at, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
+    guardState, crawlState, nowMs, stagger, date, at, boardAt, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
     boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys, simHashCache, saveJd, jdExists: jd.exists, needLazyJd,
     fresh, triageRows, decisions, flags: F, dryRun: false, junkGate: profile.junkGate, counts, dirty });
   results.forEach((res, i) => processBoard(res, i));
@@ -260,6 +260,7 @@ export async function runOwnCycle({ dataDir, jd, cfg, configPath, profile = {}, 
   const lcOn = lc?.mode === 'on';
   for (const row of history.values()) {
     if (!((row.status === 'open' || row.status === 'dup' || row.status === 'extra') && row.last_seen < cutoff)) continue;
+    if (sweepExempt?.(row)) continue;   // as crawl.mjs: a board the live crawl backed off keeps its roles until its own (longer) cutoff
     if (!lcOn) row.status = 'gone';
     else if (lc.closable(row.url)) row.status = 'gone';
     else if (lc.unknownSince(row.url, row.last_seen)) row.status = 'unknown';

@@ -6,12 +6,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { takeSnapshot } from '../legacy/snap.mjs';
-import { shadowCycle, liveLifecycleMode } from '../legacy/shadow-run.mjs';
+import { shadowCycle, liveLifecycleMode, backoffSweepExempt } from '../legacy/shadow-run.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const page = (board, title) => `<!doctype html><html><head><script type="application/ld+json">${JSON.stringify({
@@ -100,4 +100,59 @@ test('liveLifecycleMode: explicit wins; else the newest cycle log started before
     assert.deepEqual(liveLifecycleMode({ explicit: 'shadow', cycleLogs: dir, postMs: post }), { mode: 'shadow', from: 'explicit' });
     assert.deepEqual(liveLifecycleMode({ cycleLogs: join(dir, 'none'), postMs: post }), { mode: 'shadow', from: 'default' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('own-path shadow: the 24 h floor is judged at the moment the live crawl processed the board, not at the end of the cycle (2 Dec 14:25Z, 22 s margin)', async () => {
+  const state = { cycle: 1 };
+  const server = await serve(state);
+  const dir = mkdtempSync(join(tmpdir(), 'jobcrawl-own-floor-'));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const prof = join(dir, 'profile'), data = join(dir, 'data'), raw = join(dir, 'raw'), snaps = join(dir, 'snaps'), live = join(dir, 'live-shadow');
+    for (const d of [prof, data]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(prof, 'profile.json'), JSON.stringify({ name: 'fixture', crawl: { companies_file: 'companies.json' } }));
+    writeFileSync(join(prof, 'companies.json'), JSON.stringify({
+      title_filter: { positive: ['Engineer'], negative: [], seniority_boost: [] }, location_filter: { allow: ['Berlin'], block_hard: [], allow_unknown: true },
+      tracked_companies: [{ name: 'Alpha Space', provider: 'sitemap', slug: `${base}/alpha/sitemap.xml`, url_pattern: '/job/' },
+        { name: 'Dead Co', provider: 'intervieweb', slug: `${base}/dead/en/career` }],
+    }));
+    const routing = join(dir, 'routing.json');
+    writeFileSync(routing, JSON.stringify({ schema: 'routing/v1', kill_switch: false, allow_new: true, default: 'legacy', providers: {}, boards: { 'Alpha Space': 'new', 'Dead Co': 'new' } }));
+    const env = { JOBCRAWL_RAW_DIR: raw, MADE_LIFECYCLE: 'on', JOBCRAWL_SHADOW: '1', JOBCRAWL_ROUTING: routing, JOBCRAWL_SHADOW_DATA: live };
+    const snap = () => takeSnapshot({ data, raw, routing, out: snaps, companies: join(prof, 'companies.json'), log: () => {} });
+    assert.equal((await crawl(prof, data, env)).status, 0);
+    const s1 = snap();
+    await new Promise((r) => setTimeout(r, 1100));
+    state.cycle = 2;
+    assert.equal((await crawl(prof, data, env)).status, 0);
+    const s2 = snap();
+    assert.match(readFileSync(join(data, 'scan-history.tsv'), 'utf8'), /\/alpha\/job\/2\t.*\topen/, 'the live crawl keeps job 2 open');
+    const lines = (f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    // the moment the crawl processed Alpha, and the replay's end-of-cycle clock (the last triage row)
+    const evFiles = readdirSync(join(s2.dir, 'lifecycle')).filter((f) => /^ev-/.test(f));
+    const fetchTs = Date.parse(evFiles.flatMap((f) => lines(join(s2.dir, 'lifecycle', f))).find((l) => l.kind === 'fetch' && l.board === 'Alpha Space').ts);
+    // make the replay's clock (the newest triage row) 5 s later than the live moment of Alpha, as when a slower board ends the cycle
+    const tf = join(s2.dir, 'triage.jsonl'), tri = lines(tf);
+    const dead = tri.find((l) => l.board === 'Dead Co');
+    dead.ts = new Date(fetchTs + 5000).toISOString();
+    writeFileSync(`${tf}.tmp`, tri.map((l) => JSON.stringify(l)).join(String.fromCharCode(10)) + String.fromCharCode(10)); renameSync(`${tf}.tmp`, tf);
+    // pre-cycle state: job 2 already missed twice, last seen 1 ms short of the 24 h floor at the live moment
+    const f = join(s1.dir, 'lifecycle', 'state.json'), st = JSON.parse(readFileSync(f, 'utf8'));
+    const u = Object.keys(st.urls).find((x) => x.endsWith('/alpha/job/2'));
+    st.urls[u] = [st.urls[u][0], st.urls[u][1], 2, fetchTs - 24 * 3600e3 + 1];
+    writeFileSync(`${f}.tmp`, JSON.stringify(st)); renameSync(`${f}.tmp`, f);
+    const r = await shadowCycle({ pre: s1.dir, post: s2.dir, raw, data, profileDir: prof, out: join(dir, 'own'), log: () => {}, lifecycle: 'on' });
+    const hist = Object.keys(r.classes).filter((k) => k.startsWith('history:'));
+    assert.deepEqual(hist, [], `own closed a role the crawl kept: ${JSON.stringify(r.classes, null, 1)}`);
+    assert.equal(r.boards['Alpha Space'].lc_at, new Date(fetchTs).toISOString());
+  } finally { server.close(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
+});
+
+test('backoffSweepExempt: a backed-off board keeps a role in the 3-day sweep until 3 d + its interval after the last sighting', () => {
+  const ex = backoffSweepExempt({ boards: { 'Scania CV AB': { interval_h: 168 } } }, Date.parse('2026-12-02T14:16:19Z'));
+  assert.equal(ex({ company: 'Scania CV AB', last_seen: '2026-11-28' }), true);
+  assert.equal(ex({ company: 'Scania CV AB', last_seen: '2026-11-22' }), true);
+  assert.equal(ex({ company: 'Scania CV AB', last_seen: '2026-11-21' }), false);
+  assert.equal(ex({ company: 'Other', last_seen: '2026-11-28' }), false);
+  assert.equal(ex({ company: 'Scania CV AB', last_seen: '' }), false);
 });

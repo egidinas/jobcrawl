@@ -12,7 +12,7 @@ import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, rea
 import { join, resolve } from 'node:path';
 
 export const LINKED = ['scan-history.tsv', 'lifecycle/state.json', 'job-meta.json', 'simhash-cache.v2.json', 'title-released.tsv', 'admit-state.json', 'provider-breaker.json'];
-export const COPIED = ['last-new.json', 'crawl-state.json', 'source-health.json', 'liveness-guard.json', 'probation-state.json', 'jd-failed.json', 'board-labels.json', 'title-release-extra.json'];
+export const COPIED = ['last-new.json', 'crawl-state.json', 'source-health.json', 'liveness-guard.json', 'probation-state.json', 'jd-failed.json', 'board-labels.json', 'title-release-extra.json', 'backoff-state.json'];
 
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 

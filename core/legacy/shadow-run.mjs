@@ -117,6 +117,13 @@ function rowDiff(a, b) {
   return `fields ${cols.join('+')}`;
 }
 
+/** The live crawl's interval hook sweepExempt (madenetwork.de crawler/backoff.mjs) over its state file: a board backed off to interval_h hours keeps
+ *  its open/extra/dup roles in the 3-day sweep until 3 d + interval_h after the last sighting. nowMs = the crawl's start. */
+export function backoffSweepExempt(state, nowMs) {
+  const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+  return (row) => { const h = state?.boards?.[row.company]?.interval_h; return !!h && !!row.last_seen && row.last_seen >= ymd(nowMs - (3 * 864e5 + h * 36e5)); };
+}
+
 export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepWork = 2, log = console.log, register = [], lifecycle = null, cycleLogs = null }) {
   const t0 = Date.now();
   for (const d of [pre, post]) if (!existsSync(join(d, 'meta.json'))) throw new Error(`not a snapshot (no meta.json): ${d}`);
@@ -238,6 +245,15 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   const auth = await prepareAuthority({ dataDir: work, companies, results, history: history0, env, now: () => processedAt, log, headroom: () => Infinity });
 
   // ---- the writer ----
+  // The moment the LIVE crawl processed each board (its lifecycle fetch line): closable()'s 24 h floor is judged there, not at the end of the
+  // cycle (2 Dec 14:25Z: roles last seen 14:20:04 the day before were kept by the crawl at 14:19:51 and closed by this replay at 14:20:13).
+  const boardAt = (name) => { const t = Date.parse(legacyFetch.get(name)?.ts ?? ''); return Number.isFinite(t) ? new Date(t) : undefined; };
+  for (const { t } of slots) if (boardAt(t.board)) (report.boards[t.board] ??= {}).lc_at = boardAt(t.board).toISOString();
+  // The live crawl's interval back-off (madenetwork.de crawler/backoff.mjs sweepExempt): a backed-off board keeps its roles in the 3-day sweep
+  // until 3 d + its interval. The snapshot carries the state file; without it nothing is exempt and the report says so.
+  const boState = readJson(join(post, 'backoff-state.json'), null);
+  if (!boState) report.backoff_state = 'missing in snapshot';
+  const sweepExempt = boState ? backoffSweepExempt(boState, crawlStart.getTime()) : null;
   const jdCreated = new Set(Object.entries(readJson(join(post, 'jd-index.json'), {})).filter(([, v]) => v.birth && v.birth > crawlStart.getTime()).map(([f]) => f));
   const jd = jdOverlay(join(work, 'jd'), { readDir: join(data, 'jd'), createdAfterStart: jdCreated });
   const lazyJd = {
@@ -248,7 +264,7 @@ export async function shadowCycle({ pre, post, raw, data, profileDir, out, keepW
   try {
     res = await runOwnCycle({ dataDir: work, jd, cfg, configPath: profile.companiesFile,   // title_release.employers_file resolves next to the live companies file (read only)
        profile, companies, results, history: history0,
-      clock: { start: crawlStart, at: () => processedAt, end }, decide: auth ? (b, u) => authDecide(auth, b, u) : null, reached: auth ? (b) => authReached(auth, b) : null,
+      clock: { start: crawlStart, at: () => processedAt, end }, boardAt, sweepExempt, decide: auth ? (b, u) => authDecide(auth, b, u) : null, reached: auth ? (b) => authReached(auth, b) : null,
       lazyJd, env: { MADE_LIFECYCLE: lcMode.mode }, lifecycleMode: lcMode.mode, log: () => {} });
   } finally { globalThis.fetch = realFetch; }
   if (auth) commitAuthority(auth, { log, now: () => end });

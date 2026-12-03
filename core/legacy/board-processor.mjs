@@ -3,7 +3,7 @@
 // the new path owns, by the live crawl itself (crawl.mjs builds ctx from its own objects), so both run the same code.
 //
 // ctx: { companies, cfg, history, adm, lc, decide, reached, compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg,
-//        guardState, crawlState, nowMs, stagger, date, at, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
+//        guardState, crawlState, nowMs, stagger, date, at, boardAt, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
 //        boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys, simHashCache, saveJd, jdExists, needLazyJd,
 //        fresh, triageRows, flags: { all, jd, refreshOnly }, dryRun, junkGate, decisions, counts: { gatedSg, gatedProbation },
 //        dirty: { labels, simHash, probation } }
@@ -19,7 +19,7 @@ export const SHADOWED = 'shadowed by the employer ATS';
 
 export function makeBoardProcessor(ctx) {
   const { companies, cfg, history, adm, lc, decide, reached, compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg,
-    guardState, crawlState, nowMs, stagger, date, at, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
+    guardState, crawlState, nowMs, stagger, date, at, boardAt, postedDate, noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels,
     boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys, simHashCache, saveJd, jdExists, needLazyJd,
     fresh, triageRows, decisions } = ctx;
   const F = ctx.flags;
@@ -218,11 +218,15 @@ export function makeBoardProcessor(ctx) {
       if (gd.confirmed) problems.push(`GUARD ${name}: ${gd.n} fetches in a row with under half of its ${openRows.length} open roles listed; closing ${missing.length}`);
     } else delete guardState[name];
     lc?.fetched(name, trow, live, { cls: trow.cls, complete: res.jobs.length > 0 || res.jobs.emptyOk === true, emptyOk: res.jobs.emptyOk === true });
+    // The floor of closable() is judged at the moment THIS board was processed. The live crawl evaluates it with its wall clock; a writer that
+    // replays the cycle later passes that moment in ctx.boardAt(name) (else a role whose 24 h floor falls between the two is closed by one
+    // writer and kept by the other: 2 Dec 14:25Z, margin 22 s).
+    const lcAt = boardAt?.(name) ?? undefined;
     let held = 0;
     if (reached) { try { reached(name); } catch {} }   // never throws (any error: the legacy rule for that board)
     for (const row of openRows) {
       if (!live.has(row.url)) {
-        if (lc?.mode === 'on' && !lc.closable(row.url)) { held++; continue; }
+        if (lc?.mode === 'on' && !lc.closable(row.url, lcAt)) { held++; continue; }
         if (adm.mayClose(row.url, name)) continue;
         let byNew = null;
         if (decide) { try { byNew = decide(name, row.url); } catch { byNew = null; } }
@@ -237,7 +241,7 @@ export function makeBoardProcessor(ctx) {
       for (const u of adm.saidGone(name)) {
         const row = history.get(u);
         if (!row || row.status !== 'open' || own.has(row)) continue;
-        if (lc?.mode === 'on' && !lc.closable(u)) { held++; continue; }
+        if (lc?.mode === 'on' && !lc.closable(u, lcAt)) { held++; continue; }
         if (adm.mayClose(u, name)) continue;
         row.status = 'gone';
         problems.push(`GONE: ${row.company} - ${row.title} (${row.url})`);
