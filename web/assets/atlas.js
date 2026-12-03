@@ -1213,6 +1213,7 @@ function geoPaths(Lg) { const key = [geo.t, W, H, BW, BH, st.z.s, st.z.cx, st.z.
   // the rivers: one path per band (rank <= 3 the big ones; 4 to 9 always; 10 and 11 from zoom 1.5; 12 and up from zoom 2.5); drawn in constant screen pixels
   const rb = (r) => (r.rank <= 3 ? 0 : r.rank <= 9 ? 1 : r.rank <= 11 ? 2 : 3); Lg.inPath = null;
   Lg.rpath = [new Path2D(), new Path2D(), new Path2D(), new Path2D()]; for (const r of Lg.rivers) { const P2 = Lg.rpath[rb(r)]; r.pts.forEach((v, i) => { const x = X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), y = Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t)); if (i) P2.lineTo(x, y); else P2.moveTo(x, y); }); }
+  Lg.rnames = new Map(); for (const r of Lg.rivers) { if (!RIVER_NAMES[r.name] || r.pts.length < 2) continue; const q = []; for (const v of r.pts) q.push(X(geoAt(v[0], v[4] ?? (v[0] + v[2]) / 2, v[2], t)), Y(geoAt(v[1], v[5] ?? (v[1] + v[3]) / 2, v[3], t))); let a = Lg.rnames.get(r.name); if (!a) Lg.rnames.set(r.name, (a = [])); a.push(q); }   // the polylines (pixels) of the rivers that carry a name (see riverNames)
   // the lakes (when the file has them): the first ring is the shore, the others islands (even-odd); rank 1 to 3 always, 4 and 5 from zoom 1.5, 6 from zoom 3
   Lg.lpath = [new Path2D(), new Path2D(), new Path2D()]; Lg.lname = [];
   for (const lk of Lg.lakes || []) { const band = lk.rank <= 3 ? 0 : lk.rank <= 5 ? 1 : 2, P2 = Lg.lpath[band]; let cx = 0, cy = 0, n = 0;
@@ -1294,6 +1295,33 @@ function geoLegend(Lg) { const n = new Map(); Lg.ents.forEach((e, k) => { if (e.
 // like the stars, then the names: the shapes' first, the places' after them (in the lens first, then the biggest)
 // the zoom relative to the selected scope's whole box (1 = the scope fills the map): the lakes' and small rivers' ranks come in by it
 const geoRelZ = () => { try { const sc = cfg.scopes[st.scope], g = sc && GEO.scopes[sc.id], w = geoUni() ? geoView().w : 0; return g && g.box && w ? Math.max(1, (g.box[2] - g.box[0]) / w) : st.z.s; } catch (e) { return st.z.s; } };
+// river names (owner 2026-12-03): the larger rivers carry their name in small italic water-coloured type beside the line, along it. The regional zoom (up to 8.5 degrees across) names the big ones, the Munich zoom (2.8 and
+// under) also the smaller four. Drawn after the pills are placed, onto the live frame: never over a place label, a company name, a dot or a control; a name that finds no room is left out. German names on the German page.
+const RIVER_NAMES = { Donau: [0, 'Danube', 'Donau'], Main: [0, 'Main', 'Main'], Inn: [0, 'Inn', 'Inn'], Isar: [0, 'Isar', 'Isar'], Lech: [0, 'Lech', 'Lech'], Amper: [1, 'Amper', 'Amper'], Loisach: [1, 'Loisach', 'Loisach'], 'Würm': [1, 'Würm', 'Würm'], Mangfall: [1, 'Mangfall', 'Mangfall'] };
+function riverNames() {
+  if (st.mode !== 'geo' || geo.morph || !GEO || !geoUni() || iact) return;
+  const Lg = geoLay(), deg = geoDeg(), tier = deg <= 2.8 ? 1 : deg <= 8.5 ? 0 : -1; if (tier < 0 || !Lg.rnames || !Lg.rnames.size) return;
+  const phone = W < 600, fs = phone ? 9.5 : 10.5, cr0 = cv.getBoundingClientRect(), fx0 = W / Math.max(1, cr0.width), boxes = [[W - 56, 0, W, 190]];
+  stage.querySelectorAll('.gp-lb, .gp-reg, .gp-pill, .gp-pin, .atlas-zoom, .gp-card, .atlas-banner').forEach((el) => { if (el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2) return; boxes.push([(r.left - cr0.left) * fx0 - 3, (r.top - cr0.top) * fx0 - 3, (r.right - cr0.left) * fx0 + 3, (r.bottom - cr0.top) * fx0 + 3]); });
+  for (const q of geo.nameBoxes || []) boxes.push(q);
+  for (const d of geo.dotsNow || []) if (d[2] > 2.5) boxes.push([d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]]);
+  g.save(); g.font = "italic 500 10.5px 'Hanken Grotesk', system-ui, sans-serif";
+  for (const n of Lg.lname || []) { const w = g.measureText(n.t).width; boxes.push([n.x - w / 2 - 3, n.y - 9, n.x + w / 2 + 3, n.y + 9]); }
+  g.font = `italic 500 ${fs}px 'Hanken Grotesk', system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(5,6,12,.9)'; g.fillStyle = 'rgb(150,190,230)';
+  const hit = (b) => b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4 || boxes.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+  for (const [name, [lv, en, de]] of Object.entries(RIVER_NAMES)) { if (lv > tier) continue; const lines = Lg.rnames.get(name); if (!lines) continue;
+    const text = isDe() ? de : en, tw = g.measureText(text).width, hw = tw / 2 + 2, hh = fs / 2 + 2; let done = false;
+    const cands = [];
+    for (const q of lines) { const n = q.length / 2, cum = [0]; for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(q[2 * i] - q[2 * i - 2], q[2 * i + 1] - q[2 * i - 1])); const L = cum[n - 1]; if (L < tw * 1.15) continue;
+      const at = (s) => { let i = 1; while (i < n - 1 && cum[i] < s) i++; const f = (s - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return [q[2 * i - 2] + (q[2 * i] - q[2 * i - 2]) * f, q[2 * i - 1] + (q[2 * i + 1] - q[2 * i - 1]) * f]; };
+      for (let s = tw * 0.6; s <= L - tw * 0.6; s += Math.max(12, tw * 0.35)) { const a = at(s - tw / 2), b = at(s + tw / 2), m = at(s); if (a[0] < 0 || b[0] < 0 || a[1] < 0 || b[1] < 0 || a[0] > W || b[0] > W || a[1] > H || b[1] > H) continue; cands.push({ m, a, b, d: Math.hypot(m[0] - W / 2, m[1] - H / 2) }); } }
+    cands.sort((p1, p2) => p1.d - p2.d);
+    for (const c of cands) { let ang = Math.atan2(c.b[1] - c.a[1], c.b[0] - c.a[0]); if (ang > Math.PI / 2) ang -= Math.PI; else if (ang < -Math.PI / 2) ang += Math.PI; if (Math.abs(ang) > 1.3) continue;   // text more than 75 degrees off the horizontal is not drawn
+      for (const side of [-1, 1]) { const off = fs * 0.5 + 4, cx = c.m[0] - Math.sin(ang) * off * side, cy = c.m[1] + Math.cos(ang) * off * side, ex = Math.abs(Math.cos(ang)) * hw + Math.abs(Math.sin(ang)) * hh, ey = Math.abs(Math.sin(ang)) * hw + Math.abs(Math.cos(ang)) * hh, b = [cx - ex, cy - ey, cx + ex, cy + ey];
+        if (hit(b)) continue; boxes.push(b); g.save(); g.translate(cx, cy); g.rotate(ang); g.globalAlpha = 0.95; g.strokeText(text, 0, 0); g.fillText(text, 0, 0); g.restore(); done = true; break; }
+      if (done) break; } }
+  g.restore();
+}
 function paintGeo(ctx, P, o) {
   NEON.n = 0;
   const { Ly: Lg, T, ink, paper, lw, cn } = P, screen = o.screen, many = o.names === 'many', light = !!o.noLabels, ts = screen ? fsk() : (o.ts || 1), zf = Math.min(2.5, Math.sqrt(st.z.s)), ks = Math.max(1, W * H / (900 * 640)), zoomed = st.z.s >= 2.2;
@@ -1762,7 +1790,7 @@ function draw() {
   if (sel) { const e = Ly.ents[sel.k], X = sx(e.x), Y = sy(e.y); if (X < 0 || Y < 0 || X > W || Y > H) hidePop(); else placePop(X, Y); }
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }
   pillsTick(!!P.geo);
-  if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); } return; }
+  if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); riverNames(); } return; }
   const fr = P.fresh, legend = P.roles && fr.t + fr.w + fr.m ?`  ✦ ${L('new', 'neu')}: ${L('today', 'heute')} ${fr.t} · ${L('last 7 days', 'letzte 7 Tage')} ${fr.w} · ${L('last 30 days', 'letzte 30 Tage')} ${fr.m}` : '';
   emit('draw', { mode: st.mode });
   if (P.roles && !iact) warmRR(P.Ly);
