@@ -58,6 +58,7 @@ const CSS = `
 .gp-method[open]>summary{margin-bottom:4px}.gp-ms,.gp-mf{max-width:70ch}.gp-mf{margin-top:6px;font-size:11.5px}
 .gp-list{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 55%,transparent) transparent}.gp-list::-webkit-scrollbar{width:8px}.gp-list::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 45%,transparent);border-radius:4px}
 .gp-foot{padding:8px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);line-height:1.45}
+.gp-layer button,.gp-layer .gp-lb{touch-action:none}
 .gp-grab{display:none}.gp-panel[hidden],.gp-layer[hidden]{display:none}
 @media(max-width:1099px){.gp-wrap{display:block}
  .atlas-stage>.gp-panel{position:absolute;left:0;right:0;bottom:0;z-index:5;border-radius:12px 12px 0 0;border-width:1px 0 0;max-height:46%;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
@@ -193,6 +194,8 @@ export function init(api) {
   const pool = new Map();   // key -> element
   let raf = 0; const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
   const sheetH = () => (panel.isConnected && panel.parentNode === stage && getComputedStyle(panel).position === 'absolute' ? panel.offsetHeight : 0);   // the phone sheet over the map
+  layer.addEventListener('pointerdown', (e) => { const el = e.target.closest ? e.target.closest('button') : null; if (!el || !layer.contains(el) || !api.handOff) return; api.handOff(e, () => el.click()); });   // a press on a hub, name or pin moves or pinches the map like a press on the canvas; a clean tap clicks it
+  layer.addEventListener('click', (ev) => { if (ev.detail > 0 && api.tapAt && performance.now() - api.tapAt() < 800) { ev.stopImmediatePropagation(); ev.preventDefault(); } }, true);   // the click that follows a handed-over tap is not a second tap
   const flyTo = (lon, lat, deg) => { const b = sheetH(); if (!b) return api.fly(lon, lat, deg);   // the place in the middle of the map above the sheet
     const y = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) - (b / 2) * (deg * Math.PI / 180) / Math.max(1, api.W()); api.fly(lon, (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI, deg); };
   const flyDeg = (c) => Math.max(3.5, Math.min(24, Math.max((c.w || 8) * 1.25, (c.hh || 0) * 1.02 * api.W() / Math.max(1, api.H() - sheetH()))));   // the whole country in view: its width, or its height on a wide canvas

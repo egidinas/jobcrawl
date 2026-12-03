@@ -1646,7 +1646,7 @@ function geoMorphPt(Lg, gx, gy, t, cc) {
   let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2, x = an[0] + (p[0] - an[0]) * mid, y = an[1] + (p[1] - an[1]) * mid; if (inRings(s.mr, x, y)) lo = mid; else hi = mid; }
   lo *= 0.85; return [an[0] + (p[0] - an[0]) * lo, an[1] + (p[1] - an[1]) * lo]; }   // a step back from the outline, so it stays inside when drawn (rounded to pixels)
 // the narrow API of the pills module (atlas-geo-pills.js): the stage, the place data, the projection, the view and a fly-to
-const pillsApi = () => ({ stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), scopeId: () => (cfg.scopes[st.scope] || {}).id || '', viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
+const pillsApi = () => ({ handOff: (e, act) => handOff(e, act), tapAt: () => hook.tapAt, stage, PA, L, pick, isDe, dataUrl, coLogo, companyLink, regions: () => (PA.ready ? (PA.M.GEO.regions || []).filter((r) => PA.ne.has(r.cc)) : []), neGen: () => PA.neGen, neCountryAt, viewMode: () => (geoLook() === 'co' ? 'co' : 'areas'), scopeId: () => (cfg.scopes[st.scope] || {}).id || '', viewRaw: () => geo.view, setViewMode: (v) => geoSetView(v), coName: (slug) => (coBy.has(slug) ? printCoName(coBy.get(slug).name) : null), W: () => W, H: () => H, GEO: () => GEO, data: (sid) => geo.data.get(sid) || null, selKey: () => PA.key, deg: () => geoDeg(),
   dots: () => geo.dotsNow || [],
   coColor: (slug) => { const e = coBy.get(slug), dm = e && TK ? domOf(e) : null; return dm ? TK.domain[dm] : null; },
   project: (lon, lat, cc) => geoProject(lon, lat, cc),   // cc: the country the point belongs to (keeps it on that country's land under a distortion)
@@ -2605,7 +2605,7 @@ cv.addEventListener('pointermove', (e) => { if (touches.has(e.pointerId) && e.po
   if (drag.kind === 'lens') { st.lens.x = ux(px); st.lens.y = uy(py); } else { st.z.cx = drag.cx - (px - drag.px) / BW / st.z.s; st.z.cy = drag.cy - (py - drag.py) / BH / st.z.s; iactStart(false); }
   draw(); });
 const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if (touches.size < 2) { pinch = null; resample(); } return; }
-  if (!drag) return; const [px, py] = ptr(e), tap = drag.moved < 5, k = tap ? hitAt(px, py) : -1, kind = drag.kind; drag = null;
+  if (!drag) return; const [px, py] = ptr(e), tap = drag.moved < 5, k = tap && !hook.labelTap ? hitAt(px, py) : -1, kind = drag.kind; drag = null;
   if (k >= 0 && st.mode === 'geo' && lay().ents[k].grp) { const vd = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s); zoomTo(st.z.s * Math.max(2, vd / 1.9), px, py); return; }   // a place point: zoom in until it splits
   const e0 = k >= 0 ? lay().ents[k] : null; if (k >= 0 && !e0) { draw(); return; }
   if (k >= 0) { const id = e0.id; if (hk.own && st.mode !== 'geo') { emit('tap', { id, mode: st.mode }); return; } showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus; the geography's company dots always their card); the lens stays where it is
@@ -2614,6 +2614,17 @@ const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
   if (moved) PF.bumpExplored(); resample(); if (moved) { computeTaste(); renderPersonas(); draw(); } };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+// a press that starts on a DOM label or pill (area names, hubs, pins) behaves like a press on the canvas: the canvas gets the pointerdown and the pointer's capture, so a drag pans and a
+// second finger pinches. A clean tap (under 6 px, under 600 ms) runs the element's own action (act) once the canvas has finished the gesture; a click that still reaches the element is ignored
+let labelTapDown = null;
+function handOff(e, act) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  labelTapDown = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), act };
+  try { cv.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY, button: e.button, buttons: e.buttons })); } catch (err) { labelTapDown = null; }
+}
+window.addEventListener('pointerup', (e) => { const d = labelTapDown; if (!d || e.pointerId !== d.id) return; labelTapDown = null;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6 && performance.now() - d.t < 600) { hook.labelTap = true; hook.tapAt = performance.now(); setTimeout(() => { hook.labelTap = false; d.act(); }, 0); } }, true);
+window.addEventListener('pointercancel', (e) => { if (labelTapDown && e.pointerId === labelTapDown.id) labelTapDown = null; }, true);
 function zoomTo(s1, px, py, then = true) { const x0 = ux(px), y0 = uy(py); st.z.s = Math.max(minZoom(), Math.min(maxZoom(), s1)); if (st.z.s <= 1) { st.z.cx = 0.5; st.z.cy = 0.5; } else { st.z.cx = x0 - (px - W / 2) / (st.z.s * BW); st.z.cy = y0 - (py - H / 2) / (st.z.s * BH); } if (then) resample(); else draw(); }
 function zoom(f, px = W / 2, py = H / 2) { zoomTo(st.z.s * f, px, py); }
 cv.addEventListener('mousedown', (e) => { if (e.detail > 1) e.preventDefault(); });      // a double click zooms; it should not select page text
@@ -2741,7 +2752,7 @@ else updateModeHeader();
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
 globalThis.__atlasFit = () => { const Ly = lay(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9, n = 0; Ly.ents.forEach((e, k) => { if (e.place || !vis[k]) return; const x = sx(e.x), y = sy(e.y); n++; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); }); return { n, l: +(a / W).toFixed(3), r: +(1 - c / W).toFixed(3), t: +(b / H).toFixed(3), b: +(1 - d / H).toFixed(3), z: +st.z.s.toFixed(2) }; };   // the margins of the fitted points as shares of the canvas (page check)
 globalThis.__atlasDom = () => { const Ly = lay(), ents = Ly.ents.filter((e) => !e.place && e.slug), miss = ents.filter((e) => !domOf(e)); const hiring = Ly.ents.map((e, k) => [e, k]).filter(([e, k]) => !e.place && e.slug && (coN && coN[k] > 0)), hMiss = hiring.filter(([e]) => !domOf(e)); return { hiring: hiring.length, hiringWithDomain: hiring.length - hMiss.length, hiringMiss: hMiss.slice(0, 6).map(([e]) => e.slug), ctLoaded: !!CT, ctN: CT && CT.ids ? Object.keys(CT.ids).length : 0, kind: Ly.kind, n: ents.length, withDomain: ents.length - miss.length, missSample: miss.slice(0, 8).map((e) => e.slug + '|' + (CT && CT.ids && CT.ids[e.slug] ? JSON.stringify(CT.ids[e.slug]) : 'noCT')) }; };   // a check of the domain lookup (used by the page checks)
-const hook = { on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
+const hook = { handOff: (e, act) => handOff(e, act), tapAt: 0, labelTap: false, on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, fitS: st.fitS, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
