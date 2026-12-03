@@ -207,7 +207,10 @@ export function init(api) {
   const cv2 = document.createElement('canvas').getContext('2d'), twM = new Map();
   const tw = (t, px) => { const k = px + '|' + t; let w = twM.get(k); if (w == null) { cv2.font = `600 ${px}px 'Hanken Grotesk',system-ui,sans-serif`; w = cv2.measureText(t).width; if (twM.size > 4000) twM.clear(); twM.set(k, w); } return w; };
   const lbW = (t, fs) => Math.min(150, Math.max(...wrap2(t).split('<br>').map((s) => tw(s.replace(/&(amp|lt|gt|quot);/g, (m) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' }[m])), fs))) + 14);
-  const hubName = (h) => (h.mem.length > 1 && h.n - h.own >= 0.1 * h.n ? api.pick(`${h.name} area`, `Raum ${h.name}`) : h.name);   // merged places: "Munich area"
+  // German page: the place file names cities in English (Munich); the few with a German exonym get it
+  const DE_EXO = { Munich: 'München', Cologne: 'Köln', Nuremberg: 'Nürnberg', Hanover: 'Hannover', Brunswick: 'Braunschweig', Vienna: 'Wien', Zurich: 'Zürich', Geneva: 'Genf', Milan: 'Mailand', Rome: 'Rom', Prague: 'Prag', Warsaw: 'Warschau', Brussels: 'Brüssel', Lisbon: 'Lissabon', Copenhagen: 'Kopenhagen', Gothenburg: 'Göteborg', Venice: 'Venedig', Naples: 'Neapel', Florence: 'Florenz', Moscow: 'Moskau', Athens: 'Athen', Bucharest: 'Bukarest', Belgrade: 'Belgrad', Kyiv: 'Kiew', Cracow: 'Krakau', Krakow: 'Krakau' };
+  const placeName = (n) => (de() && DE_EXO[n]) || n;
+  const hubName = (h) => (h.mem.length > 1 && h.n - h.own >= 0.1 * h.n ? api.pick(`${h.name} area`, `Raum ${placeName(h.name)}`) : placeName(h.name));   // merged places: "Munich area"
   const onMap = (lon, lat, m = 30, cc) => { const [x, y] = api.project(lon, lat, cc); return x >= -m && y >= -m && x <= api.W() + m && y <= api.H() + m; };
   // the hubs of the selected scope: a country (its own hubs only), Bavaria (the German hubs on the map: Ulm and Stuttgart belong to the same labour market), Europe, worldwide
   function regionHubs(R, deg, rg) { const all = hubsOf(R, deg), cc = rg.set.startsWith('country:') ? rg.set.slice(8) : null;
