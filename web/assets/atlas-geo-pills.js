@@ -264,7 +264,7 @@ export function init(api) {
     for (const e of pool.values()) e._used = false;
     const fits = (x, y, w, h) => x >= 4 && y >= 4 && x + w <= Wd - 4 && y + h <= Hd - 4 && !boxes.some((b) => x < b[2] && x + w > b[0] && y < b[3] && y + h > b[1]);
     const mark = (x, y, w, h) => boxes.push([x - 2, y - 2, x + w + 2, y + h + 2]);
-    const items = []; if (Wd > 600) boxes.push([Wd - 52, 0, Wd, 190]); if (S.dense && api.nameBoxes) for (const b of api.nameBoxes()) boxes.push([b[0], b[1], b[2], b[3]]);   // the company names of the canvas keep their place: an area name goes elsewhere
+    const items = []; if (Wd > 600) boxes.push([Wd - 52, 0, Wd, 190]);
        // the zoom buttons
     const sh = sheetH(); if (sh) boxes.push([-1e4, Hd - sh - 4, 1e4, 1e4]);   // the phone sheet
     const rg = region(R, ctr, deg); let HR = [], hubStat = { labels: 0, dots: 0, sum: 0, inView: 0 };
