@@ -1494,7 +1494,7 @@ function paintGeo(ctx, P, o) {
     ctx.fillStyle = `rgb(${hs})`; ctx.beginPath(); ctx.arc(X0, Y0, r, 0, 7); ctx.fill(); }
   // the companies view: the 10 companies with most open roles in view get a plain name beside their dot or group; names are placed before anything else is laid out around them
   if ((coMode || bothMode || geo.view === 'both') && screen && !light && coTop.length) {
-    const N = W < 600 ? 8 : 10, top = coTop.filter((q) => q.n > 0 && inArea(Lg.ents[q.k])).sort((p, q) => q.n - p.n).slice(0, 40), used = [[W - 56, 0, W, 180]], shown = [];
+    const N = W < 600 ? 5 : 10, top = coTop.filter((q) => q.n > 0 && inArea(Lg.ents[q.k])).sort((p, q) => q.n - p.n).slice(0, 40), used = [[W - 56, 0, W, 180]], shown = [];
     const cr0 = cv.getBoundingClientRect(), sr1 = stage.getBoundingClientRect(), fx0 = W / Math.max(1, cr0.width);
     stage.querySelectorAll('.gp-lb, .gp-reg, .gp-pill, .gp-pin, .atlas-zoom').forEach((el) => { if (el.hidden) return; const r = el.getBoundingClientRect(); if (r.width < 2) return; used.push([(r.left - cr0.left) * fx0 - 2, (r.top - cr0.top) * fx0 - 2, (r.right - cr0.left) * fx0 + 2, (r.bottom - cr0.top) * fx0 + 2]); });
     const marks = geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]]), hitB = (b0, arr) => arr.some((u) => !(b0[2] < u[0] || b0[0] > u[2] || b0[3] < u[1] || b0[1] > u[3]));
