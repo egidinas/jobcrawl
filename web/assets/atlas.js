@@ -2560,6 +2560,7 @@ function hover(e) { const [px, py] = ptr(e), k = hitAt(px, py), _hc = hoverCard(
 // the card of the selected point (on the stage, so it also works in full screen): a role with its title as a link, company, region,
 // level, age and the marks; or a company with its name, about text and open roles
 const pop = document.createElement('div'); pop.className = 'atlas-pop'; pop.hidden = true; stage.appendChild(pop);
+let popAt = 0; pop.addEventListener('click', (e) => { if (performance.now() - popAt < 450) { e.preventDefault(); e.stopPropagation(); } }, true);   // touch: the card opens under the finger and the click that follows the tap lands on it; that click is ignored
 const banner = document.createElement('div'); banner.className = 'atlas-banner'; banner.hidden = true; stage.appendChild(banner);   // the link's banner (renderBanner)
 const ageText = (i) => { const a = AGE[i]; return !isFinite(a) ? '' : a < 1 ? pick('new today', 'neu heute') : a < 7 ? pick('new this week', 'neu diese Woche') : a < 30 ? pick('new this month', 'neu diesen Monat') : pick(`${Math.round(a)} days ago`, `vor ${Math.round(a)} Tagen`); };
 function popHtml(k) { const e = lay().ents[k], close = `<button type="button" class="atlas-pop-x" aria-label="${esc(pick('Close', 'Schließen'))}">×</button>`;
@@ -2608,7 +2609,7 @@ const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if
   if (!drag) return; const [px, py] = ptr(e), tap = drag.moved < 5, k = tap && !hook.labelTap ? hitAt(px, py) : -1, kind = drag.kind; drag = null;
   if (k >= 0 && st.mode === 'geo' && lay().ents[k].grp) { const vd = geoUni() ? 360 * geoView().w : 360 / Math.max(1, st.z.s); zoomTo(st.z.s * Math.max(2, vd / 1.9), px, py); return; }   // a place point: zoom in until it splits
   const e0 = k >= 0 ? lay().ents[k] : null; if (k >= 0 && !e0) { draw(); return; }
-  if (k >= 0) { const id = e0.id; if (hk.own && st.mode !== 'geo') { emit('tap', { id, mode: st.mode }); return; } showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus; the geography's company dots always their card); the lens stays where it is
+  if (k >= 0) { const id = e0.id; if (hk.own && st.mode !== 'geo') { emit('tap', { id, mode: st.mode }); return; } if (e.pointerType === 'touch') popAt = performance.now(); showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus; the geography's company dots always their card); the lens stays where it is
   if (tap) emit('tap', { id: null, mode: st.mode });
   if (tap) hidePop();
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
