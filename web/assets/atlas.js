@@ -2212,7 +2212,8 @@ function fitOf(Ly) {
 // o.strength; o.L and o.C: the colours' lightness and chroma target; o.ff: the grid factor (the grid is ff times finer and the blur
 // passes ff*ff more, so the softness stays the same in map units); o.extra: more blur passes (a wider glow); o.additive: 'lighter'; o.op: the blend mode; o.alpha: the layer's alpha (a change of view cross-fades it)
 let iact = 0, iactT = 0, iactRes = false;   // a zoom or pan in progress: its frames are the last full frame, scaled (no labels, no re-layout); the full draw follows 150 ms after the last step
-const iactStart = (res) => { stage.classList.add('iact'); iact = performance.now(); iactRes = iactRes || res; clearTimeout(iactT); iactT = setTimeout(() => { iact = 0; stage.classList.remove('iact'); const r = iactRes; iactRes = false; if (r) resample(); else draw(); }, 150); };
+let wheelPrev = 0;   // the time of the wheel step before: a wheel that keeps turning (steps under 0.7 s apart) on the geography waits 450 ms for its sharp frame, so a slow wheel is not one full draw (0.2 to 0.6 s) per step
+const iactStart = (res, ms = 150) => { stage.classList.add('iact'); iact = performance.now(); iactRes = iactRes || res; clearTimeout(iactT); iactT = setTimeout(() => { iact = 0; stage.classList.remove('iact'); const r = iactRes; iactRes = false; if (r) resample(); else draw(); }, ms); };
 const iactStop = () => { stage.classList.remove('iact'); iact = 0; iactRes = false; clearTimeout(iactT); };
 let lastField = null, coN = null, anim = null, animRaf = 0, labA = 1, base = null;   // base: the last full frame without labels (see paintMap's keep)   // coN: the open roles of each company in the filter (prepare)
 function colourField(ctx, Ly, o) {
@@ -2637,7 +2638,7 @@ let wheelF = 1, wheelAt = null, wheelRaf = 0;
 const wheelPx = (e) => e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 600 : 1);
 cv.addEventListener('wheel', (e) => { e.preventDefault(); const d = wheelPx(e); if (!d) return; wheelAt = ptr(e);
   wheelF *= Math.exp(-Math.max(-300, Math.min(300, d)) * (e.ctrlKey ? 0.01 : 0.00223));
-  if (!wheelRaf) wheelRaf = requestAnimationFrame(() => { wheelRaf = 0; const f = wheelF; wheelF = 1; iactStart(true); zoomTo(st.z.s * f, ...wheelAt, false); }); }, { passive: false });
+  if (!wheelRaf) wheelRaf = requestAnimationFrame(() => { wheelRaf = 0; const f = wheelF; wheelF = 1; const nw = performance.now(), keepOn = st.mode === 'geo' && nw - wheelPrev < 700; wheelPrev = nw; iactStart(true, keepOn ? 450 : 150); zoomTo(st.z.s * f, ...wheelAt, false); }); }, { passive: false });
 const zAt = () => (lensOn() ? [sx(st.lens.x), sy(st.lens.y)] : [W / 2, H / 2]);   // the buttons zoom about the lens, or the middle without it
 $('atlas-zin').addEventListener('click', () => viewChange(() => zoom(1.5, ...zAt())));
 $('atlas-zout').addEventListener('click', () => viewChange(() => zoom(1 / 1.5, ...zAt())));
