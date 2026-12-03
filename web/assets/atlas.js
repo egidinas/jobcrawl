@@ -955,7 +955,7 @@ function paintMap(ctx, P, o) {
       for (const h of order) { const list = lists[h]; if (r >= list.length) continue; any = true;
         if (counts.roles >= cap) break rounds;
         const e = Ly.ents[list[r]], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
-        const row = rows[e.idx[0]], title = cleanTitle(row[1]), key = title.toLowerCase(); if (!title || seenT.has(key)) continue; if (screen && !many && (++tries > 900 + 30 * cap || ((tries & 7) === 0 && performance.now() - tLab > 120))) break rounds;
+        const row = rows[e.idx[0]], title = cleanTitle(row[1]), key = title.toLowerCase(); if (!title || seenT.has(key)) continue; if (screen && !many && (++tries > 900 + 30 * cap || ((tries & 7) === 0 && performance.now() - tLab > titleMs && (titlesCut = titleMs < 700, true)))) break rounds;
         const col = T.tintL ? tintOf(e) : ink;
         // the title (up to 2 lines of about 26 characters), then the company in brackets on its own line: a little smaller and dimmer
         const lines = roleLines(title, row, col);
@@ -1772,6 +1772,7 @@ function warmMeasure(rs) {   // the widths of the first role labels of every nei
   const t0 = performance.now(), one = (s) => { const mk = 'italic 400|' + s; if (s && !MEASURE.has(mk)) { WMC.font = 'italic 400 100px system-ui, sans-serif'; MEASURE.set(mk, WMC.measureText(s).width); } };
   for (const row of rs) { if (performance.now() - t0 > 60) break; const title = cleanTitle(row[1]); if (!title) continue; for (const s of wrapText(title, 26, 2)) one(s); one(`(${cutWords(coInLabel(row[2]), 28)})`); }
 }
+let titleMs = 120, titlesCut = false, titlesTimer = 0;   // the role-title pass stops after titleMs; when that cut it short, one more draw with 700 ms follows in an idle moment, so a slow device fills the titles in
 let rrTimer = 0;
 function warmRR(Ly) { clearTimeout(rrTimer); rrTimer = setTimeout(() => { const run = () => { try { if (st.mode === 'roles' && lay() === Ly && !iact) { const lw = linkWeights(Ly), lists = roleRounds(Ly, lw); warmMeasure(lists.map((l) => l.slice(0, 4)).flat().map((k) => rows[Ly.ents[k].idx[0]])); } } catch (e) { /* the draw ranks them itself */ } }; if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 3000 }); else run(); }, 700); }
 function draw() {
@@ -1794,6 +1795,7 @@ function draw() {
   const fr = P.fresh, legend = P.roles && fr.t + fr.w + fr.m ?`  ✦ ${L('new', 'neu')}: ${L('today', 'heute')} ${fr.t} · ${L('last 7 days', 'letzte 7 Tage')} ${fr.w} · ${L('last 30 days', 'letzte 30 Tage')} ${fr.m}` : '';
   emit('draw', { mode: st.mode });
   if (P.roles && !iact) warmRR(P.Ly);
+  if (titlesCut) { titlesCut = false; clearTimeout(titlesTimer); titlesTimer = setTimeout(() => { if (iact || st.mode !== 'roles' || anim) return; titleMs = 700; try { draw(); } finally { titleMs = 120; titlesCut = false; } }, 120); }
   $('atlas-status').innerHTML = L(`${res.shown.toLocaleString()} ${unitEn} shown${P.roles && Ly.placed ? ` (${Ly.placed} newer roles placed next to their nearest neighbours)` : ''}. Colours are regions of closely linked ${unitEn}; lines join neighbourhoods that share many links. Drag the dashed lens to sample an area, drag elsewhere to move the map, zoom with + and − or the mouse wheel.${showTaste ? '  Brightness shows how well an area fits your profile; with little to go on the contrast is low.' : ''}`,
     `${res.shown.toLocaleString('de-DE')} ${unitDe} gezeigt${P.roles && Ly.placed ? ` (${Ly.placed} neuere Stellen neben ihren nächsten Nachbarn platziert)` : ''}. Farben sind Regionen eng verbundener ${unitDe}; Linien verbinden Nachbarschaften mit vielen gemeinsamen Verbindungen. Die gestrichelte Lupe ziehen, um einen Bereich zu sehen, daneben ziehen, um die Karte zu verschieben, mit + und − oder dem Mausrad zoomen.${showTaste ? '  Die Helligkeit zeigt, wie gut ein Bereich zu Ihrem Profil passt; solange wenig bekannt ist, ist der Kontrast gering.' : ''}`) + legend;
 }
