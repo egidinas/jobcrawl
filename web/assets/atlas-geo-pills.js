@@ -205,6 +205,7 @@ export function init(api) {
   // ---- hubs: the scope's hubs, drawn as circles (area = open roles) with labels for the largest
   const cv2 = document.createElement('canvas').getContext('2d'), twM = new Map();
   const tw = (t, px) => { const k = px + '|' + t; let w = twM.get(k); if (w == null) { cv2.font = `600 ${px}px 'Hanken Grotesk',system-ui,sans-serif`; w = cv2.measureText(t).width; if (twM.size > 4000) twM.clear(); twM.set(k, w); } return w; };
+  const lbW = (t, fs) => Math.min(150, Math.max(...wrap2(t).split('<br>').map((s) => tw(s.replace(/&(amp|lt|gt|quot);/g, (m) => ({ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' }[m])), fs))) + 14);
   const hubName = (h) => (h.mem.length > 1 && h.n - h.own >= 0.1 * h.n ? api.pick(`${h.name} area`, `Raum ${h.name}`) : h.name);   // merged places: "Munich area"
   const onMap = (lon, lat, m = 30, cc) => { const [x, y] = api.project(lon, lat, cc); return x >= -m && y >= -m && x <= api.W() + m && y <= api.H() + m; };
   // the hubs of the selected scope: a country (its own hubs only), Bavaria (the German hubs on the map: Ulm and Stuttgart belong to the same labour market), Europe, worldwide
@@ -218,7 +219,7 @@ export function init(api) {
     const o = { drawn: [], labels: 0, dots: 0, sum: 0, inView: 0, labelSum: 0, hidden: 0, over: 0 }, vis = [];
     for (const h of HR) { o.sum += h.n; const [x, y] = api.project(h.c.lon, h.c.lat, h.c.cc); if (x < -30 || y < -30 || x > Wd + 30 || y > Hd + 30) continue; vis.push({ h, x, y, n: h.n }); o.inView += h.n; }
     vis.sort((a, b) => b.n - a.n); const maxN = Math.max(150, vis.length ? vis[0].n : 0);
-    const budget = deg >= 15 ? 18 : deg >= 8 ? 16 : deg >= 4 ? 14 : deg >= 2 ? 22 : deg >= 1 ? 34 : 70, minN = deg >= 2 ? Math.max(5, Math.ceil(0.003 * o.inView)) : deg >= 0.6 ? 2 : 1;
+    const budget0 = deg >= 15 ? 18 : deg >= 8 ? 16 : deg >= 4 ? 14 : deg >= 2 ? 22 : deg >= 1 ? 34 : 70, budget = Wd < 600 ? (deg >= 4 ? 6 : 8) : budget0, minN = deg >= 2 ? Math.max(5, Math.ceil(0.003 * o.inView)) : deg >= 0.6 ? 2 : 1;
     const phone = Wd < 600, rMax = phone ? 17 : 26, rMin = 3.5, kk = rMax / Math.sqrt(maxN), CAP = 400, unit = api.pick('open roles', 'offene Stellen');
     const circles = [];
     for (const h of HR.out || []) { const [x, y] = api.project(h.c.lon, h.c.lat, h.c.cc), e = mk('o:' + h.c.id, 'gp-hub gp-out'), lab = `${hubName(h)}, ${nameOf(h.c.cc)}: ${fmt(h.n, de())} ${unit}`;
@@ -226,7 +227,7 @@ export function init(api) {
       if (e._hk !== h.c.id) { e._hk = h.c.id; e.onclick = () => flyTo(h.c.lon, h.c.lat, cityDeg(api.deg())); } o.outDots = (o.outDots || 0) + 1; }
     for (const q of vis) { if (circles.length >= CAP) { o.over++; continue; } const h = q.h, r = Math.max(rMin, Math.min(rMax, kk * Math.sqrt(q.n))), nm = hubName(h), num = fmt(q.n, de());
       let lb = null;
-      if (o.labels < budget && q.n >= minN) { const fs = Math.round(12 * (1 + 0.3 * Math.sqrt(q.n / maxN)) * 10) / 10, w = tw(nm + ' ' + num, fs) + 14, hh = Math.round(fs + 7);
+      if (o.labels < budget && q.n >= minN) { const fs = Math.round(12 * (1 + 0.3 * Math.sqrt(q.n / maxN)) * 10) / 10, w = phone ? lbW(nm, fs) : tw(nm + ' ' + num, fs) + 14, hh = Math.round(fs + 7);   // w: the label as drawn (its name, one or two lines, plus its padding): on a phone the box used to include the count, which the label does not show, and a label to the left of its hub sat that much too far away (wide screens keep the old box)
         for (const [dx, dy] of [[r + 3, -hh / 2], [-r - 3 - w, -hh / 2], [-w / 2, -r - 3 - hh], [-w / 2, r + 3]]) { if (fits(q.x + dx, q.y + dy, w, hh)) { lb = { fs, w, hh, dx, dy }; break; } }
         if (lb) { mark(q.x + lb.dx, q.y + lb.dy, lb.w, lb.hh); mark(q.x - r, q.y - r, 2 * r, 2 * r); o.labels++; o.labelSum += q.n; }
         else o.hidden++; }
