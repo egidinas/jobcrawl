@@ -2633,6 +2633,7 @@ const endPtr = (e) => { iactStop(); touches.delete(e.pointerId); if (pinch) { if
   if (k >= 0) { const id = e0.id; if (hk.own && st.mode !== 'geo') { emit('tap', { id, mode: st.mode }); return; } if (e.pointerType === 'touch') popAt = performance.now(); showPop(k); draw(); emit('tap', { id, mode: st.mode }); return; }   // a tap on a point opens its card (or the module's focus; the geography's company dots always their card); the lens stays where it is
   if (tap) emit('tap', { id: null, mode: st.mode });
   if (tap) hidePop();
+  if (hook.labelTap && tap) return;   // a tap on an area name or a pill: its action follows at once and changes the view itself, the map is not redrawn first (that took a full draw before the action ran)
   const moved = kind === 'lens' || (tap && lensOn()); if (kind === 'pan' && tap && lensOn()) { st.lens.x = ux(px); st.lens.y = uy(py); }
   if (moved) PF.bumpExplored(); resample(); if (moved) { computeTaste(); renderPersonas(); draw(); } };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
