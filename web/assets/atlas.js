@@ -72,7 +72,7 @@ function neonDot(ctx, X, Y, n, hex, dom, a = 1, halo = true, ringK = 1) {
 // colour field and glow behind the points. Read before the first paint and kept per visitor, so the map never starts in one look and swaps to the other.
 const COLORBY = { v: new URLSearchParams(location.search).get('colorby') === 'field' ? 'field' : 'family' };   // company atlas: colour by role family (default) or by field (the deck's company slide); ?colorby=field links to it
 const VIEWM = { mode: (() => { try { const q = new URLSearchParams(location.search).get('look'), v = q || localStorage.getItem(storageKey('atlas-look')); return v === 'dots' ? 'dots' : 'clusters'; } catch (e) { return 'clusters'; } })() };   // the galaxy (glow and territories) is the default (owner 2026-12-01); Dots stays as the other look
-const GEO_VIEW0 = /(^#|&)m=areas(&|$)/.test(location.hash) ? 'areas' : 'dense';   // the geography opens on the dense view: every company a dot in its domain colour, the areas as quiet names on top (owner 2026-12-03); #m=areas: the shaded areas with the hubs; the older #m=co and #m=both land on the dense view
+const GEO_VIEW0 = /(^#|&)m=ar(eas)?(&|$)/.test(location.hash) ? 'areas' : 'dense';   // the geography opens on the dense view: every company a dot in its domain colour, the areas as quiet names on top (owner 2026-12-03); #m=areas: the shaded areas with the hubs; the older #m=co and #m=both land on the dense view
 PF.setPersonas(cfg.personas);
 const K = PF.keys();
 const mount = document.getElementById('atlas-mount'); if (!mount) throw new Error('no #atlas-mount');
@@ -164,7 +164,7 @@ style.textContent = `
 document.head.appendChild(style);
 if (cfg.atlas_links && cfg.atlas_links.module && (mount.dataset.mode || 'roles') !== 'geo') mount.classList.add('al-pre');
 mount.innerHTML = `<div class="atlas-bar">
-<div class="atlas-views" id="atlas-mode" role="group"><button type="button" data-m="roles" aria-pressed="true">${L('Roles', 'Stellen')}</button><button type="button" data-m="companies" aria-pressed="false">${L('Companies', 'Firmen')}</button>${cfg.geomap ? `<button type="button" data-m="geo" aria-pressed="false">${L('Geography', 'Geografie')}</button>` : ''}</div>
+<div class="atlas-views" id="atlas-mode" role="group"><button type="button" data-m="roles" aria-pressed="true">${L('Roles', 'Stellen')}</button><button type="button" data-m="companies" aria-pressed="false">${L('Companies', 'Firmen')}</button>${cfg.geomap ? `<button type="button" data-m="geo" aria-pressed="false">${L('Map', 'Karte')}</button>` : ''}</div>
 <div class="atlas-ctl"><span class="atlas-ctl-l">${L('Where', 'Wo')}</span><span class="atlas-pills" data-for="atlas-scope" role="group"></span><select id="atlas-scope" class="atlas-hide" aria-hidden="true" tabindex="-1">${scopeOpts}</select></div>
 <div class="atlas-ctl" id="atlas-cocol-ctl" hidden><span class="atlas-ctl-l">${L('Colour', 'Farbe')}</span><span class="atlas-pills" data-for="atlas-cocol" role="group"></span><select id="atlas-cocol" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="type" selected>${L('company type', 'Firmentyp')}</option><option value="domain">${L('domain', 'Domäne')}</option><option value="hiring">${L('hiring for', 'sucht für')}</option></select></div>
 <div class="atlas-ctl" id="atlas-colorby-ctl" hidden><span class="atlas-ctl-l">${L('Colour by', 'Farbe nach')}</span><span class="atlas-pills" data-for="atlas-colorby" role="group"></span><select id="atlas-colorby" class="atlas-hide" aria-hidden="true" tabindex="-1"><option value="family">${L('Role family', 'Berufsfamilie')}</option><option value="field">${L('Field', 'Fachgebiet')}</option></select></div>
@@ -1441,7 +1441,7 @@ function paintGeo(ctx, P, o) {
   const cRad = (n) => (n < 3 ? 9 : n < 10 ? 12 : n < 30 ? 15 : n < 100 ? 19 : n < 300 ? 24 : n < 1000 ? 30 : 36);
   PA.circles = clusters.filter((p) => !one(p)).map((p) => { const lon = p.geometry.coordinates[0], la = p.geometry.coordinates[1], r0 = la * Math.PI / 180, [X, Y] = paXY((lon + 180) / 360, (1 - Math.log(Math.tan(r0) + 1 / Math.cos(r0)) / Math.PI) / 2); return { x: X, y: Y, r: cRad(p.properties.point_count), n: p.properties.point_count }; });
     const dotsOn = !PA.ready || !geoUni() || clOn || coMode || bothMode, covered = (X0, Y0) => PA.circles.some((c) => (c.x - X0) ** 2 + (c.y - Y0) ** 2 <= (c.r + 2) ** 2);
-  Lg.ents.forEach((e, k) => { e.ox = e.oy = 0; e.grp = null; e.noHit = false; if (e.place || !vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (!inBox(X0, Y0)) return;
+  Lg.ents.forEach((e, k) => { e.ox = e.oy = 0; e.grp = null; e.noHit = false; if (e.place || !vis[k] || denseMode) return;   // the dense view draws its own dots (below), also before the place data is in: never the count circles const X0 = sx(e.x), Y0 = sy(e.y); if (!inBox(X0, Y0)) return;
     const linkedK = lw && lw[k] > 0; if (!linkedK && (!dotsOn || (clOn && covered(X0, Y0)))) { e.noHit = true; return; } nCo++; viewKs.push(k);
     const key = dotsOn ? e.spot || k : k; let g = stacks.get(key); if (!g) stacks.set(key, g = []); g.push(k); });
   // the areas look at the country and continent scope: the top companies of the focus as individual neon circles on top of the hubs (which stay as the quiet sum of their parts):
@@ -1504,7 +1504,7 @@ function paintGeo(ctx, P, o) {
     denseFan(Lg); const sp = 3.1 * zd, dimB = new Map(), offB = new Map(), onB = new Map(), cand = [];
     const addTo = (m, col, r, al, X, Y) => { const rb = Math.round(r * 2) / 2, key = col + '|' + rb + '|' + al; let b = m.get(key); if (!b) m.set(key, b = { col, r: rb, a: al, p: new Path2D() }); b.p.moveTo(X + rb, Y); b.p.arc(X, Y, rb, 0, 7); };
     Lg.ents.forEach((e, k) => { if (e.place || !brOk(e)) return; const X = sx(e.x) + e.fu * sp, Y = sy(e.y) + e.fv * sp; if (X < -8 || Y < -8 || X > W + 8 || Y > H + 8) return;
-      if (!vis[k]) { e.ox = e.oy = 0; e.noHit = true; addTo(dimB, '#8d95a6', 1.6 * zd, 0.26, X, Y); return; }   // outside the field filter: a faint grey dot
+      if (!vis[k]) { e.ox = e.oy = 0; e.noHit = true; addTo(dimB, '#8d95a6', 1.6 * zd, 0.32, X, Y); return; }   // outside the field filter: a faint grey dot
       const n = cn[k] || 0, on = n > 0, r = on ? (1.9 + 0.55 * Math.sqrt(Math.min(n, 60))) * zd : 1.5 * zd, inF = inArea(e), w = lw ? lw[k] : -1;
       e.ox = e.fu * sp; e.oy = e.fv * sp; e.grp = null; e.noHit = false; viewKs.push(k); nCo++;
       if (w > 0) { linked.push(k); return; }
@@ -1589,6 +1589,7 @@ function paintGeo(ctx, P, o) {
   const counts = { logos: logoCand, areas: 0, places: pl.length, companies: nCo, lens: 0, fresh: 0, clusters: PA.circles.length, tier: paTier(deg), deg, dotsOn, clOn };
   if (!light && PA.ready && geoUni() && coMode) paNames(ctx, Lg, { deg, zc, areaA: areaA * 0.45, screen, counts, trueMap, dim: true, avoid: (geo.nameBoxes || []).concat(geo.dotsNow.map((d) => [d[0] - d[2], d[1] - d[2], d[0] + d[2], d[1] + d[2]])) });
   else if (!light && PA.ready && geoUni() && !coMode) { if (!PILLS.on) paNames(ctx, Lg, { deg, zc, areaA, screen, counts, trueMap }); }
+  else if (!light && denseMode && PILLS.on) { /* the pills module names the areas (also its first frame has none: no second look, no capitals) */ }
   else if (!light) {
     const boxes = screen ? [[W - 56, 0, W, 180]] : [], lr = st.size * BW, lcx = sx(st.lens.x), lcy = sy(st.lens.y), inl = (e) => lr > 0 && (sx(e.x) - lcx) ** 2 + (sy(e.y) - lcy) ** 2 <= lr * lr, OPP = screen ? 8 * ts : 0;
     // label scale: a small map (a phone) gets smaller tags
@@ -2734,7 +2735,7 @@ $('atlas-zreset').addEventListener('click', () => viewChange(() => { fitOrWhole(
 const HEADERS = {
   roles: [['ATLAS · ROLES BY MEANING', 'ATLAS · STELLEN NACH BEDEUTUNG'], ['Role atlas', 'Stellen-Atlas'], ['Open roles by meaning: every role is a point, and similar work sits together.', 'Offene Stellen nach Bedeutung: jede Stelle ist ein Punkt, ähnliche Arbeit liegt beieinander.']],
   companies: [['ATLAS · COMPANIES BY DOMAIN & CAPABILITIES', 'ATLAS · FIRMEN NACH FACHGEBIET & KOMPETENZEN'], ['Company atlas', 'Firmen-Atlas'], ['Companies by domain and capabilities: every employer is a point, and companies with similar work sit together.', 'Firmen nach Fachgebiet und Kompetenzen: jeder Arbeitgeber ist ein Punkt, Firmen mit ähnlicher Arbeit liegen beieinander.']],
-  geo: [['ATLAS · GEOGRAPHY OF ROLES', 'ATLAS · GEOGRAFIE DER STELLEN'], ['Geography of roles', 'Geografie der Stellen'], ['Where the open roles and the companies are, from the world down to districts.', 'Wo die offenen Stellen und die Firmen sind, von der Welt bis zu den Landkreisen.']],
+  geo: [['MAP · ROLES AND COMPANIES', 'KARTE · STELLEN UND FIRMEN'], ['Map of roles and companies', 'Karte der Stellen und Firmen'], ['Where the companies are and where roles are open, from the world down to districts.', 'Wo die Firmen sind und wo Stellen offen sind, von der Welt bis zu den Landkreisen.']],
 };
 function updateModeHeader() {
   const H3 = HEADERS[st.mode] || HEADERS.roles, sec = document.querySelector('.section.atlas');
