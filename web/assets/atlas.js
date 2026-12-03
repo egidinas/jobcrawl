@@ -843,7 +843,9 @@ function paintMap(ctx, P, o) {
   // labels, largest first. A label is drawn only where its box fits inside the map, clear of the lens and the zoom buttons (on
   // screen) and of every label already placed; otherwise it is left out. Areas first, then role labels or company names.
   if (!light) {
-  const boxes = screen ? [[W - 56, 0, W, 180]] : [], lr = lensOn() ? st.size * BW + 6 : 0, lcx = sx(st.lens.x), lcy = sy(st.lens.y);
+  const boxes = screen ? [[W - 56, 0, W, 180]] : [];
+  if (screen && !roles && lw && hook.areaBoxes) for (const q of hook.areaBoxes()) boxes.push([q[0] - 2, q[1] - 2, q[2] + 2, q[3] + 2]);   // a linked company view: the names keep clear of the area names (the site module's, placed first)
+  const lr = lensOn() ? st.size * BW + 6 : 0, lcx = sx(st.lens.x), lcy = sy(st.lens.y);
   // pad: an opportunistic label (a representative or a new role's title) needs that much free space around it, twice that around
   // area names, so it only appears where the map has room; area names and lens labels pass 0
   // what a name must keep clear of, besides the other names and the lens: the bright points (new roles, stars, linked points; never covered, except by
@@ -914,7 +916,7 @@ function paintMap(ctx, P, o) {
   // the roles and companies in the lens are labelled at any zoom (roles: newest first, then nearest the lens centre; companies: most open
   // roles first). On screen the other new roles follow, newest first. They come after the area names and fit around them, and may lie
   // inside the lens. A role title is used once; in the lens the same title at the same company is skipped.
-  const rL = st.size * BW, ccx = sx(st.lens.x), ccy = sy(st.lens.y), lensCap = many ? 40 : Math.round(12 * ks), newCap = Math.round(8 * ks);
+  const rL = st.size * BW, ccx = sx(st.lens.x), ccy = sy(st.lens.y), lensCap = many ? 40 : (!roles && lw ? (W < 600 ? 6 : 9) : Math.round(12 * ks)), newCap = Math.round(8 * ks);
   const d2 = (k) => (sx(Ly.ents[k].x) - ccx) ** 2 + (sy(Ly.ents[k].y) - ccy) ** 2, inMap = (X0, Y0) => X0 >= 0 && Y0 >= 0 && X0 <= W && Y0 <= H;
   const seenT = new Set(), seenC = new Set(), labelled = new Set();
   const byAge = (a, b) => { const x = AGE[Ly.ents[a].idx[0]], y = AGE[Ly.ents[b].idx[0]]; return x !== y ? (x < y ? -1 : 1) : d2(a) - d2(b); };
@@ -972,7 +974,7 @@ function paintMap(ctx, P, o) {
   }
   if (screen) {   // the lens and the sampled points
     const r = st.size * BW, lx = sx(st.lens.x), ly = sy(st.lens.y); ctx.globalAlpha = 1; if (lensOn()) { ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc(lx, ly, r, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.fillStyle = ink; const mk = REG && !lensOn() ? ez((relZ0 - 1.8) / 1.5) : 1; if (mk > 0.02) st.sample.forEach((k) => { ctx.globalAlpha = mk;   // with the shared regions the whole-map view is texture and labels only: the sampled points show once zoomed in or with the lens on
+    ctx.fillStyle = ink; const mk = REG && !lensOn() ? ez((relZ0 - 1.8) / 1.5) : 1; if (mk > 0.02) st.sample.forEach((k) => { ctx.globalAlpha = mk; if (lw && !roles && regOf(Ly)) { const e = Ly.ents[k]; if (!e) return; const X = sx(e.x), Y = sy(e.y); calmDot(ctx, X, Y, cn[k], '#ffffff', 1, ez(Math.log2(Math.max(1, relZ0)) / Math.log2(6))); ctx.globalAlpha = 0.9 * mk; ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X, Y, 3 + 2 * (cn[k] >= 20 ? 1.2 : cn[k] >= 5 ? 0.8 : 0.4), 0, 7); ctx.stroke(); ctx.fillStyle = ink; return; }   // linked companies: the calm dot of their size tier (not a big disc), a thin ring marks them   // with the shared regions the whole-map view is texture and labels only: the sampled points show once zoomed in or with the lens on
        const e = Ly.ents[k]; if (!e) return; ctx.beginPath(); ctx.arc(sx(e.x), sy(e.y), 4, 0, 7); ctx.fill(); });
   }
   return { shown, counts };
@@ -2775,7 +2777,7 @@ else updateModeHeader();
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
 globalThis.__atlasFit = () => { const Ly = lay(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9, n = 0; Ly.ents.forEach((e, k) => { if (e.place || !vis[k]) return; const x = sx(e.x), y = sy(e.y); n++; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); }); return { n, l: +(a / W).toFixed(3), r: +(1 - c / W).toFixed(3), t: +(b / H).toFixed(3), b: +(1 - d / H).toFixed(3), z: +st.z.s.toFixed(2) }; };   // the margins of the fitted points as shares of the canvas (page check)
 globalThis.__atlasDom = () => { const Ly = lay(), ents = Ly.ents.filter((e) => !e.place && e.slug), miss = ents.filter((e) => !domOf(e)); const hiring = Ly.ents.map((e, k) => [e, k]).filter(([e, k]) => !e.place && e.slug && (coN && coN[k] > 0)), hMiss = hiring.filter(([e]) => !domOf(e)); return { hiring: hiring.length, hiringWithDomain: hiring.length - hMiss.length, hiringMiss: hMiss.slice(0, 6).map(([e]) => e.slug), ctLoaded: !!CT, ctN: CT && CT.ids ? Object.keys(CT.ids).length : 0, kind: Ly.kind, n: ents.length, withDomain: ents.length - miss.length, missSample: miss.slice(0, 8).map((e) => e.slug + '|' + (CT && CT.ids && CT.ids[e.slug] ? JSON.stringify(CT.ids[e.slug]) : 'noCT')) }; };   // a check of the domain lookup (used by the page checks)
-const hook = { handOff: (e, act) => handOff(e, act), tapAt: 0, labelTap: false, on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
+const hook = { areaBoxes: null, handOff: (e, act) => handOff(e, act), tapAt: 0, labelTap: false, on: (t, fn) => hookEv.addEventListener(t, (e) => fn(e.detail)), cfg, ix, rows, at, LAY, mount, stage, canvas: cv, dataUrl, roleLink, companyLink, L, esc, pick, isDe, cleanCo, coHtml, rf: () => Promise.resolve(loadRF()).then(() => RF),   // each role's own function labels (role-functions.json, one fetch)
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, fitS: st.fitS, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
