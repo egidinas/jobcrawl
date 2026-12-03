@@ -555,16 +555,26 @@ const shortName = (name) => { const full = cleanCo(name || ''); let s = full.rep
 // a label is a list of lines: [{t, fs, face, alpha, color}] (fs in logical px; p is the text scale). Its box: the widest line,
 // the lines at 1.15 x their size, and the padding. align 'center': the block centred on (x, y); 'left' / 'right': the block beside
 // the anchor (right of it, or left of it), its first line centred on y (so a dot at the anchor marks the first line).
-const MEASURE = new Map();   // text widths by font and text: a name is laid out many times per frame and in every frame of a zoom
+const MEASURE = new Map();   // text widths at 100 px by face and text (a width is linear in the size): a name is laid out many times per frame, and the label size changes with every zoom step, which made each step measure all its names again
 const LLMEMO = new WeakMap();   // the size of a label (its lines are fixed): a candidate position only moves the box
-function labelLayout(ctx, lines, x, y, align, p = 1) {
+function labelSize(ctx, lines, p) {
   let m = LLMEMO.get(lines);
   if (!m || m.p !== p) {
     let wmax = 0, hsum = 0;
-    const L = lines.map((ln) => { const fnt = `${ln.face} ${ln.fs * p}px system-ui, sans-serif`, mk = fnt + '|' + ln.t; let w = MEASURE.get(mk); if (w === undefined) { ctx.font = fnt; w = ctx.measureText(ln.t).width; if (MEASURE.size > 20000) MEASURE.clear(); MEASURE.set(mk, w); } const lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
+    const L = lines.map((ln) => { const mk = ln.face + '|' + ln.t; let w = MEASURE.get(mk); if (w === undefined) { ctx.font = `${ln.face} 100px system-ui, sans-serif`; w = ctx.measureText(ln.t).width; if (MEASURE.size > 20000) MEASURE.clear(); MEASURE.set(mk, w); } w *= ln.fs * p / 100; const lh = 1.15 * ln.fs * p; wmax = Math.max(wmax, w); hsum += lh; return { ...ln, F: ln.fs * p, lh }; });
     m = { p, L, wmax, hsum }; LLMEMO.set(lines, m);
   }
-  const { L, wmax, hsum } = m;
+  return m;
+}
+// the box of a label alone (no line list): what a candidate position is tested with; labelLayout builds the lines of the one that wins
+function labelBox(ctx, lines, x, y, align, p = 1) {
+  const { L, wmax, hsum } = labelSize(ctx, lines, p), padX = (align === 'center' ? 5 : 2) * p, padY = 3 * p, W = wmax + 2 * padX, H = hsum + 2 * padY;
+  const x0 = align === 'left' ? x : align === 'right' ? x - W : x - W / 2;
+  const top = align === 'center' ? y - H / 2 : y - L[0].lh / 2 - padY;
+  return [x0, top, x0 + W, top + H];
+}
+function labelLayout(ctx, lines, x, y, align, p = 1) {
+  const { L, wmax, hsum } = labelSize(ctx, lines, p);
   const padX = (align === 'center' ? 5 : 2) * p, padY = 3 * p, W = wmax + 2 * padX, H = hsum + 2 * padY;
   const x0 = align === 'left' ? x : align === 'right' ? x - W : x - W / 2;
   const top = align === 'center' ? y - H / 2 : y - L[0].lh / 2 - padY;
@@ -848,13 +858,13 @@ function paintMap(ctx, P, o) {
     const gx0 = Math.floor((b[0] - brMax) / BCELL), gx1 = Math.floor((b[2] + brMax) / BCELL), gy0 = Math.floor((b[1] - brMax) / BCELL), gy1 = Math.floor((b[3] + brMax) / BCELL);
     for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) { const cell = brGrid.get(gx * 100003 + gy); if (!cell) continue; for (const q of cell) { if (self && Math.abs(q[0] - self[0]) < 1 && Math.abs(q[1] - self[1]) < 1) continue; if (!(q[0] + q[2] < b[0] || q[0] - q[2] > b[2] || q[1] + q[2] < b[1] || q[1] - q[2] > b[3])) { n++; if (n >= lim) return n; } } } return n; };
   const place = (lines, cands, free, pad = 0, o2 = {}) => { let best = null;
-    cands.forEach(([x, y, a], idx) => { const lay = labelLayout(ctx, lines, x, y, a, ts), b = lay.box;
+    cands.forEach(([x, y, a], idx) => { const b = labelBox(ctx, lines, x, y, a, ts);
       if (b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4) return;
       if (screen && !free) { const nx = Math.max(b[0], Math.min(lcx, b[2])), ny = Math.max(b[1], Math.min(lcy, b[3])); if (Math.hypot(nx - lcx, ny - lcy) < lr) return; }
-      if (boxes.some((q) => { const m = pad * (q.area ? 2 : 1); return !(b[2] + m < q[0] || b[0] - m > q[2] || b[3] + m < q[1] || b[1] - m > q[3]); })) return;
+      for (let i = 0; i < boxes.length; i++) { const q = boxes[i], m = pad * (q.area ? 2 : 1); if (!(b[2] + m < q[0] || b[0] - m > q[2] || b[3] + m < q[1] || b[1] - m > q[3])) return; }
       const hb = o2.flat ? 0 : hitBright(b, o2.self, o2.soft ? 1e9 : 1); if (hb && !o2.soft) return;
-      const sc = o2.flat ? idx : crowd(b) + 4 * hb + (o2.step ?? 0.15) * idx;   /* flat: the first free position of the list, whatever lies under it */ if (!best || sc < best.sc) best = { lay, b, sc }; });
-    if (!best) return false; boxes.push(best.b); labelDraw(ctx, best.lay, halo); return best.b; };
+      const sc = o2.flat ? idx : crowd(b) + 4 * hb + (o2.step ?? 0.15) * idx;   /* flat: the first free position of the list, whatever lies under it */ if (!best || sc < best.sc) best = { x, y, a, b, sc }; });
+    if (!best) return false; boxes.push(best.b); labelDraw(ctx, labelLayout(ctx, lines, best.x, best.y, best.a, ts), halo); return best.b; };
   const OPP = screen ? 8 * ts : 0;   // the free margin for opportunistic labels on screen (images stay dense)
   const ENT_FS = 9;   // employer and company names: 9 px (about 72 % of the neighbourhood names, never below 9)
   // the regions and neighbourhoods as { r, n, xy }: with the one map, the visible roles and their mean position (see visStats)
@@ -908,7 +918,7 @@ function paintMap(ctx, P, o) {
   const d2 = (k) => (sx(Ly.ents[k].x) - ccx) ** 2 + (sy(Ly.ents[k].y) - ccy) ** 2, inMap = (X0, Y0) => X0 >= 0 && Y0 >= 0 && X0 <= W && Y0 <= H;
   const seenT = new Set(), seenC = new Set(), labelled = new Set();
   const byAge = (a, b) => { const x = AGE[Ly.ents[a].idx[0]], y = AGE[Ly.ents[b].idx[0]]; return x !== y ? (x < y ? -1 : 1) : d2(a) - d2(b); };
-  const cand = (X0, Y0, lines) => { const b = labelLayout(ctx, lines, 0, 0, 'center', ts).box, hh = (b[3] - b[1]) / 2, out = [];
+  const cand = (X0, Y0, lines) => { const b = labelBox(ctx, lines, 0, 0, 'center', ts), hh = (b[3] - b[1]) / 2, out = [];
     for (const g of [6, 14]) { const d = g * ts, e = d * 0.72; out.push([X0 + d, Y0, 'left'], [X0 - d, Y0, 'right'], [X0, Y0 - d - hh, 'center'], [X0, Y0 + d + hh, 'center'],
       [X0 + e, Y0 - e - hh * 0.5, 'left'], [X0 - e, Y0 - e - hh * 0.5, 'right'], [X0 + e, Y0 + e + hh * 0.5, 'left'], [X0 - e, Y0 + e + hh * 0.5, 'right']); }
     return out; };
@@ -938,11 +948,12 @@ function paintMap(ctx, P, o) {
   // title and its company in brackets, beside a small dot marker at the role's own position. A title is used once.
   if (roles && !Ly.past && (many || (zoomed && relZ0 >= 4 && !(screen && hk.ownLabels && false)))) {   // role titles come one by one from about 4 x the fit zoom
     const cap = Math.round((many ? 120 : 14 * ez((relZ0 - 4) / 3)) * ks), lists = roleRounds(Ly, lw), order = [...Ly.hoods.keys()].sort((x, y) => (stat ? stat.hood[y].n - stat.hood[x].n : Ly.hoods[y].n - Ly.hoods[x].n));
+    let tries = 0; const tLab = performance.now();   // attempts at a title (one fit test per candidate position): a crowded map where nothing fits would test every role on screen (9,700 tests, 2.6 s at the first zoom past 4 x), so the work is bounded: by a count, and by 120 ms for a slow device (a cap of titles needs far fewer tests)
     rounds: for (let r = 0; ; r++) { let any = false;
       for (const h of order) { const list = lists[h]; if (r >= list.length) continue; any = true;
         if (counts.roles >= cap) break rounds;
         const e = Ly.ents[list[r]], X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 > W || Y0 > H) continue;
-        const row = rows[e.idx[0]], title = cleanTitle(row[1]), key = title.toLowerCase(); if (!title || seenT.has(key)) continue;
+        const row = rows[e.idx[0]], title = cleanTitle(row[1]), key = title.toLowerCase(); if (!title || seenT.has(key)) continue; if (screen && !many && (++tries > 900 + 30 * cap || ((tries & 7) === 0 && performance.now() - tLab > 120))) break rounds;
         const col = T.tintL ? tintOf(e) : ink;
         // the title (up to 2 lines of about 26 characters), then the company in brackets on its own line: a little smaller and dimmer
         const lines = roleLines(title, row, col);
@@ -1535,7 +1546,7 @@ function paintGeo(ctx, P, o) {
       cands.forEach(([x, y, a], idx) => { const lg = labelLayout(ctx, lines, x, y, a, tsl), b = lg.box;
         if (b[0] < 4 || b[1] < 4 || b[2] > W - 4 || b[3] > H - 4) return;
         if (screen && !free) { const nx = Math.max(b[0], Math.min(lcx, b[2])), ny = Math.max(b[1], Math.min(lcy, b[3])); if (Math.hypot(nx - lcx, ny - lcy) < lr) return; }
-        if (boxes.some((q) => { const m = pad * (q.area ? 2 : 1); return !(b[2] + m < q[0] || b[0] - m > q[2] || b[3] + m < q[1] || b[1] - m > q[3]); })) return;
+        for (let i = 0; i < boxes.length; i++) { const q = boxes[i], m = pad * (q.area ? 2 : 1); if (!(b[2] + m < q[0] || b[0] - m > q[2] || b[3] + m < q[1] || b[1] - m > q[3])) return; }
         if (hitDot(b, o2.skip, o2.minN || 0, 2 * tsl)) return;
         const c = dotsIn(b); if (c > (o2.maxDots ?? 1e9)) return;
         const sc = o2.first ? idx : c + 0.2 * idx; if (!best || sc < best.sc) best = { lg, b, sc }; });   // first: the first that fits (an area's name: its middle before anything else)
@@ -1724,6 +1735,15 @@ function placeLogos(list) {
       el.style.transform = `translate(${Math.round(x - 15)}px,${Math.round(y - 15)}px)`; el.hidden = false; keep.add(e.slug); } }
   for (const [slug, el] of logoEls) if (!keep.has(slug)) el.hidden = true;
 }
+// the representative roles of every neighbourhood cost about 250 ms to rank (a dot product of every role with its neighbourhood's centre) and were first
+// needed in the middle of the first deep zoom: they are ranked once, in an idle moment after a draw, and kept (see roleRounds)
+const WMC = document.createElement('canvas').getContext('2d');
+function warmMeasure(rs) {   // the widths of the first role labels of every neighbourhood (see labelSize), measured at the same idle moment, 60 ms at most
+  const t0 = performance.now(), one = (s) => { const mk = 'italic 400|' + s; if (s && !MEASURE.has(mk)) { WMC.font = 'italic 400 100px system-ui, sans-serif'; MEASURE.set(mk, WMC.measureText(s).width); } };
+  for (const row of rs) { if (performance.now() - t0 > 60) break; const title = cleanTitle(row[1]); if (!title) continue; for (const s of wrapText(title, 26, 2)) one(s); one(`(${cutWords(coInLabel(row[2]), 28)})`); }
+}
+let rrTimer = 0;
+function warmRR(Ly) { clearTimeout(rrTimer); rrTimer = setTimeout(() => { const run = () => { try { if (st.mode === 'roles' && lay() === Ly && !iact) { const lw = linkWeights(Ly), lists = roleRounds(Ly, lw); warmMeasure(lists.map((l) => l.slice(0, 4)).flat().map((k) => rows[Ly.ents[k].idx[0]])); } } catch (e) { /* the draw ranks them itself */ } }; if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 3000 }); else run(); }, 700); }
 function draw() {
   syncPills();
   if ($('atlas-colorby-ctl')) $('atlas-colorby-ctl').hidden = st.mode !== 'companies';
@@ -1743,6 +1763,7 @@ function draw() {
   if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); } return; }
   const fr = P.fresh, legend = P.roles && fr.t + fr.w + fr.m ?`  ✦ ${L('new', 'neu')}: ${L('today', 'heute')} ${fr.t} · ${L('last 7 days', 'letzte 7 Tage')} ${fr.w} · ${L('last 30 days', 'letzte 30 Tage')} ${fr.m}` : '';
   emit('draw', { mode: st.mode });
+  if (P.roles && !iact) warmRR(P.Ly);
   $('atlas-status').innerHTML = L(`${res.shown.toLocaleString()} ${unitEn} shown${P.roles && Ly.placed ? ` (${Ly.placed} newer roles placed next to their nearest neighbours)` : ''}. Colours are regions of closely linked ${unitEn}; lines join neighbourhoods that share many links. Drag the dashed lens to sample an area, drag elsewhere to move the map, zoom with + and − or the mouse wheel.${showTaste ? '  Brightness shows how well an area fits your profile; with little to go on the contrast is low.' : ''}`,
     `${res.shown.toLocaleString('de-DE')} ${unitDe} gezeigt${P.roles && Ly.placed ? ` (${Ly.placed} neuere Stellen neben ihren nächsten Nachbarn platziert)` : ''}. Farben sind Regionen eng verbundener ${unitDe}; Linien verbinden Nachbarschaften mit vielen gemeinsamen Verbindungen. Die gestrichelte Lupe ziehen, um einen Bereich zu sehen, daneben ziehen, um die Karte zu verschieben, mit + und − oder dem Mausrad zoomen.${showTaste ? '  Die Helligkeit zeigt, wie gut ein Bereich zu Ihrem Profil passt; solange wenig bekannt ist, ist der Kontrast gering.' : ''}`) + legend;
 }
