@@ -43,8 +43,14 @@ const reqHeader = (init, name) => {
 };
 const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 40);
 
-export function makeConditionalFetch(base, { dir, hosts = [], maxBytes = 20e6, totalBytes = 500e6, maxAgeMs = 7 * 864e5, onServed = null, now = Date.now } = {}) {
-  const match = hostMatcher(hosts);
+// Hosts whose validators do not follow the content: never asked conditionally, whatever the profile lists. Teamtailor (2026-12-04,
+// ReOrbit): /jobs.rss and /jobs.json kept ETag W/"4906acb1..." and Last-Modified 3 Dec 09:30 after a posting was unpublished, and
+// answered If-None-Match with 304, so the cache served the old list for a day and the removed posting stayed open on the board.
+export const UNRELIABLE_VALIDATOR_HOSTS = ['*.teamtailor.com'];
+
+export function makeConditionalFetch(base, { dir, hosts = [], maxBytes = 20e6, totalBytes = 500e6, maxAgeMs = 7 * 864e5, onServed = null, now = Date.now, unreliableHosts = UNRELIABLE_VALIDATOR_HOSTS } = {}) {
+  const listed = hostMatcher(hosts), unreliable = hostMatcher(unreliableHosts);
+  const match = (host) => listed(host) && !unreliable(host);
   mkdirSync(dir, { recursive: true });
   let index = null;   // key -> { bytes, used } (lazy)
   const loadIndex = () => {
