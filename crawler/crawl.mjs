@@ -468,7 +468,15 @@ async function scan() {
   const probationSkipped = enabledAll.length - enabled.length;
   // the due boards, each provider's spread over the cycle (policy.mjs interleaveByProvider): boards that share a host (an ATS API,
   // EURES) do not run side by side, so a host's Crawl-delay or rate limit meets one board at a time
-  const companies = interleaveByProvider(enabled.filter(due));
+  let companies = interleaveByProvider(enabled.filter(due));
+  // edge hand-back (crawler/edge-handback.mjs; OFF unless JOBCRAWL_EDGE_HANDBACK names a list): boards the edge lane read recently are
+  // left out; a stale or unreadable list changes nothing. --company and --all ignore it.
+  if (process.env.JOBCRAWL_EDGE_HANDBACK && !only && !flag('all')) {
+    const { applyHandback, readHandback } = await import('./edge-handback.mjs');
+    const hb = applyHandback(companies, readHandback(process.env.JOBCRAWL_EDGE_HANDBACK));
+    console.log(hb.why ? `edge hand-back: not used (${hb.why}); every due board is read` : `edge hand-back: ${hb.skipped.length} boards covered by the edge are left out, ${hb.keep.length} read`);
+    companies = hb.keep;
+  }
   // Output authority for the new path (core/legacy/own-route.mjs): boards listed in routing.json "own_boards" with "own_armed": true are
   // read by core/run-board.mjs and applied by core/legacy/board-processor.mjs. Off unless armed; then nothing in this file changes.
   let OWN = null, ownMod = null;
