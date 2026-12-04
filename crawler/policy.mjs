@@ -9,6 +9,10 @@
 //     is requested. A URL that answers 401 or 407 (or a redirect into a login page) is recorded in <data>/auth-walls.json and never
 //     requested again. No credentials or tokens are added to any request.
 //   * deeplist.tech: its /api and its login pages are never requested (the owner's account there is not used for crawling).
+//   * Content-Signal search=no (robots.txt, contentsignals.org) is a clear prohibition (owner 2026-12-04, verbatim: "No clear permission
+//     needed, only clear prohibition is relevant!"): the host is recorded in <data>/search-no.json (hosts already in content-signals.json
+//     with search=no count too) and never requested again; until robots.txt of a new host has been read (advisory mode does not hold
+//     the first request for it), its first request may go out. Hosts the owner lists in crawl.opt_out_cleared are exempt.
 //   * Explicit opt-outs: hosts listed in crawl.opt_out_hosts (e.g. a terms page that forbids automated access to job data) are never
 //     requested. A response with the TDM reservation header (tdm-reservation: 1, W3C TDMRep) flags its host for the owner in
 //     <data>/optout-flags.json and the host is not requested again until the owner lists it in crawl.opt_out_cleared.
@@ -93,13 +97,14 @@ const fresh = () => ({
   mode: 'advisory', hosts: [], optOut: [], cleared: [], dataDir: null, base: null,
   robots: new Map(), robotsDisk: null, robotsDirty: false,
   nextSlot: new Map(), cooldown: new Map(),
-  authWalls: {}, authDirty: false, optFlags: {}, optDirty: false, aiTrainNo: {}, aiDirty: false,
+  authWalls: {}, authDirty: false, optFlags: {}, optDirty: false, aiTrainNo: {}, aiDirty: false, searchNo: {}, searchDirty: false,
   auditByHost: new Map(), pending: new Set(),
   stats: { robots_disallowed_fetched: 0, robots_refused: 0, no_fetch: 0, cooldown_waits: 0, cooldown_fails: 0, slot_waits: 0, slot_fails: 0, auth_walls: 0, optout_flags: 0 },
   noFetchByReason: {},
 });
 let st = fresh();
 
+const SEARCH_NO = /\bsearch\s*=\s*no\b/i;
 const normHost = (h) => String(h ?? '').toLowerCase().replace(/^\*?\./, '').replace(/\.$/, '');
 const hostMatch = (host, key) => { host = normHost(host); key = normHost(key); return !!key && (host === key || host.endsWith('.' + key)); };
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -125,6 +130,8 @@ export function configurePolicy({ robots = 'advisory', robotsHosts = {}, optOutH
     st.authWalls = readJson(file('auth-walls.json'), {});
     st.optFlags = readJson(file('optout-flags.json'), {});
     st.aiTrainNo = readJson(file('content-signals.json'), {});
+    st.searchNo = readJson(file('search-no.json'), {});
+    for (const [h, v] of Object.entries(st.aiTrainNo)) if (SEARCH_NO.test(v?.signals ?? '') && !st.searchNo[h]) st.searchNo[h] = { signals: v.signals, at: v.at };
     const audit = file('robots-audit.jsonl');
     try { if (statSync(audit).size > 20e6) renameSync(audit, `${audit}.1`); } catch { /* none yet */ }
   }
@@ -145,13 +152,14 @@ export function robotsModeFor(host) {
 
 /** Writes the robots cache, the auth walls and the opt-out flags (called at exit too). */
 export function flushPolicy() {
-  if (!st.dataDir || !(st.robotsDirty || st.authDirty || st.optDirty || st.aiDirty)) return;
+  if (!st.dataDir || !(st.robotsDirty || st.authDirty || st.optDirty || st.aiDirty || st.searchDirty)) return;
   try {
     mkdirSync(st.dataDir, { recursive: true });
     if (st.robotsDirty && st.robotsDisk) { writeFileSync(file('robots-cache.json'), JSON.stringify(st.robotsDisk)); st.robotsDirty = false; }
     if (st.authDirty) { writeFileSync(file('auth-walls.json'), JSON.stringify(st.authWalls, null, 1)); st.authDirty = false; }
     if (st.optDirty) { writeFileSync(file('optout-flags.json'), JSON.stringify(st.optFlags, null, 1)); st.optDirty = false; }
     if (st.aiDirty) { writeFileSync(file('content-signals.json'), JSON.stringify(st.aiTrainNo, null, 1)); st.aiDirty = false; }
+    if (st.searchDirty) { writeFileSync(file('search-no.json'), JSON.stringify(st.searchNo, null, 1)); st.searchDirty = false; }
   } catch (e) { console.error(`policy: could not write the policy state in ${st.dataDir}: ${e.message}`); }
 }
 process.on('exit', () => flushPolicy());
@@ -180,6 +188,8 @@ export function noFetchReason(url) {
   if (!publicAjax && !publicCsrf && segs.some((s) => LOGIN_SEGMENT.test(s))) return 'a login or authentication page';
   const wall = st.authWalls[u.origin + u.pathname];
   if (wall) return `behind a login (${wall.why}, seen ${wall.at})`;
+  const sn = searchNoOf(host);
+  if (sn) return `Content-Signal search=no (a clear prohibition, seen ${sn.at})`;
   const opt = st.optOut.find((o) => hostMatch(host, o.host));
   if (opt) return `explicit opt-out: ${opt.reason}`;
   const flagged = Object.entries(st.optFlags).find(([h]) => hostMatch(host, h));
@@ -189,7 +199,7 @@ export function noFetchReason(url) {
 
 function refuse(url, why) {
   st.stats.no_fetch++;
-  const key = why.replace(/ \(seen.*$/, '').replace(/^explicit opt-out: .*/, 'explicit opt-out').replace(/^flagged for the owner: .*/, 'flagged for the owner');
+  const key = why.replace(/ \(seen.*$/, '').replace(/^explicit opt-out: .*/, 'explicit opt-out').replace(/^flagged for the owner: .*/, 'flagged for the owner').replace(/^Content-Signal search=no.*/, 'Content-Signal search=no');
   st.noFetchByReason[key] = (st.noFetchByReason[key] ?? 0) + 1;
   return new NoFetchError(`not fetched: ${url} (${why})`);
 }
@@ -280,7 +290,19 @@ export function robotsFor(origin, fetchImpl = st.base ?? globalThis.fetch) {
  * models. Crawling for a job board is not training, so the request goes ahead, but the host is recorded in <data>/content-signals.json
  * (and counted in the notes) so that downstream model training can leave its postings out.
  */
+/** The recorded search=no prohibition of a host (or a parent domain), unless the owner cleared the host. */
+function searchNoOf(host) {
+  if (st.cleared.some((c) => hostMatch(host, c))) return null;
+  const hit = Object.entries(st.searchNo).find(([h]) => hostMatch(host, h));
+  return hit ? hit[1] : null;
+}
+export const searchNoHosts = () => ({ ...st.searchNo });
+
 export function noteSignals(host, signals) {
+  if (signals && SEARCH_NO.test(signals) && !st.searchNo[normHost(host)]) {
+    st.searchNo[normHost(host)] = { signals, at: new Date().toISOString().slice(0, 10) };
+    st.searchDirty = true;
+  }
   if (!signals || !/\bai-train\s*=\s*no\b/i.test(signals)) return;
   host = normHost(host);
   if (st.aiTrainNo[host]) return;
@@ -371,6 +393,8 @@ export function makeGuard(base, { stripCrossOrigin = false } = {}) {
       }
       await waitCooldown(cur.hostname, cur.href);
       const { delayMs } = await robotsCheck(cur.href, 'crawl', base);
+      const sn = searchNoOf(cur.hostname);   // the robots.txt just read may carry Content-Signal search=no
+      if (sn) throw refuse(cur.href, `Content-Signal search=no (a clear prohibition, seen ${sn.at})`);
       if (delayMs > 0) await pace(cur.hostname, delayMs, cur.href);
       const res = await base(hops || !isReq ? cur.href : input, manual ? { ...init, redirect: 'manual' } : init);
       const bad = checkResponse(cur.href, res);
@@ -437,6 +461,8 @@ export function policySummary() {
   if (s.cooldown_waits || s.cooldown_fails) out.push(`HTTP 429/503 cooldowns: ${s.cooldown_waits} requests waited, ${s.cooldown_fails} gave up (Retry-After longer than ${MAX_COOLDOWN_WAIT_MS / 1000} s)`);
   if (s.slot_waits || s.slot_fails) out.push(`Crawl-delay: ${s.slot_waits} requests waited for their slot, ${s.slot_fails} gave up (no slot within ${MAX_SLOT_WAIT_MS / 1000} s)`);
   if (s.auth_walls) out.push(`login walls: ${s.auth_walls} new URLs answered 401/407 or redirected to a login page; never requested again (auth-walls.json)`);
+  const sno = Object.keys(st.searchNo);
+  if (sno.length) out.push(`Content-Signal search=no: ${sno.length} hosts are a clear prohibition and are not requested (search-no.json): ${sno.slice(0, 10).join(', ')}${sno.length > 10 ? ', ...' : ''}`);
   const ai = Object.keys(st.aiTrainNo);
   if (ai.length) out.push(`Content-Signal ai-train=no: ${ai.length} hosts say their content may not train models (content-signals.json; crawled for the board, to be left out of training): ${ai.slice(0, 10).join(', ')}${ai.length > 10 ? ', ...' : ''}`);
   const flags = Object.entries(st.optFlags);

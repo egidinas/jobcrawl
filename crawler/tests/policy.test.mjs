@@ -280,3 +280,49 @@ test('backfill: --minutes stops starting requests, a host that keeps failing is 
   assert.ok(slow.length >= 2 && slow.length <= 4, `${slow.length} started within the time limit`);
   assert.equal(slow.length + slow.skipped.time, 10);
 });
+
+test('Content-Signal search=no is a clear prohibition: recorded in search-no.json, the host is not requested again (owner 2026-12-04)', async () => {
+  const s = await site({ '/robots.txt': 'User-agent: *\nAllow: /\nContent-Signal: search=no, ai-train=no, ai-input=no\n', '/jobs.rss': 'rss' });
+  try {
+    await withPolicy({}, async (dir) => {
+      await fetch(`${s.base}/jobs.rss`).then((r) => r.text()).catch(() => '');   // advisory: robots.txt of a new host is read beside the first request
+      await policySettled();
+      await assert.rejects(fetch(`${s.base}/jobs.rss`), /Content-Signal search=no/);
+      assert.ok(s.hits('/jobs.rss') <= 1, 'at most the first request went out');
+      assert.match(noFetchReason(`${s.base}/other`), /search=no/);
+      assert.match(policySummary().join('\n'), /Content-Signal search=no: 1 hosts are a clear prohibition/);
+      assert.match(policySummary().join('\n'), /not fetched by policy: Content-Signal search=no 1/);
+      flushPolicy();
+      assert.match(readFileSync(join(dir, 'search-no.json'), 'utf8'), /127\.0\.0\.1/);
+      assert.match(readFileSync(join(dir, 'content-signals.json'), 'utf8'), /ai-train=no/, 'ai-train=no is recorded as before');
+    });
+  } finally { await s.close(); }
+});
+
+test('search=no hosts already in content-signals.json (the NUC file) are never requested; search=yes hosts are read; opt_out_cleared lifts it', async () => {
+  const s = await site({ '/robots.txt': 'User-agent: *\nAllow: /\n', '/jobs': 'jobs' });
+  const { writeFileSync } = await import('node:fs');
+  try {
+    const host = new URL(s.base).hostname;
+    const seed = (dir, signals) => writeFileSync(join(dir, 'content-signals.json'), JSON.stringify({ [host]: { signals, at: '2026-11-07' } }));
+    const dir1 = mkdtempSync(join(tmpdir(), 'jc-sn-'));
+    seed(dir1, 'search=no, ai-train=no, ai-input=no');
+    configurePolicy({ dataDir: dir1 });
+    let un = installGuard();
+    try {
+      await assert.rejects(fetch(`${s.base}/jobs`), /search=no/);
+      assert.equal(s.hits('/jobs'), 0, 'never requested');
+    } finally { un(); await policySettled(); resetPolicy(); }
+    const dir2 = mkdtempSync(join(tmpdir(), 'jc-sn-'));
+    seed(dir2, 'search=yes, ai-train=no, ai-input=yes');
+    configurePolicy({ dataDir: dir2 });
+    un = installGuard();
+    try { assert.equal(await (await fetch(`${s.base}/jobs`)).text(), 'jobs', 'ai-train=no alone: read for the board, as before'); }
+    finally { un(); await policySettled(); resetPolicy(); }
+    configurePolicy({ dataDir: dir1, optOutCleared: [host] });
+    un = installGuard();
+    try { assert.equal(await (await fetch(`${s.base}/jobs`)).text(), 'jobs', 'the owner cleared the host'); }
+    finally { un(); await policySettled(); resetPolicy(); }
+    for (const d of [dir1, dir2]) rmSync(d, { recursive: true, force: true });
+  } finally { await s.close(); }
+});
