@@ -4,7 +4,7 @@
 //
 //   node crawler/profiler.mjs run --profile <dir> --input sites.jsonl --out report.jsonl [--log run.log] [--concurrency 4] [--limit N]
 //        [--budget 10] [--browser] [--llm http://127.0.0.1:8091] [--steps ats,jsonld,sitemap,rss,dom,page,xhr,llm] [--save-pages <dir>]
-//        [--date YYYY-MM-DD] [--no-resume]
+//        [--date YYYY-MM-DD] [--no-resume] [--edge-render <render service URL> --edge-token-file <file>]   (edge: default OFF)
 //   node crawler/profiler.mjs splice --profile <dir> --report report.jsonl [--companies <file>] [--date D] [--max N] [--replace] [--dry-run]
 //   node crawler/profiler.mjs reprofile-queue --profile <dir> [--data <dir>] --out sites.jsonl
 //
@@ -21,6 +21,7 @@ import { UA, setUserAgent } from './useragent.mjs';
 import { makeNet } from './profiler/net.mjs';
 import { configurePolicy, policyFromProfile, policySummary, flushPolicy } from './policy.mjs';
 import { profileSite } from './profiler/cascade.mjs';
+import { edgeOptions, makeEdgeSniffer } from './profiler/edge.mjs';
 import { hostOf, regDomain, decode } from './profiler/detect.mjs';
 
 const args = process.argv.slice(2);
@@ -60,10 +61,18 @@ async function run() {
   setCacheDir(mkdtempSync(join(tmpdir(), 'profiler-cache-')));   // verification runs keep no crawl state
   // the crawl policy (robots mode, opt-outs, login rules); its audit and flags go next to the report
   configurePolicy(policyFromProfile(PROFILE, resolve(out, '..')));
+  const serviceFetch = globalThis.fetch;   // the render service is not an employer site: its calls bypass the polite network layer
   const net = makeNet({ token, budget, log: (m) => say(m) });
   net.install();
   let sniffer = null, llm = null;
-  if (flag('browser')) {
+  // --edge-render <URL> (default OFF): the browser step goes to the render service first (Cloudflare Browser Run, included hours),
+  // and to the local browser when the service's budget is spent or the service fails (crawler/profiler/edge.mjs)
+  const edge = edgeOptions(opt, process.env, (f) => readFileSync(f, 'utf8'));
+  if (edge) {
+    const localSniffer = async () => { const { makeSniffer } = await import('./profiler/sniff.mjs'); return makeSniffer({ ua: UA, log: (m) => say(m) }); };
+    sniffer = makeEdgeSniffer({ ...edge, local: localSniffer, fetchImpl: serviceFetch, log: (m) => say(m) });
+    say(`edge render on: ${edge.endpoint} (local browser on quota exhaustion or service failure)`, true);
+  } else if (flag('browser')) {
     const { makeSniffer } = await import('./profiler/sniff.mjs');
     sniffer = await makeSniffer({ ua: UA, log: (m) => say(m) });
   }
@@ -101,6 +110,7 @@ async function run() {
     }
   }));
   if (sniffer) await Promise.race([sniffer.close(), new Promise((r) => setTimeout(r, 15000))]);
+  if (sniffer?.stats) say(`edge render: ${JSON.stringify(sniffer.stats)}`, true);
   net.uninstall();
   progress(true);
   flushPolicy();
