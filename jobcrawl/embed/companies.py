@@ -14,6 +14,7 @@ import os
 
 from jobcrawl.embed.embedder import Store, full_text
 from jobcrawl.embed.roles import vector_paths, unit_rows, write_int8
+from jobcrawl.profile import DEFAULT_EMBED
 from jobcrawl.text import langfix
 
 
@@ -68,7 +69,7 @@ def company_rich_text(c):
     if isinstance(prof, str):
         try:
             prof = ast.literal_eval(prof)
-        except Exception:
+        except (ValueError, SyntaxError):
             prof = {'en': prof}
     en = (prof or {}).get('en', '').strip()
     de = (prof or {}).get('de', '').strip()
@@ -104,11 +105,6 @@ def company_rich_text(c):
     return ' | '.join(sections)
 
 
-def profile_text(c):
-    return company_rich_text(c)
-
-
-
 def load_catalogue(path):
     with open(path, encoding='utf-8') as fh:
         cos = json.load(fh).get('companies')
@@ -134,8 +130,8 @@ def embed_companies(profile, model_dir, vectors, threads=4, log=print):
         vj = json.load(fh)
     dim = vj['dim']; mean = np.array(vj['mean'], np.float32)
     e = profile.get('embed') or {}
-    prompt = e.get('prompt', 'search-query')
-    max_tokens = max(e.get('max_tokens', 256), 384)
+    prompt = e.get('prompt', DEFAULT_EMBED['prompt'])
+    max_tokens = e.get('max_tokens', DEFAULT_EMBED['max_tokens']) or DEFAULT_EMBED['max_tokens']
     cos = load_catalogue(path)
     texts = [full_text(c['name'], company_rich_text(c), prompt) for c in cos]
     base_assets = os.path.join(os.path.dirname(os.path.dirname(path)), 'assets', 'company')

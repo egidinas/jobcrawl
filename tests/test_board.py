@@ -18,7 +18,6 @@ from jobcrawl import board
 from jobcrawl.cli import main
 from jobcrawl.profile import load_profile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 CATALOG = os.path.join(HERE, 'fixtures', 'catalog.json')
 PROFILE = os.path.join(os.path.dirname(HERE), 'profiles', 'aerospace')
 

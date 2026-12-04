@@ -47,7 +47,7 @@ def main():
     new = [t for t in texts if t not in cache]
     for t in new:
         cache[t] = entry(t)
-    live = {t: cache[t] for t in texts | set(cache) if t in cache and (t in texts)}   # keep the cache to texts that are still open
+    live = {t: cache[t] for t in texts}                                              # keep the cache to texts that are still open
     cache_path.write_text(json.dumps(live, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     fresh = data / 'last-new.json'
     tagged = 0

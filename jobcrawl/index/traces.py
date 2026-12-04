@@ -436,7 +436,7 @@ def build(site, vectors, date=None, profile=None, log=print, traces=None):
         with open(os.path.join(tdir, fname), 'w', encoding='utf-8') as fh:
             json.dump(names[s0:s0 + NAMES_SHARD], fh, ensure_ascii=False, separators=(',', ':'))
         written.add(fname)
-    for f in os.listdir(vectors):                   # shards of records that have left the window
+    for f in os.listdir(tdir):                      # shards of records that have left the window
         if NAMES_RE.match(f) and f not in written:
             os.remove(os.path.join(tdir, f))
     n = len(rec['ids'])

@@ -8,7 +8,6 @@
 --port 0 picks a free port; the chosen address is printed on the first line. Standard library only. No directory listings.
 """
 import argparse
-import functools
 import http.server
 import os
 import posixpath

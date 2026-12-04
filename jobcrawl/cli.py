@@ -89,7 +89,6 @@ def build_parser():
         if name == "company-network":
             sp.add_argument("--vectors", metavar="DIR", required=True, help="vectors folder holding company-vec.bin and company-vec.json")
             sp.add_argument("--catalogue", metavar="FILE", required=True, help="companies catalogue JSON")
-            sp.add_argument("--site", metavar="DIR", help="site folder (optional)")
             sp.add_argument("--out", metavar="DIR", help="output folder (default: same as --vectors)")
     return parser
 
@@ -297,7 +296,12 @@ def cmd_traces(args):
 def cmd_company_network(args):
     from jobcrawl.index import company_network
     out = args.out or args.vectors
-    company_network.build(vectors=args.vectors, catalogue=args.catalogue, site=args.site, out=out)
+    try:
+        company_network.build(vectors=args.vectors, catalogue=args.catalogue, out=out)
+    except ImportError as e:
+        return _usage_error("company-network", f"{e}. The company network needs the map extra: pip install -r requirements-map.txt")
+    except (OSError, ValueError) as e:
+        return _usage_error("company-network", e)
     return 0
 
 

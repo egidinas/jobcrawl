@@ -104,7 +104,6 @@ class AtlasOnSynthetic(unittest.TestCase):
         m = self.profile['map']                         # the profile's own values, so tuning them does not break the test
         self.assertEqual(self.out['k'], m['k'])
         self.assertEqual(self.out['layout_k'], m['layout_k'])
-        self.assertEqual(self.out['resolution'], m['resolution'])
         self.assertEqual(self.out['reps_per_company_and_group'], m['reps'])
 
     def test_regions_and_links_have_their_shape(self):
@@ -116,6 +115,12 @@ class AtlasOnSynthetic(unittest.TestCase):
             self.assertIn('xy', g)
             self.assertEqual(len(g['xy']), 2)
         self.assertIsInstance(self.out['roles']['links'], list)
+        for R in [self.out['roles']] + list(self.out['scopes'].values()):
+            reps = R['rep']
+            for r in reps:
+                if r >= 0:
+                    self.assertLess(r, len(R['ids']))
+                    self.assertEqual(reps[r], -1)
 
     def test_the_labels_file_names_a_group(self):
         with open(os.path.join(self.tmp, 'labels.json'), 'w', encoding='utf-8') as fh:
@@ -230,6 +235,33 @@ class CompanyGraphOnSynthetic(unittest.TestCase):
         self.assertEqual(json.dumps(after['scopes'], ensure_ascii=False), json.dumps(before['scopes'], ensure_ascii=False))
         self.assertEqual(after['companies'], before['companies'])
 
+
+
+@unittest.skipUnless(HAVE_NUMPY and importlib.util.find_spec('scipy') is not None, 'needs numpy and scipy')
+class RoleMapExcerptRepIntegrity(unittest.TestCase):
+    def test_rep_pointers_map_in_keep_and_local_index_space(self):
+        from jobcrawl.map import atlas
+        # Global roles: indices 0, 2, 4 are representatives (-1);
+        # 1 -> rep 0 (outside sel), 3 -> rep 2 (inside sel), 5 -> rep 4 (inside sel)
+        global_roles = {
+            'ids': ['r0', 'r1', 'r2', 'r3', 'r4', 'r5'],
+            'x': [0.1, 0.12, 0.5, 0.52, 0.9, 0.92],
+            'y': [0.2, 0.22, 0.5, 0.52, 0.8, 0.82],
+            'c1': [0, 0, 1, 1, 1, 1],
+            'c2': [0, 0, 1, 1, 2, 2],
+            'rep': [-1, 0, -1, 2, -1, 4],
+            'regions': [{'n': 1, 'words': ['a']}, {'n': 2, 'words': ['b']}],
+            'hoods': [{'n': 1, 'words': ['a']}, {'n': 1, 'words': ['b']}, {'n': 1, 'words': ['c']}],
+            'links': [[0, 1, 0.5], [1, 2, 0.4]],
+        }
+        sel = [1, 2, 3, 4, 5]   # r0 excluded; local indices: 0->r1, 1->r2, 2->r3, 3->r4, 4->r5
+        ex = atlas.role_map_excerpt(sel, global_roles, {'even': 0.7})
+        self.assertEqual(ex['ids'], ['r1', 'r2', 'r3', 'r4', 'r5'])
+        # r1's rep (r0) is excluded -> becomes -1; r2 & r4 are reps -> -1; r3 -> local 1 (r2); r5 -> local 3 (r4)
+        self.assertEqual(ex['rep'], [-1, -1, 1, -1, 3])
+        for r in ex['rep']:
+            if r >= 0:
+                self.assertEqual(ex['rep'][r], -1)
 
 
 if __name__ == '__main__':

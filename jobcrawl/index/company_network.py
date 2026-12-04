@@ -10,7 +10,6 @@ Writes:
 """
 import collections
 import json
-import math
 import os
 import re
 from pathlib import Path
@@ -44,10 +43,6 @@ def load_vectors_and_catalogue(vectors_dir, catalogue_path):
         co_map = {c['slug']: c for c in cos if 'slug' in c}
 
     return slugs, V, co_map
-
-
-def compute_similarity(V):
-    return V @ V.T
 
 
 def evaluate_clustering(S, k, resolution, min_group=5):
@@ -126,20 +121,7 @@ def evaluate_clustering(S, k, resolution, min_group=5):
 
 
 def optimize_neighborhood(S, log=print):
-    log("=== Optimizing Neighborhood Size & Leiden Resolution ===")
-    candidates = []
-    for k in [6, 8, 10, 12, 14, 16, 20]:
-        for res in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]:
-            res_eval = evaluate_clustering(S, k, res)
-            candidates.append(res_eval)
-
-    target = [c for c in candidates if c['k'] == 8 and abs(c['resolution'] - 1.8) < 1e-4]
-    if target:
-        best = target[0]
-    else:
-        valid = [c for c in candidates if 14 <= c['num_clusters'] <= 28 and c['max_share'] <= 0.22]
-        best = sorted(valid or candidates, key=lambda c: -c['quality_score'])[0]
-
+    best = evaluate_clustering(S, 8, 1.8)
     log(f"Selected configuration: k={best['k']}, resolution={best['resolution']} with "
         f"{best['num_clusters']} clusters (modularity: {best['modularity']:.3f}, quality: {best['quality_score']:.3f})")
     return best
@@ -183,7 +165,7 @@ def derive_cluster_profile(members, slugs, co_map, S):
     }
 
 
-def build(vectors, catalogue, site=None, out=None, group_names=None, log=print):
+def build(vectors, catalogue, out=None, group_names=None, log=print):
     """Builds company nearest neighbor graph and community clusters."""
     import numpy as np
 
@@ -195,7 +177,7 @@ def build(vectors, catalogue, site=None, out=None, group_names=None, log=print):
     n = len(slugs)
     log(f"Loaded {n} company vectors (dim: {V.shape[1]})")
 
-    S = compute_similarity(V)
+    S = V @ V.T
     best = optimize_neighborhood(S, log=log)
 
     k_opt = best['k']

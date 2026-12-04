@@ -9,15 +9,11 @@ Kept: every place of 5,000+ inhabitants worldwide, plus every place of 500+ in t
 Columns: ascii_name, name, country, admin1 (ASCII), population, lat, lon. Alternate names are left out on purpose: GeoNames mixes historical and
 other-language names into them (Lemont, IL lists "Athens" and "Palmyra"); German and English spellings live in the hand tables of jobcrawl/geo/geo.py.
 """
-import argparse, csv, gzip, io, unicodedata, zipfile
+import argparse, csv, gzip, io, zipfile
 from pathlib import Path
 
 DENSE = {'DE', 'AT', 'CH', 'LI', 'LU', 'SG'}
 OUT = Path(__file__).resolve().parent / 'gazetteer.tsv.gz'
-
-
-def fold(s):
-    return unicodedata.normalize('NFKD', s.replace('ß', 'ss')).encode('ascii', 'ignore').decode('ascii').lower()
 
 
 def rows(zpath):

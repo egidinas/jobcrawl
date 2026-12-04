@@ -3,7 +3,7 @@
     jobcrawl map --profile P --site SITE [--vectors DIR] [--labels-only | --companies-only]     (needs the map extra: umap-learn, leidenalg, igraph, scipy)
 
 Port of the reference implementation's build_atlas.py. Algorithms and constants are the reference's; the values that belong to a field come from the
-profile's map block (k, layout_k, min_dist, even, reps, signature, min_scope, resolution, labels_file) and the profile's scopes.
+profile's map block (k, layout_k, min_dist, even, reps, signature, min_scope, labels_file) and the profile's scopes.
 
 1. Language: the model places postings partly by their language (a German posting sits near other German postings whatever the
    work). The directions German, French and Spanish minus English are removed from the vectors before anything else (jobcrawl/text/langfix).
@@ -52,6 +52,7 @@ LAYOUT_NEIGHBOURS_COMPANIES = 20    # UMAP neighbours for the company map (the r
 COMPANY_KNN = 8                     # neighbours in the company grouping graph (optimized for modularity & separation)
 COMPANY_RESOLUTION = 1.8            # optimized resolution parameter separating EO and Consulting
 COMPANY_MIN_GROUP = 5
+COMPANY_EVEN = 0.3                  # companies: less evening, dense clusters stay dense
 COMPANY_GRAPH_WEIGHT = 0.3          # the company graph's groups pull the positions (UMAP target_weight); 0.3 keeps the most graph neighbours among the
                                     # settings with 0.75+ coherence (sweep on madenetwork: 0.975 mean coherence, 0.39 of the 8 graph neighbours in the 15 nearest)
 EMPLOYER_RESOLUTION = 4.0           # the coarse neighbourhoods that pick the representatives
@@ -321,7 +322,7 @@ def start_from(prev, ids, X, k=8):
     return Y
 
 
-def role_map(keep, X, employer, titles, fields_of, prefs, cfg, log=print, base_coords=None, prev=None):
+def role_map(keep, X, employer, titles, fields_of, prefs, cfg, log=print, prev=None):
     k = cfg['k']
     idx0, sim0 = knn(X, k)
     rep_of = representatives(employer, relabel_small(leiden(idx0, sim0, EMPLOYER_RESOLUTION), idx0, EMPLOYER_MIN_GROUP), X, cfg['reps'])      # neighbourhoods of all roles, only to pick representatives
@@ -332,21 +333,14 @@ def role_map(keep, X, employer, titles, fields_of, prefs, cfg, log=print, base_c
     coarse_r = leiden_target(idx, sim, nreg, max(8, len(reps) // 300))
     fine_r = leiden_target(idx, sim, 3 * nreg, max(5, len(reps) // 1000))
     log(f'  {len(reps)} representatives, {coarse_r.max() + 1} regions, {fine_r.max() + 1} neighbourhoods')
-    if base_coords is not None:
-        # Reprojecting local excerpt with the exact same relative positions from the global network
-        YR = np.array(base_coords[reps], dtype=np.float64)
-        lo, hi = YR.min(0), YR.max(0)
-        YR = 0.03 + 0.94 * (YR - lo) / np.maximum(hi - lo, 1e-9)
-        YR = relax(YR, dmin=0.6 / math.sqrt(len(YR)), even=cfg['even'])
-    else:
-        init = start_from(prev, [keep[i][0] for i in reps], XR) if prev else None
-        YR = layout(XR, cfg['layout_k'], cfg['min_dist'], cfg['even'], init=init)
+    init = start_from(prev, [keep[i][0] for i in reps], XR) if prev else None
+    YR = layout(XR, cfg['layout_k'], cfg['min_dist'], cfg['even'], init=init)
     tr = [titles[i] for i in reps]; fr = [fields_of[i] for i in reps]
     rng = np.random.default_rng(3); jit = 0.25 / math.sqrt(len(reps))
     ri = np.array([pos_in[int(rep_of[i])] for i in range(len(keep))])
     Y = YR[ri] + np.where((rep_of == np.arange(len(keep)))[:, None], 0, rng.normal(scale=jit, size=(len(keep), 2)))
     return {'ids': [r[0] for r in keep], 'x': [round(float(v), 4) for v in Y[:, 0]], 'y': [round(float(v), 4) for v in Y[:, 1]],
-            'c1': coarse_r[ri].tolist(), 'c2': fine_r[ri].tolist(), 'rep': [int(pos_in[int(rep_of[i])]) if rep_of[i] != i else -1 for i in range(len(keep))],
+            'c1': coarse_r[ri].tolist(), 'c2': fine_r[ri].tolist(), 'rep': [int(rep_of[i]) if rep_of[i] != i else -1 for i in range(len(keep))],
             'regions': [dict(d, xy=c) for d, c in zip(describe(coarse_r, tr, fr, XR, prefs, 3, cfg.get('en_vocab')), centres(YR, coarse_r))],
             'hoods': [dict(d, xy=c) for d, c in zip(describe(fine_r, tr, fr, XR, prefs, 3, cfg.get('en_vocab')), centres(YR, fine_r))],
             'links': links(fine_r, idx, k)}
@@ -438,13 +432,12 @@ def role_map_excerpt(sel, global_roles, cfg):
     Y_norm = 0.03 + 0.94 * (Y_glob - lo) / np.maximum(hi - lo, 1e-9)
     Y_relaxed = relax(Y_norm, dmin=0.6 / math.sqrt(len(Y_norm)), even=cfg['even'])
 
-    # Map global representative indices to local subset
-    sel_set = set(sel)
+    # Map global representative indices (in keep space) to local subset indices
     global_to_local = {g_idx: l_idx for l_idx, g_idx in enumerate(sel)}
     rep_local = []
     for i in sel:
         g_rep = global_roles['rep'][i]
-        if g_rep in sel_set:
+        if g_rep >= 0 and g_rep in global_to_local:
             rep_local.append(global_to_local[g_rep])
         else:
             rep_local.append(-1)
@@ -553,7 +546,7 @@ def graph_layout(C, P, groups, graph, cfg, seed=1):
         dist = np.clip(1 - np.sum(P[:, None, :] * P[nb], axis=2), 0, 2).astype(np.float32)
         kw['precomputed_knn'] = (nb.astype(np.int32), dist, None)
     Y = umap.UMAP(**kw).fit_transform(C, y=np.asarray(groups))
-    return relax(Y, dmin=0.6 / math.sqrt(len(Y)), even=cfg.get('even_companies', cfg['even']))
+    return relax(Y, dmin=0.6 / math.sqrt(len(Y)), even=COMPANY_EVEN)
 
 
 def company_map(slugs, P, X0, keep, by, cat, titles, fields_of, prefs, cfg, log=print, graph=None):
@@ -576,7 +569,7 @@ def company_map(slugs, P, X0, keep, by, cat, titles, fields_of, prefs, cfg, log=
               for s_ in slugs]
     cfields = [[f for i in by.get(s_, []) for f in fields_of[i]] for s_ in slugs]
     if graph is None:
-        CY = layout(C, LAYOUT_NEIGHBOURS_COMPANIES, cfg['min_dist'], cfg.get('even_companies', cfg['even']))
+        CY = layout(C, LAYOUT_NEIGHBOURS_COMPANIES, cfg['min_dist'], COMPANY_EVEN)
     else:
         CY = graph_layout(C, P, cm, graph, cfg)
 
@@ -603,7 +596,7 @@ def prepare(site, vectors, profile):
     """The inputs of the layout, read from the site and the vectors: (cfg, keep, X, X0, desc, prefs, employer, titles, fields_of, scope_of).
     X is the role vectors without the employer signature (the worldwide map), X0 the language-neutral ones (the company centres)."""
     m = profile['map']
-    cfg = {'k': m['k'], 'layout_k': m['layout_k'], 'min_dist': m['min_dist'], 'even': m['even'], 'even_companies': m.get('even_companies', 0.3), 'reps': m['reps'], 'signature': m['signature']}   # companies: less evening, dense clusters stay dense
+    cfg = {'k': m['k'], 'layout_k': m['layout_k'], 'min_dist': m['min_dist'], 'even': m['even'], 'reps': m['reps'], 'signature': m['signature']}
     keep, X, desc, vj = load(site, vectors, traces=os.environ.get('JOBCRAWL_TRACES'))
     cfg['n_live'] = sum(1 for r in keep if not (desc.get(r[0]) or {}).get('off'))
     if len(keep) <= cfg['k'] + 1:
@@ -774,7 +767,7 @@ def name_missing(out, lab, lab_path, titles_of, namer, log=print, batch=12):
     for a in range(0, len(todo), step):
         try:
             answers.update(namer([{k: v for k, v in t.items() if k != 'sample'} for t in todo[a:a + step]]) or {})
-        except Exception as e:
+        except (OSError, ValueError, KeyError, RuntimeError) as e:
             log(f'  naming: a request failed ({type(e).__name__}: {e}); those groups keep their word list')
     added = 0
     for t in todo:
@@ -803,7 +796,6 @@ def build(site, vectors, profile, log=print, namer=None):
         roles = function_map(keep, X, employer, titles, fields_of, prefs, cfg, assigned, tax, log)
     else:
         roles = role_map(keep, X, employer, titles, fields_of, prefs, cfg, log, prev=previous_positions(prev_layout))
-    global_coords = np.column_stack([roles['x'], roles['y']])
     log(f'worldwide: {len(keep)} roles ({len(keep) - cfg["n_live"]} no longer on the board, kept as context), {len(roles["regions"])} regions')
     maps = {}
     for s in reversed(profile['scopes']):                           # widest first, as the reference's SCOPES list
@@ -819,7 +811,7 @@ def build(site, vectors, profile, log=print, namer=None):
     lab = load_labels(profile, log)
     nl = cfg['n_live']                                              # the roles that left the board shape the role map, not the companies' centres or counts
     companies, names = companies_layout(vectors, profile, keep[:nl], X0[:nl], titles[:nl], fields_of[:nl], prefs, cfg, lab, log)
-    out = {'version': 2, 'k': cfg['k'], 'layout_k': cfg['layout_k'], 'scopes': maps, 'resolution': m['resolution'], 'language_removed': ['de', 'fr', 'es'],
+    out = {'version': 2, 'k': cfg['k'], 'layout_k': cfg['layout_k'], 'scopes': maps, 'language_removed': ['de', 'fr', 'es'],
            'reps_per_company_and_group': cfg['reps'], 'roles': roles, 'companies': companies}
     named = apply_labels(out, lab)
     taxonomy_names(out)                                  # a function map keeps the functions file's names, whatever the labels file says
@@ -837,102 +829,6 @@ def build(site, vectors, profile, log=print, namer=None):
         json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
     log(f'  wrote {path} ({os.path.getsize(path) / 1e6:.2f} MB)')
     return path
-
-
-def add_new(site, vectors, profile, log=print, k=8):
-    """Puts the roles on the board that the layout does not have yet on the map, without rebuilding it: each at the mean position of its k most
-    similar roles that are already placed (in the worldwide map, and in every scope map the role belongs to), in the most common group of those
-    neighbours. Roles without a vector wait for one. The next full rebuild (jobcrawl map) places them properly. Returns how many were added."""
-    path = os.path.join(vectors, 'atlas-layout.json')
-    if not os.path.exists(path):
-        return 0
-    with open(path, encoding='utf-8') as fh:
-        out = json.load(fh)
-    cfg, keep, X, X0, desc, prefs, employer, titles, fields_of, scope_of = prepare(site, vectors, profile)
-    nl = cfg['n_live']
-    X = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-9)
-    row_of = {r[0]: i for i, r in enumerate(keep)}
-    has_vec = np.abs(X).sum(1) > 0
-    from jobcrawl.classify import functions as fx
-    assigned = (fx.read_assignment(vectors) or {}).get('ids') or {}
-    added = 0
-    for sid, R in [(None, out['roles'])] + list((out.get('scopes') or {}).items()):
-        have = set(R['ids'])
-        base = [row_of[i] for i in R['ids'] if i in row_of and has_vec[row_of[i]]]
-        pos = [n for n, i in enumerate(R['ids']) if i in row_of and has_vec[row_of[i]]]
-        new = [i for i in range(nl) if keep[i][0] not in have and has_vec[i] and (sid is None or sid in scope_of[i])]
-        if not new or len(base) < k:
-            continue
-        sims = X[new] @ X[base].T
-        # a function map: a new role joins the patch of its own function (its most similar roles there), not its neighbours' majority
-        hood_of = {h.get('id'): j for j, h in enumerate(R['hoods'])} if R.get('grouping') == 'functions' or out['roles'].get('grouping') == 'functions' else {}
-        own = [hood_of.get((assigned.get(keep[i][0]) or [''])[0]) for i in new] if hood_of else [None] * len(new)
-        c2_base = np.array([R['c2'][n] for n in pos])
-        for q, i in enumerate(new):
-            s_ = sims[q].copy()
-            if own[q] is not None and (c2_base == own[q]).sum() >= k:
-                s_[c2_base != own[q]] = -9
-            nb = [pos[j] for j in np.argpartition(-s_, k - 1)[:k]]
-            R['ids'].append(keep[i][0])
-            R['x'].append(round(float(np.mean([R['x'][n] for n in nb])), 4)); R['y'].append(round(float(np.mean([R['y'][n] for n in nb])), 4))
-            for key, groups in (('c1', R['regions']), ('c2', R['hoods'])):
-                g = collections.Counter(R[key][n] for n in nb).most_common(1)[0][0]
-                R[key].append(g)
-                if isinstance(groups[g].get('n'), int):
-                    groups[g]['n'] += 1
-            R['rep'].append(-1)
-            added += 1
-    if added:
-        with open(path, 'w', encoding='utf-8') as fh:
-            json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
-    log(f'  {added} new role placements added to the layout (worldwide and scope maps), without a rebuild')
-    return added
-
-
-def add_new_companies(vectors, profile, log=print, k=8):
-    """Puts the companies that have a vector but no place in the layout on the companies map without rebuilding it: each at the mean position
-    of its k most similar placed companies, in their most common group (the next full rebuild places them properly). Returns how many."""
-    from jobcrawl.embed import companies as co
-    path = os.path.join(vectors, 'atlas-layout.json')
-    vpath = os.path.join(vectors, 'company-vec.json')
-    if not (os.path.exists(path) and os.path.exists(vpath)):
-        return 0
-    with open(path, encoding='utf-8') as fh:
-        out = json.load(fh)
-    C = out.get('companies') or {}
-    if not C.get('slugs'):
-        return 0
-    with open(vpath, encoding='utf-8') as fh:
-        vj = json.load(fh)
-    dim = vj['dim']
-    M = np.fromfile(os.path.join(vectors, 'company-vec.bin'), dtype=np.int8).reshape(-1, dim).astype(np.float32)
-    M /= np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)
-    row = {s: i for i, s in enumerate(vj['slugs'])}
-    if len(row) != len(M):
-        return 0
-    cat = {c['slug']: c for c in co.load_catalogue(co.catalogue_path(profile))}
-    have = set(C['slugs'])
-    new = [s for s in vj['slugs'] if s not in have and s in cat]
-    base = [n for n, s in enumerate(C['slugs']) if s in row]
-    if not new or len(base) < k:
-        return 0
-    B = M[[row[C['slugs'][n]] for n in base]]
-    near = np.argpartition(-(M[[row[s] for s in new]] @ B.T), k - 1, axis=1)[:, :k]
-    for q, s in enumerate(new):
-        nb = [base[j] for j in near[q]]
-        c = cat[s]
-        C['slugs'].append(s); C['names'].append(c.get('name') or s); C['field'].append(c.get('field') or '')
-        pr = c.get('profile'); t = (pr or {}).get('en', '') if isinstance(pr, dict) else ''
-        C['about'].append(t[:240].rsplit(' ', 1)[0] + '…' if len(t) > 240 else t)
-        C['x'].append(round(float(np.mean([C['x'][n] for n in nb])), 4)); C['y'].append(round(float(np.mean([C['y'][n] for n in nb])), 4))
-        g = collections.Counter(C['c1'][n] for n in nb).most_common(1)[0][0]
-        C['c1'].append(g); C['roles'].append(0)
-        if isinstance(C['regions'][g].get('n'), int):
-            C['regions'][g]['n'] += 1
-    with open(path, 'w', encoding='utf-8') as fh:
-        json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
-    log(f'  {len(new)} new companies added to the companies map, without a rebuild')
-    return len(new)
 
 
 def companies_only(site, vectors, profile, log=print):

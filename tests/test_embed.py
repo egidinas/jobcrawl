@@ -102,13 +102,18 @@ class RoleVectorsOnTheFixture(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix='jc-embed-')
         cls.site = os.path.join(cls.tmp, 'site')
-        cls.vectors = os.path.join(cls.tmp, 'vectors')
         cls.profile = load_profile(PROFILE)
         board.build(cls.profile, FIXTURE, cls.site)
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        self.vectors = tempfile.mkdtemp(prefix='jc-embed-vec-')
+
+    def tearDown(self):
+        shutil.rmtree(self.vectors, ignore_errors=True)
 
     def vj(self):
         with open(os.path.join(self.vectors, 'match-vec.json'), encoding='utf-8') as fh:
@@ -125,6 +130,8 @@ class RoleVectorsOnTheFixture(unittest.TestCase):
         self.assertEqual(n, 4)
         vj = self.vj()
         self.assertEqual(vj['dim'], 256)
+        self.assertEqual(vj['text_chars'], self.profile['embed']['text_chars'])
+        self.assertEqual(vj['max_tokens'], self.profile['embed']['max_tokens'] or 256)
         self.assertEqual(len(vj['ids']), 4)
         self.assertEqual(len(vj['mean']), 256)
         self.assertIn('lang_dirs', vj)
@@ -136,6 +143,8 @@ class RoleVectorsOnTheFixture(unittest.TestCase):
         self.assertNotIn(board.role_id(no_text[0]), vj['ids'])          # a role without work text keeps no vector
 
     def test_only_missing_appends_the_role_without_a_vector(self):
+        with mock.patch.object(embedder, 'Embedder', FakeModel):
+            roles.embed_roles(self.site, self.profile, '/x', self.vectors, threads=1)
         vj = self.vj()
         last = vj['ids'].pop()
         with open(os.path.join(self.vectors, 'match-vec.bin'), 'rb') as fh:
@@ -149,6 +158,14 @@ class RoleVectorsOnTheFixture(unittest.TestCase):
         self.assertEqual(added, 1)
         self.assertEqual(self.vj()['ids'][-1], last)
         self.assertEqual(os.path.getsize(os.path.join(self.vectors, 'match-vec.bin')), 4 * 256)
+
+    def test_profile_embed_limits_are_honoured_without_override(self):
+        prof = dict(self.profile, embed=dict(self.profile['embed'], text_chars=500, max_tokens=192))
+        with mock.patch.object(embedder, 'Embedder', FakeModel):
+            roles.embed_roles(self.site, prof, '/x', self.vectors, threads=1)
+        vj = self.vj()
+        self.assertEqual(vj['text_chars'], 500)
+        self.assertEqual(vj['max_tokens'], 192)
 
     def test_only_missing_without_vectors_says_what_to_do(self):
         empty = tempfile.mkdtemp(prefix='jc-empty-')

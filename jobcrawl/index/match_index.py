@@ -21,7 +21,6 @@ import math
 import os
 import re
 
-from jobcrawl.site import read_site
 from jobcrawl.text import langfix
 
 TOK = re.compile(r"[a-zäöüß0-9][a-zäöüß0-9+#.\-]+")

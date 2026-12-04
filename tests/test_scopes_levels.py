@@ -81,10 +81,6 @@ class Ladder(unittest.TestCase):
         self.assertEqual(ladder('Director, Principal Engineer')[0], 'Director')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class LeadBandFalsePositives(unittest.TestCase):
     """The lead band: ranks, not fields or things (the default bands, shared by the reference profile)."""
 
@@ -99,3 +95,7 @@ class LeadBandFalsePositives(unittest.TestCase):
         }
         for title, band in cases.items():
             self.assertEqual(level_of(title, bands), band, title)
+
+
+if __name__ == '__main__':
+    unittest.main()

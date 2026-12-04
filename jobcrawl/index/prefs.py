@@ -35,7 +35,7 @@ def statements_of(profile):
 
 def auc(pos, neg):
     """Probability that a random pos value exceeds a random neg value (ties count half)."""
-    allv = sorted([(x, 1) for x in pos] + [(x, 0) for x in neg]); r = 0.0; rank_sum = 0.0; i = 0
+    allv = sorted([(x, 1) for x in pos] + [(x, 0) for x in neg]); rank_sum = 0.0; i = 0
     while i < len(allv):
         j = i
         while j < len(allv) and allv[j][0] == allv[i][0]:

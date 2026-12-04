@@ -16,6 +16,7 @@ import json
 import os
 import re
 
+from jobcrawl.profile import DEFAULT_EMBED
 from jobcrawl.site import read_site
 from jobcrawl.embed.embedder import PROMPTS, Store, full_text
 from jobcrawl.text import langfix
@@ -146,6 +147,24 @@ def sample(site, n, log=print):
     log(f'{kept} of {len(rows)} roles have {MIN_CHARS}+ characters of work text')
 
 
+def _dynamic_max_tokens(texts, base_max_tokens, model_dir, log=None):
+    """Computes max token length across texts when tokenizer.json is present, at least base_max_tokens."""
+    tok_path = os.path.join(model_dir, 'tokenizer.json')
+    if not texts or not os.path.exists(tok_path):
+        return base_max_tokens
+    try:
+        from tokenizers import Tokenizer
+        tok = Tokenizer.from_file(tok_path)
+        mt = max([base_max_tokens] + [len(tok.encode(t).ids) for t in texts])
+    except (ImportError, OSError, ValueError) as e:
+        if log:
+            log(f'  tokenizer length check skipped ({type(e).__name__}: {e})')
+        return base_max_tokens
+    if log:
+        log(f'Dynamic maxlen set to {mt} tokens (zero cutoff across {len(texts)} texts)')
+    return mt
+
+
 def embed_all(site, prompt, text_chars, max_tokens, model_dir, vectors, threads=4, log=print, encode_jobonly=True):
     """Full run: embeds both the rich standardized version and the sanitized job-only description."""
     import numpy as np
@@ -169,25 +188,15 @@ def embed_all(site, prompt, text_chars, max_tokens, model_dir, vectors, threads=
             p = os.path.join(base_assets, f"{slug}.webp")
         images.append(p if os.path.exists(p) else None)
 
-    max_tokens = max(max_tokens, 384)
     texts_jobonly = None
     if encode_jobonly:
         texts_jobonly = [full_text(clean_title(r[1]), role_jobonly_text(r, b, max_body_chars=text_chars), prompt) for r, d, b in keep]
 
-    if text_chars == 0:
-        try:
-            from tokenizers import Tokenizer
-            tok_path = os.path.join(model_dir, 'tokenizer.json')
-            if os.path.exists(tok_path):
-                tok = Tokenizer.from_file(tok_path)
-                check_texts = list(texts_rich)
-                if texts_jobonly:
-                    check_texts.extend(texts_jobonly)
-                tok_lens = [len(tok.encode(t).ids) for t in check_texts]
-                max_tokens = max(max(tok_lens), max_tokens)
-                log(f'Dynamic maxlen set to {max_tokens} tokens (zero cutoff across all {len(keep)} roles)')
-        except Exception:
-            pass
+    if text_chars == 0 or max_tokens == 0:
+        check_texts = list(texts_rich) + (texts_jobonly or [])
+        max_tokens = _dynamic_max_tokens(check_texts, max_tokens, model_dir, log=log)
+    if max_tokens <= 0:
+        max_tokens = DEFAULT_EMBED['max_tokens']
     store = Store(os.path.join(vectors, '.embed-cache.npz'), model_dir, threads)
     E_rich = np.asarray(store.get(texts_rich, max_tokens, 'roles (rich multimodal)', images=images, log=log), np.float32)
     M_rich = E_rich[:, :DIM]; mean_rich = M_rich.mean(0); M_rich = unit_rows(M_rich - mean_rich)
@@ -269,16 +278,11 @@ def align_jobonly(site, prompt, text_chars, max_tokens, model_dir, vectors, thre
     fresh = {}
     if todo:
         texts = [full_text(clean_title(bodies[rid][0][1]), role_jobonly_text(bodies[rid][0], bodies[rid][1], max_body_chars=text_chars), prompt) for rid in todo]
-        mt = max(max_tokens, vo.get('max_tokens', 384))
-        if text_chars == 0:
-            try:
-                from tokenizers import Tokenizer
-                tok_path = os.path.join(model_dir, 'tokenizer.json')
-                if os.path.exists(tok_path):
-                    tok = Tokenizer.from_file(tok_path)
-                    mt = max([mt] + [len(tok.encode(t).ids) for t in texts])
-            except Exception:
-                pass
+        mt = max(max_tokens, vo.get('max_tokens', 0))
+        if text_chars == 0 or mt == 0:
+            mt = _dynamic_max_tokens(texts, mt, model_dir, log=log)
+        if mt <= 0:
+            mt = DEFAULT_EMBED['max_tokens']
         E = np.asarray(Store(os.path.join(vectors, '.embed-cache.npz'), model_dir, threads).get(texts, mt, 'job-only rows to realign', images=None, log=log), np.float32)
         M = unit_rows(E[:, :dim] - np.array(vo['mean'], np.float32))
         if vo.get('lang_dirs'):
@@ -337,18 +341,11 @@ def embed_missing(site, prompt, text_chars, max_tokens, model_dir, vectors, thre
     if not keep:
         return 0
 
-    max_tokens = max(max_tokens, vj.get('max_tokens', 384))
-    if text_chars == 0:
-        try:
-            from tokenizers import Tokenizer
-            tok_path = os.path.join(model_dir, 'tokenizer.json')
-            if os.path.exists(tok_path):
-                tok = Tokenizer.from_file(tok_path)
-                tok_lens = [len(tok.encode(t).ids) for t in texts]
-                max_tokens = max([vj.get('max_tokens', 384)] + tok_lens)
-                log(f'Dynamic maxlen set to {max_tokens} tokens for missing roles')
-        except Exception:
-            pass
+    max_tokens = max(max_tokens, vj.get('max_tokens', 0))
+    if text_chars == 0 or max_tokens == 0:
+        max_tokens = _dynamic_max_tokens(texts, max_tokens, model_dir, log=log)
+    if max_tokens <= 0:
+        max_tokens = DEFAULT_EMBED['max_tokens']
 
     store = Store(os.path.join(vectors, '.embed-cache.npz'), model_dir, threads)
     E = store.get(texts, max_tokens, 'missing roles (rich multimodal)', images=images, log=log)
@@ -371,17 +368,11 @@ def embed_missing(site, prompt, text_chars, max_tokens, model_dir, vectors, thre
         mean_jobonly = np.array(vj_jobonly['mean'], np.float32)
         texts_jobonly = [full_text(clean_title(r[1]), role_jobonly_text(r, body, max_body_chars=text_chars), prompt) for r, body in keep_roles]
 
-        max_tokens_jobonly = max(max_tokens, vj_jobonly.get('max_tokens', 384))
-        if text_chars == 0:
-            try:
-                from tokenizers import Tokenizer
-                tok_path = os.path.join(model_dir, 'tokenizer.json')
-                if os.path.exists(tok_path):
-                    tok = Tokenizer.from_file(tok_path)
-                    tok_lens_jobonly = [len(tok.encode(t).ids) for t in texts_jobonly]
-                    max_tokens_jobonly = max([vj_jobonly.get('max_tokens', max_tokens)] + tok_lens_jobonly)
-            except Exception:
-                pass
+        max_tokens_jobonly = max(max_tokens, vj_jobonly.get('max_tokens', 0))
+        if text_chars == 0 or max_tokens_jobonly == 0:
+            max_tokens_jobonly = _dynamic_max_tokens(texts_jobonly, max_tokens_jobonly, model_dir, log=log)
+        if max_tokens_jobonly <= 0:
+            max_tokens_jobonly = DEFAULT_EMBED['max_tokens']
 
         E_jobonly = store.get(texts_jobonly, max_tokens_jobonly, 'missing roles (sanitized job-only)', images=None, log=log)
         M_jobonly = np.asarray(E_jobonly, np.float32)[:, :dim_jobonly] - mean_jobonly
@@ -399,12 +390,11 @@ def embed_missing(site, prompt, text_chars, max_tokens, model_dir, vectors, thre
 
 
 def embed_roles(site, profile, model_dir, vectors, only_missing=False, threads=4, log=print):
-    """profile: a loaded profile, or None for the schema defaults (embed.prompt "search-query", zero cutoff, dynamic maxlen)."""
+    """profile: a loaded profile, or None for DEFAULT_EMBED schema defaults."""
     e = (profile or {}).get('embed') or {}
-    prompt = e.get('prompt', 'search-query')
-    raw_chars = e.get('text_chars', 0)
-    text_chars = 0 if raw_chars == 0 else max(raw_chars, 2000)
-    max_tokens = max(e.get('max_tokens', 0), 0)
+    prompt = e.get('prompt', DEFAULT_EMBED['prompt'])
+    text_chars = e.get('text_chars', DEFAULT_EMBED['text_chars'])
+    max_tokens = e.get('max_tokens', DEFAULT_EMBED['max_tokens'])
     if prompt not in PROMPTS:
         raise RoleVectorError(f'embed.prompt {prompt!r}: unknown prompt')
     if only_missing:

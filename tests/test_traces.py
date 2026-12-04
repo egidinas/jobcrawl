@@ -314,6 +314,19 @@ class TracesTests(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.vectors, 'role-timeline-names-000.json')))
         self.assertFalse(os.path.exists(os.path.join(self.vectors, 'role-timeline-names-001.json')))
 
+    def test_name_shards_pruned_in_separate_traces_folder(self):
+        tdir = os.path.join(self.tmp, 'traces-out')
+        write_vectors(self.vectors, VECS1)
+        write_layout(self.vectors, *LAYOUT1)
+        with mock.patch.object(traces, 'NAMES_SHARD', 2):
+            write_site(self.site, RUN1)
+            traces.build(self.site, self.vectors, '2026-10-07', None, log=silent, traces=tdir)
+            self.assertTrue(os.path.exists(os.path.join(tdir, 'role-timeline-names-001.json')))
+            write_site(self.site, [role('b2b2b2b2', 'Beta engineer', '2026-10-06', ['germany', 'worldwide'])])
+            traces.build(self.site, self.vectors, '2027-10-30', None, log=silent, traces=tdir)
+        self.assertTrue(os.path.exists(os.path.join(tdir, 'role-timeline-names-000.json')))
+        self.assertFalse(os.path.exists(os.path.join(tdir, 'role-timeline-names-001.json')))
+
     def test_trends_are_all_integers_and_dense(self):
         _, trends = self.run_on(RUN1, '2026-10-07', VECS1, LAYOUT1)
         for sid, s in trends['series'].items():

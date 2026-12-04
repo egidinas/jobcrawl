@@ -86,26 +86,26 @@ class Embedder:
             return None
         if img_path in self._img_cache:
             return self._img_cache[img_path]
+        import numpy as np
+        from PIL import Image
         try:
-            import numpy as np
-            from PIL import Image
             im = Image.open(img_path).convert('RGB')
             im = im.resize(target_size, Image.Resampling.LANCZOS)
-            arr = np.array(im, dtype=np.float32) / 255.0
-            p = 16
-            H, W, _ = arr.shape
-            num_h, num_w = H // p, W // p
-            patches = [arr[y*p:(y+1)*p, x*p:(x+1)*p, :].reshape(-1) for y in range(num_h) for x in range(num_w)]
-            pos_ids = [[y, x] for y in range(num_h) for x in range(num_w)]
-            feat = self.vision_sess.run(['image_features'], {
-                'pixel_values': np.array([patches], dtype=np.float32),
-                'pixel_position_ids': np.array([pos_ids], dtype=np.int64)
-            })[0]
-            self._img_cache[img_path] = feat
-            return feat
-        except Exception:
+        except (OSError, ValueError):
             self._img_cache[img_path] = None
             return None
+        arr = np.array(im, dtype=np.float32) / 255.0
+        p = 16
+        H, W, _ = arr.shape
+        num_h, num_w = H // p, W // p
+        patches = [arr[y*p:(y+1)*p, x*p:(x+1)*p, :].reshape(-1) for y in range(num_h) for x in range(num_w)]
+        pos_ids = [[y, x] for y in range(num_h) for x in range(num_w)]
+        feat = self.vision_sess.run(['image_features'], {
+            'pixel_values': np.array([patches], dtype=np.float32),
+            'pixel_position_ids': np.array([pos_ids], dtype=np.int64)
+        })[0]
+        self._img_cache[img_path] = feat
+        return feat
 
     def __call__(self, texts, images=None, maxlen=320, batch=8, log=None):
         import numpy as np
@@ -136,11 +136,8 @@ class Embedder:
 
         lens = np.array([min(maxlen, len(e)) for e in enc]); order = np.argsort(lens)
         out = np.zeros((len(texts), MODEL_DIM), np.float32); t0 = last = time.time()
-        total_batches = (len(order) + batch - 1) // batch
-        if log:
-            log(f'   [Inference] Launching {total_batches} batches on ONNX runtime (max {maxlen} tokens, batch {batch})...')
 
-        # Adaptive batch size by sequence length
+        # Adaptive batch size by sequence length, capped by caller's batch size
         batches = []
         b_idx = 0
         while b_idx < len(order):
@@ -153,8 +150,12 @@ class Embedder:
                 bsize = 2
             else:
                 bsize = 1
+            bsize = max(1, min(batch, bsize))
             batches.append(order[b_idx:b_idx + bsize])
             b_idx += bsize
+
+        if log:
+            log(f'   [Inference] Launching {len(batches)} batches on ONNX runtime (max {maxlen} tokens, max batch {batch})...')
 
         done_count = 0
         for batch_num, idx in enumerate(batches, 1):
@@ -200,7 +201,7 @@ class Store:
             try:
                 st = os.stat(img_path)
                 h.update(f'|img:{os.path.basename(img_path)}:{st.st_size}'.encode('utf-8'))
-            except Exception:
+            except OSError:
                 pass
         return h.hexdigest()
 

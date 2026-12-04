@@ -42,7 +42,7 @@ DEFAULT_LEVELS = [
 DEFAULT_SCOPES = [{'id': 'worldwide', 'label': {'en': 'Worldwide', 'de': 'Weltweit'}, 'match': {'any': True}}]
 
 DEFAULT_MAP = {'k': 15, 'layout_k': 45, 'min_dist': 0.25, 'even': 0.7, 'reps': 3, 'signature': 0.8, 'min_scope': 600,
-               'labels_file': None, 'resolution': [1.6, 5.0]}
+               'labels_file': None}
 ACCENT_RE = re.compile(r'^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
 DEFAULT_EMBED = {'model_repo': 'onnx-community/embeddinggemma-2-ONNX', 'prompt': 'search-query', 'max_tokens': 256, 'text_chars': 700}
 
@@ -367,10 +367,6 @@ def _validate(raw, file):
     mo['signature'] = c.number(m.get('signature', DEFAULT_MAP['signature']), 'map.signature', 0, 1)
     mo['min_scope'] = c.integer(m.get('min_scope', DEFAULT_MAP['min_scope']), 'map.min_scope', 0)
     mo['labels_file'] = c.text(m['labels_file'], 'map.labels_file') if m.get('labels_file') is not None else None
-    res = c.lst(m.get('resolution', DEFAULT_MAP['resolution']), 'map.resolution')
-    if len(res) != 2:
-        c.fail('map.resolution', 'needs two numbers: [coarse, fine]')
-    mo['resolution'] = [c.number(res[0], 'map.resolution[0]', 0), c.number(res[1], 'map.resolution[1]', 0)]
     out['map'] = mo
 
     e = c.obj(p.get('embed', {}), 'embed')
