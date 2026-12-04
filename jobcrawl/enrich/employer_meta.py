@@ -296,7 +296,7 @@ def harvest(registry_path, out_path, only_hiring=False, limit=0, max_age=45, wor
             fields, why = from_site(r['domain'])
         for kk, v in from_ats(r.get('crawl')).items():
             if kk not in fields or v['conf'] > fields[kk]['conf']:
-                fields.setdefault(kk, v)
+                fields[kk] = v
         return k, fields, why
 
     t0 = time.time()
@@ -304,7 +304,8 @@ def harvest(registry_path, out_path, only_hiring=False, limit=0, max_age=45, wor
         for i, (k, fields, why) in enumerate(ex.map(work, todo)):
             if fields:
                 db['by_key'].setdefault(k, {}).update(fields)
-            db['fetched'][k] = TODAY
+            if why != 'unreachable':
+                db['fetched'][k] = TODAY
             if (i + 1) % 25 == 0 or (i + 1) == len(todo):
                 print(f'{i + 1}/{len(todo)} done in {time.time() - t0:.0f}s', flush=True)
                 os.makedirs(outp.parent, exist_ok=True)

@@ -39,26 +39,14 @@ sys.path.insert(0, REPO)
 
 from jobcrawl import board                      # noqa: E402  (after sys.path)
 from jobcrawl.profile import load_profile       # noqa: E402
+from jobcrawl.site import read_site             # noqa: E402
 from jobcrawl.text import langfix              # noqa: E402
 from jobcrawl.text import work_text as wt      # noqa: E402
 from jobcrawl.text.sections import segment_sections  # noqa: E402
 
 EXCERPT = 300
-CONTRACT = ('t', 'c', 'cs', 'u', 'l', 'r', 'sc', 'lv', 'd', 'tg', 'x')
 DEMO_TITLE = 'Aerospace and deep tech: demo (Bavaria)'
 DEMO_TAGLINE = 'A demo subset of the reference profile: public aerospace roles in Bavaria, crawled October 2026. Excerpts only.'
-DESC_RE = 'jobs-desc-'
-
-
-def read_board(site):
-    with open(os.path.join(site, 'jobs-index.json'), encoding='utf-8') as fh:
-        index = json.load(fh)
-    desc = {}
-    for name in sorted(os.listdir(site)):
-        if name.startswith(DESC_RE) and name.endswith('.json'):
-            with open(os.path.join(site, name), encoding='utf-8') as fh:
-                desc.update(json.load(fh))
-    return index, desc
 
 
 def fail(msg):
@@ -108,7 +96,7 @@ def main(argv=None):
     level_codes = {b['code'] for b in profile['levels']}
 
     # 1. the subset, with the full text
-    index, desc = read_board(args.source_site)
+    index, desc = read_site(args.source_site)
     rows = select(index, desc, args.scope)
     if not rows:
         fail(f'no role of {args.source_site} has the scope {args.scope!r}')

@@ -125,7 +125,7 @@ class ScopeMapOutput(unittest.TestCase):
         real = g.annealed
         small = lambda *a, **k: real(*a, **dict({'grid': 128}, **k))                       # a coarse grid keeps the test fast
         with mock.patch.object(g, 'GRID', 128), mock.patch.object(g, 'annealed', small):
-            out = g.scope_map({'id': 'test'}, (0.0, 0.0, 2.0, 1.0), 1.0, shapes, table, companies, {'A': 3.0, 'B': 1.0}, log=silent)
+            out = g.scope_map({'id': 'test'}, (0.0, 0.0, 2.0, 1.0), 1.0, shapes, table, companies, log=silent)
         self.assertEqual(out['moderate']['mix'], g.MODERATE)
         self.assertIn(out['moderate']['method'], ('staged', 'single'))
         self.assertIn('error', out['moderate'])

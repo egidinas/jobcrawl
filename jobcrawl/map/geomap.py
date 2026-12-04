@@ -1230,7 +1230,7 @@ def lake_rows(frame, lakes, carto, carto_m, detail, log=print):
     return rows
 
 
-def scope_map(scope, box, kx, shapes, table, companies, shape_roles, log=print, rivers=(), overlay=(), lakes=None):
+def scope_map(scope, box, kx, shapes, table, companies, log=print, rivers=(), overlay=(), lakes=None):
     """The map of one scope: shapes, places, companies, rivers and lakes with their true and cartogram positions, and the validation.
     lakes: None reads the bundled water file (water.json); () draws none."""
     frame = Frame(box, kx)
@@ -1396,7 +1396,7 @@ def build(site, profile, vectors, companies=None, cache=None, log=print, history
     log(f'NUTS3 counties of Germany from the shared file: {len(counties)}' if counties else 'no shared NUTS3 file: the district scopes keep geo_base\'s districts')
     keys_of = {}
     pins = read_role_sites(role_sites)
-    table, unplaced, shape_share = role_places(index, desc, shapes, keys_of, pins)
+    table, unplaced, _ = role_places(index, desc, shapes, keys_of, pins)
     log(f'roles: {len(index)}, placed {len(index) - unplaced}, not placed {unplaced} (remote or no place named); {len(table)} places'
         + (f'; {len(pins)} roles pinned by the site resolver, {sum(1 for k in table if k.startswith("site:"))} sites' if pins else ''))
     hq = dict(read_companies(companies)) if companies else {}
@@ -1446,7 +1446,7 @@ def build(site, profile, vectors, companies=None, cache=None, log=print, history
         if geo_base.detail_of(scope) in ('states', 'districts'):           # Germany and a German state: the shared NUTS3 counties (decision 2026-11-14: one source of counties)
             sh, overlay = nuts3_shapes(sh, counties, log)
         rivers = geo_base.load_rivers(cache, geo_base.detail_of(scope) == 'europe', log)
-        m = dict(scope_map(scope, box, kx, sh, table, comp, shape_roles=shape_share, log=log, rivers=rivers, overlay=overlay), id=scope['id'])
+        m = dict(scope_map(scope, box, kx, sh, table, comp, log=log, rivers=rivers, overlay=overlay), id=scope['id'])
         name = scope_file(scope['id'])
         path_scope = os.path.join(vectors, name)
         with open(path_scope, 'w', encoding='utf-8') as fh:

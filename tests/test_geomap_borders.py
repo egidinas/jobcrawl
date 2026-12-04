@@ -57,7 +57,7 @@ def run_scope():
         r = np.array(raw[i][0])
         table[i] = {'key': i, 'name': i, 'cc': 'DE', 'n': 10, 'share': 10.0, 'll': (float(r[:, 1].mean()), float(r[:, 0].mean())), 'pr': None}
     with mock.patch.object(g, 'GRID', 128):                                      # a coarse flow grid: the borders do not depend on it
-        out = g.scope_map(SCOPE, box, 1.0, sh, table, [], shape_roles={}, log=silent, rivers=[], overlay=overlay, **({'lakes': ()} if 'lakes' in inspect.signature(g.scope_map).parameters else {}))
+        out = g.scope_map(SCOPE, box, 1.0, sh, table, [], log=silent, rivers=[], overlay=overlay, **({'lakes': ()} if 'lakes' in inspect.signature(g.scope_map).parameters else {}))
     return out, raw, box
 
 
