@@ -125,3 +125,23 @@ test('off by default: no --edge-render, no edge client (a token alone does not t
   const withFile = { 'edge-render': ENDPOINT, 'edge-token-file': 'tok.txt' };
   assert.equal(edgeOptions((n) => withFile[n], {}, () => 'atln_from_file\n').token, 'atln_from_file');
 });
+
+test('at most 2 service calls in flight: 4 profiler workers queue instead of spilling to the local browser', async () => {
+  let open = 0, peak = 0;
+  const svc = async () => {
+    open++; peak = Math.max(peak, open);
+    await new Promise((r) => setTimeout(r, 30));
+    open--;
+    return new Response(JSON.stringify({ status: 'ok', html: '<html></html>', ledger }), { status: 200 });
+  };
+  const loc = localStub();
+  const s = makeEdgeSniffer({ endpoint: ENDPOINT, token: 'atln_test_token_0123456789', local: loc.make, fetchImpl: svc });
+  const rs = await Promise.all([1, 2, 3, 4, 5].map((i) => s.sniff(`https://www.example-${i}.de/jobs`)));
+  assert.equal(peak, 2);
+  assert.ok(rs.every((r) => r.via === 'edge'));
+  assert.equal(loc.st.made, 0);
+  // a failing call releases its slot too
+  const bad = makeEdgeSniffer({ endpoint: ENDPOINT, token: 'atln_test_token_0123456789', local: loc.make, fetchImpl: async () => { throw new Error('down'); } });
+  const rb = await Promise.all([1, 2, 3].map((i) => bad.sniff(`https://www.example-${i}.de/jobs`)));
+  assert.ok(rb.every((r) => r.via === 'local'));
+});

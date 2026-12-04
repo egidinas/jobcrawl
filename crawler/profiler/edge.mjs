@@ -25,7 +25,7 @@ const empty = (error, via, edge) => ({ responses: [], html: '', requests: 0, blo
  * null when none is available; fetchImpl: the fetch for the service call (the real fetch, not the crawl's guarded one: the service is
  * not an employer site). Returns { sniff(url), close(), stats }.
  */
-export function makeEdgeSniffer({ endpoint, token, local = null, reason = 'profiler browser shell', log = () => {}, timeoutMs = 90000, fetchImpl = globalThis.fetch } = {}) {
+export function makeEdgeSniffer({ endpoint, token, local = null, reason = 'profiler browser shell', log = () => {}, timeoutMs = 90000, fetchImpl = globalThis.fetch, maxInFlight = 2 } = {}) {
   if (!endpoint || !token) throw new Error('edge render: endpoint and token are required');
   const base = String(endpoint).replace(/\/+$/, '');
   const stats = { edge_ok: 0, edge_final: 0, local: 0, local_unavailable: 0, policy_refused: 0, browser_seconds: 0, fallback_reasons: {} };
@@ -42,9 +42,25 @@ export function makeEdgeSniffer({ endpoint, token, local = null, reason = 'profi
     return { ...s, via: 'local', fallback: why };
   }
 
+  // at most maxInFlight service calls at once (the service opens 2 sessions; more would answer `busy` and spill to the local browser
+  // while budget remains): the profiler's other workers queue here
+  let inFlight = 0;
+  const waiters = [];
+  const acquire = () => (inFlight < maxInFlight ? (inFlight++, Promise.resolve()) : new Promise((r) => waiters.push(r)));
+  const release = () => { const next = waiters.shift(); if (next) next(); else inFlight--; };
+
   async function sniff(url) {
     const why = noFetchReason(url);
     if (why) { stats.policy_refused++; log(`edge render ${hostOf(url)}: not requested (${why})`); return empty(`policy: ${why}`, 'none'); }
+    await acquire();
+    let r;
+    try { r = await callEdge(url); } finally { release(); }
+    return r.fallback ? viaLocal(url, r.fallback) : r.result;
+  }
+
+  async function callEdge(url) {
+    const done = (result) => ({ result });
+    const fallback = (why) => ({ fallback: why });
     const t0 = Date.now();
     let res, body;
     try {
@@ -54,9 +70,9 @@ export function makeEdgeSniffer({ endpoint, token, local = null, reason = 'profi
       });
       body = await res.json().catch(() => null);
     } catch (e) {
-      return viaLocal(url, `edge_error: ${String(e.message ?? e).slice(0, 120)}`);
+      return fallback(`edge_error: ${String(e.message ?? e).slice(0, 120)}`);
     }
-    if (!body || typeof body.status !== 'string') return viaLocal(url, `edge_error: HTTP ${res.status} without a status`);
+    if (!body || typeof body.status !== 'string') return fallback(`edge_error: HTTP ${res.status} without a status`);
     const st = body.status;
     const edge = { status: st, http_status: body.http_status ?? null, browser_seconds: body.browser_seconds ?? 0, screenshot: body.screenshot?.key ?? null,
       day_left: body.ledger?.day?.left ?? null, month_left: body.ledger?.month?.left ?? null, ms: Date.now() - t0 };
@@ -65,21 +81,21 @@ export function makeEdgeSniffer({ endpoint, token, local = null, reason = 'profi
     if (st === 'ok') {
       stats.edge_ok++;
       log(`edge render ${hostOf(url)}: ok HTTP ${edge.http_status}, ${edge.browser_seconds} browser-s, ${String(body.html ?? '').length} chars, day left ${edge.day_left} s`);
-      return {
+      return done({
         responses: (body.xhr_json ?? []).map((x) => ({ url: x.url, status: x.status, method: x.method, postData: x.postData, reqHeaders: {}, json: x.json, bytes: x.bytes })),
         html: body.html ?? '', requests: body.requests ?? 0, blocked: body.blocked ?? 0, error: body.error && !body.html ? body.error : '',
         urls: body.request_urls ?? [], final_url: body.final_url ?? null, via: 'edge', edge,
-      };
+      });
     }
     if (FINAL.has(st)) {
       stats.edge_final++;
       // the service saw a login wall: the crawler never requests this URL again either
       if (st === 'auth_wall') checkResponse(url, { status: 401, headers: new Headers() });
       log(`edge render ${hostOf(url)}: ${st} (${body.reason ?? ''}); final, no local fallback`);
-      return empty(`edge ${st}: ${body.reason ?? ''}`.slice(0, 200), 'edge', edge);
+      return done(empty(`edge ${st}: ${body.reason ?? ''}`.slice(0, 200), 'edge', edge));
     }
-    if (FALLBACK.has(st) || !res.ok) return viaLocal(url, `${st}: ${String(body.reason ?? body.error ?? '').slice(0, 120)}`);
-    return viaLocal(url, `edge_unknown_status: ${st}`);
+    if (FALLBACK.has(st) || !res.ok) return fallback(`${st}: ${String(body.reason ?? body.error ?? '').slice(0, 120)}`);
+    return fallback(`edge_unknown_status: ${st}`);
   }
 
   return {
