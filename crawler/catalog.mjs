@@ -17,8 +17,8 @@ const OUT = resolve(DATA, 'catalog.json');
 const EXCERPT = 1200;
 
 // Board metadata of the open roles (crawl.mjs writes <data>/job-meta.json). Only what the board states: a missing value is simply absent.
-let JOBMETA = {};
-try { JOBMETA = JSON.parse(readFileSync(resolve(DATA, 'job-meta.json'), 'utf8')).jobs ?? {}; } catch {}
+const JOBMETA_FILE = resolve(DATA, 'job-meta.json');
+const JOBMETA = existsSync(JOBMETA_FILE) ? (JSON.parse(readFileSync(JOBMETA_FILE, 'utf8')).jobs ?? {}) : {};
 const first = (v) => (Array.isArray(v) ? v[0] : v) || '';
 const workplaceOf = (m) => {
   const w = String(m.workplace ?? '').toLowerCase().replace(/[-\s]/g, '');

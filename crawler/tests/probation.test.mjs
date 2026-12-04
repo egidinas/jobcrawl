@@ -1,4 +1,5 @@
 // node --test crawler/tests   (no network, no data dir; simulates cycles by calling the state-update function)
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { isRelevantText, isRelevantRole, probationCycle, newProbation, makeEmployerIndex, protectedFromHistory, strictVerdict, PROBATION_CYCLES, useRelevance } from '../relevance.mjs';
@@ -7,11 +8,9 @@ import { loadProfile } from '../profile.mjs';
 // The relevance lists come from the reference profile (the tests below are written for it).
 useRelevance(loadProfile(fileURLToPath(new URL('../../profiles/aerospace', import.meta.url))).relevance);
 
-let n = 0;
-const ok = (name, fn) => { fn(); n++; console.log('ok -', name); };
 const cyc = (st, o) => probationCycle(st, { ok: true, total: 0, relevant: 0, irrelevant: 0, now: '2026-10-22', ...o });
 
-ok('relevance list: titles', () => {
+test('relevance list: titles', () => {
   for (const t of ['Satellite Systems Engineer', 'GNC Engineer', 'FPGA Developer', 'Luftfahrttechniker (m/w/d)', 'Prüfingenieur', 'Triebwerksmechaniker', 'RF Engineer', 'Photonics Engineer', 'Test Engineer', 'Fertigungsplaner', 'DO-178C Software Engineer'])
     assert.ok(isRelevantText(t), t);
   for (const t of ['Account Executive', 'Recruiter', 'Software Engineer', 'HR Business Partner', 'Search Engine Marketing Manager', 'Flight Attendant', 'Accountant'])
@@ -20,7 +19,7 @@ ok('relevance list: titles', () => {
   assert.ok(!isRelevantRole({ title: 'Senior Manager', department: 'Finance' }));
 });
 
-ok('(ii) irrelevant-only company is disabled at the 5th successful cycle, not before', () => {
+test('(ii) irrelevant-only company is disabled at the 5th successful cycle, not before', () => {
   const st = newProbation('d');
   for (let i = 1; i <= 6; i++) {
     cyc(st, { total: 4, irrelevant: 4 });
@@ -30,13 +29,13 @@ ok('(ii) irrelevant-only company is disabled at the 5th successful cycle, not be
   assert.match(st.reason, /WRONG jobs/);
 });
 
-ok('(iii) zero jobs for 10 cycles is never pruned', () => {
+test('(iii) zero jobs for 10 cycles is never pruned', () => {
   const st = newProbation('d');
   for (let i = 0; i < 10; i++) cyc(st, { total: 0 });
   assert.equal(st.state, 'probation'); assert.equal(st.wrong_streak, 0); assert.equal(st.cycles_ok, 0);
 });
 
-ok('empty and failed cycles neither count nor reset the streak', () => {
+test('empty and failed cycles neither count nor reset the streak', () => {
   const st = newProbation('d');
   for (let i = 0; i < 3; i++) cyc(st, { total: 2, irrelevant: 2 });
   cyc(st, { total: 0 }); cyc(st, { ok: false, total: 9, irrelevant: 9 }); cyc(st, { total: 0 });
@@ -45,7 +44,7 @@ ok('empty and failed cycles neither count nor reset the streak', () => {
   cyc(st, { total: 1, irrelevant: 1 }); assert.equal(st.state, 'disabled');
 });
 
-ok('(i) one relevant role promotes; promoted is never pruned', () => {
+test('(i) one relevant role promotes; promoted is never pruned', () => {
   const st = newProbation('d');
   cyc(st, { total: 3, irrelevant: 3 }); cyc(st, { total: 3, irrelevant: 2, relevant: 1 });
   assert.equal(st.state, 'promoted');
@@ -53,7 +52,7 @@ ok('(i) one relevant role promotes; promoted is never pruned', () => {
   assert.equal(st.state, 'promoted'); assert.equal(st.probation_disabled, false);
 });
 
-ok('(iv) protected is promoted immediately and never pruned', () => {
+test('(iv) protected is promoted immediately and never pruned', () => {
   const st = newProbation('d');
   for (let i = 0; i < 12; i++) cyc(st, { total: 5, irrelevant: 5, protectedNow: true });
   assert.equal(st.state, 'protected'); assert.equal(st.wrong_streak, 0);
@@ -61,7 +60,7 @@ ok('(iv) protected is promoted immediately and never pruned', () => {
   assert.equal(d.state, 'disabled'); cyc(d, { total: 1, irrelevant: 1, protectedNow: true }); assert.equal(d.state, 'protected');   // became protected later
 });
 
-ok('re-enable resets the streak', () => {
+test('re-enable resets the streak', () => {
   const st = newProbation('d');
   for (let i = 0; i < 5; i++) cyc(st, { total: 1, irrelevant: 1 });
   assert.equal(st.state, 'disabled');
@@ -69,12 +68,12 @@ ok('re-enable resets the streak', () => {
   assert.equal(st.state, 'probation'); assert.equal(st.wrong_streak, 1); assert.equal(st.reenable, undefined);
 });
 
-ok('protected set: aggregator suffixes count, MyCareersFuture does not', () => {
+test('protected set: aggregator suffixes count, MyCareersFuture does not', () => {
   const p = protectedFromHistory([{ company: 'OHB SE (via Space Individuals)' }, { company: 'Foo GmbH (via Jobs-in-Photonics)' }, { company: 'RN CARE PTE. LTD. (via MyCareersFuture)' }, { company: 'Plain Inc' }]);
   assert.deepEqual(p, ['OHB SE', 'Foo GmbH']);
 });
 
-ok('Singapore strict gate', () => {
+test('Singapore strict gate', () => {
   const idx = makeEmployerIndex(['A*STAR Research Entities', 'ST Engineering', 'Kratos Communications Singapore']);
   const job = (employer, title, extra = {}) => ({ title, company: `${employer} (via MyCareersFuture)`, sg: { employer, hiring: '', ssic: [], skills: [], onBehalf: false, ...extra } });
   assert.equal(strictVerdict(job('A*STAR RESEARCH ENTITIES', 'Accounts Executive'), idx), null);
@@ -89,7 +88,7 @@ ok('Singapore strict gate', () => {
   assert.ok(strictVerdict(job('ACME PTE. LTD.', 'Accountant', { ssic: ['56101'] }), idx));                      // restaurant
   assert.equal(strictVerdict(job('ACME PTE. LTD.', 'Accountant'), idx, 'off'), null);                           // per-entry override
 });
-ok('an entry with employer_mismatch is never promoted, however many relevant roles it shows; a cleared mismatch promotes', () => {
+test('an entry with employer_mismatch is never promoted, however many relevant roles it shows; a cleared mismatch promotes', () => {
   const st = newProbation();
   cyc(st, { total: 5, relevant: 3, irrelevant: 2, employerMismatch: 'board says "Stadtwerke Halle GmbH"' });
   assert.equal(st.state, 'probation');
@@ -98,5 +97,3 @@ ok('an entry with employer_mismatch is never promoted, however many relevant rol
   assert.equal(st.state, 'promoted');
   assert.equal(st.employer_mismatch, undefined);
 });
-
-console.log(`${n} tests passed`);

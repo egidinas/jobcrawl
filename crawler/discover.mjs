@@ -20,6 +20,10 @@ import { UA, setUserAgent } from './useragent.mjs';
 import { configurePolicy, policyFromProfile, installGuard } from './policy.mjs';
 
 const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log('usage: node crawler/discover.mjs --profile <dir> [--data <dir>] [--urls <file>] [--names "A, B" | <file>] [--sites <file>] [--catalog] [--providers a,b] [--min-jobs 1] [--help]\nFinds untracked company ATS boards from crawl history, URLs, company names, or career sites.');
+  process.exit(0);
+}
 const opt = (n) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
 let PROFILE;
 try { PROFILE = loadProfile(profileDirFromArgs(args)); } catch (e) { console.error(`discover: ${e.message}`); process.exit(2); }

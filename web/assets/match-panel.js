@@ -255,9 +255,8 @@ const hasTaste = () => {
   const ts = PF.targetState();
   return (ts.ids && ts.ids.length > 0) || PF.personaWeight() > 0 || sharedPrefs().some((p) => p.val) || !!sharedCv() || [...st.ratings].some(([k, r]) => tasteWeight(r) || r.reason);
 };
-const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
-const sharedPrefs = () => { const vals = getJ(K.prefs, {}); return (st.prefDefs || []).map((p) => ({ ...p, val: vals[p.id] || 0 })); };
-const sharedCv = () => { const c = getJ(K.cv, null); return c && c.on !== false && c.v ? c.v : null; };
+const sharedPrefs = () => { const vals = PF.getJ(K.prefs, {}); return (st.prefDefs || []).map((p) => ({ ...p, val: vals[p.id] || 0 })); };
+const sharedCv = () => { const c = PF.getJ(K.cv, null); return c && c.on !== false && c.v ? c.v : null; };
 const idOf = (i) => st.rows[i][0];
 const ratedItems = () => {
   if (!st.idIndex) st.idIndex = new Map(st.ix.ids.map((id, i) => [id, i]));
@@ -718,8 +717,9 @@ async function copyRatings() {
 
 if (location.hash === '#match') mount.querySelector('details').open = true;
 window.addEventListener('hashchange', () => { if (location.hash === '#match') { mount.querySelector('details').open = true; mount.scrollIntoView({ block: 'start' }); } });
-mount.querySelector('details').addEventListener('toggle', (e) => { if (e.target.open) ensureIndex().catch(() => {}); });
-if (mount.querySelector('details').open) ensureIndex().catch(() => {});
+const loadIndexOrShow = () => ensureIndex().catch((err) => { console.error(err); say(esc(err.message || String(err))); });
+mount.querySelector('details').addEventListener('toggle', (e) => { if (e.target.open) loadIndexOrShow(); });
+if (mount.querySelector('details').open) loadIndexOrShow();
 if (BROWSER_MODEL) cacheReady().then((ready) => { if (ready) $('match-model').hidden = true; });
 document.getElementById('match-jump')?.addEventListener('click', () => { const d = mount.querySelector('details'); d.open = true; mount.scrollIntoView({ block: 'start' }); });
 restoreSettings();

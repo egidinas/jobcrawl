@@ -734,7 +734,7 @@ export const providers = {
           const u = todo[i++];
           try {
             cache[u.url] = { lastmod: u.lastmod, job: parseJobPage(await get(u.url, { json: false, timeoutMs: budget.pageTimeout(25000) }), u.url) };
-          } catch (e) { if (!cache[u.url]) cache[u.url] = { lastmod: u.lastmod, job: null }; }
+          } catch { /* transient fetch/HTTP error: leave uncached so the next cycle retries */ }
           await new Promise((r) => setTimeout(r, 150));
         }
       }));
@@ -1082,7 +1082,7 @@ export const providers = {
         } catch (e) { lastErr = e; }
       }
       // Every query failed: the board was not read at all (a maintenance page or a changed API), which is not an empty board.
-      if (!answered) throw new Error(/unexpected answer/.test(lastErr?.message ?? '') ? lastErr.message : `mycareersfuture: unexpected answer (${lastErr?.message ?? 'no query answered'})`);
+      if (!answered) throw lastErr instanceof PolicyError ? lastErr : new Error(/unexpected answer/.test(lastErr?.message ?? '') ? lastErr.message : `mycareersfuture: unexpected answer (${lastErr?.message ?? 'no query answered'})`);
       return [...seen.values()];
     },
   },
@@ -1480,8 +1480,8 @@ export const providers = {
         let r;
         try {
           r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(15000) });
-        } catch { break; }
-        if (!r.ok) break;
+        } catch (e) { if (page === 0) throw e; break; }
+        if (!r.ok) { if (page === 0) throw new Error(`HTTP ${r.status} ${url}`); break; }
         const t = await r.text();
         if (page === 0) requireMarkup(t, /umantis|[/]Vacancies[/]|HSTable/i, 'umantis', 'Umantis page markup');
 
@@ -1706,7 +1706,7 @@ export const providers = {
           headers: { 'content-type': 'application/json', 'user-agent': UA },
           body: JSON.stringify({ searchQuery: '', filter: {}, subclient: 'tkms', locale: 'en', page }),
         });
-        if (!res.ok) break;
+        if (!res.ok) { if (page === 0) throw new Error(`HTTP ${res.status} tkms`); break; }
         const data = await res.json();
         const list = data.jobs ?? [];
         if (!list.length) break;
@@ -1740,9 +1740,11 @@ export const providers = {
       requireMarkup(html, /bwi\.de\//i, 'bwi', 'bwi.de page markup');
       const ldMatches = [...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)];
       const out = [];
+      let parsed = 0, lastErr = null;
       for (const m of ldMatches) {
         try {
           const data = JSON.parse(m[1]);
+          parsed++;
           const list = data.mainEntity?.itemListElement ?? [];
           for (const item of list) {
             const url = item.url;
@@ -1760,8 +1762,9 @@ export const providers = {
               postedAt: '',
             });
           }
-        } catch {}
+        } catch (e) { lastErr = e; }
       }
+      if (ldMatches.length && !parsed && lastErr) throw lastErr;
       return out;
     },
   },
@@ -1964,7 +1967,7 @@ export const providers = {
           body: body.toString(),
           signal: AbortSignal.timeout(15000)
         });
-        if (!res.ok) break;
+        if (!res.ok) { if (page === 1) throw new Error(`HTTP ${res.status} mbda`); break; }
         const data = await res.json();
         if (!data?.html) break;
         // One block per role: title (h3), the specialty line under it, then reference id and site in the result columns. The specialty
@@ -2330,7 +2333,7 @@ export const providers = {
         let html;
         try {
           html = await get(url, { json: false, timeoutMs: 15000 });
-        } catch { break; }
+        } catch (e) { if (page === 1) throw e; break; }
         if (page === 1) requireMarkup(html, /itemlist|prospective/i, 'prospective', 'Prospective page markup');
         const re = /<div class="itemlist_title"><a[^>]+onclick="window\.open\('([^']+)'[^>]*>([\s\S]*?)<\/a><\/div>[\s\S]*?<div class="itemlist_niederlassung">([\s\S]*?)<\/div>/gi;
         let m;

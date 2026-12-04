@@ -4,7 +4,7 @@
 //   node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--build] [--rebuild]
 //
 //   --jd, --refresh-only   passed to crawl.mjs (--jd saves descriptions, --refresh-only never adds new roles)
-//   --geo                  run the python geo step (jobcrawl.geo.sanitize) before the catalog; it never stops the cycle
+//   --geo                  run the python geo step (jobcrawl.geo.sanitize) before the catalog
 //   --build                run the python board build (`python -m jobcrawl build`) after the catalog; skipped when its inputs
 //                          are unchanged since the last build, --rebuild forces it
 //   PYTHON                 environment variable: the python interpreter for the optional steps (default python3)
@@ -52,9 +52,7 @@ const steps = [
   ['crawl', () => node('crawl.mjs', ['--jd', '--refresh-only'].filter((f) => flag(f.slice(2))))],
   ...(flag('geo') ? [['geo', () => {
     // Canonical places for every open position and a place on each new one (GeoNames gazetteer, no network).
-    const r = spawnSync(PY, ['-m', 'jobcrawl.geo.sanitize', '--data', DATA], { stdio: 'inherit', cwd: REPO });
-    if (r.status !== 0) console.error(`[run] geo step failed (exit ${r.status}); continuing with the raw locations`);
-    return { status: 0 };
+    return spawnSync(PY, ['-m', 'jobcrawl.geo.sanitize', '--data', DATA], { stdio: 'inherit', cwd: REPO });
   }]] : []),
   ['catalog', () => node('catalog.mjs')],
   ...(flag('build') ? [['board', () => {

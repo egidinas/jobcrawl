@@ -77,8 +77,7 @@ export function protectedFromHistory(historyRows) {
  */
 export function loadCatalogueNames(path) {
   if (!path || !existsSync(path)) return [];
-  let c;
-  try { c = JSON.parse(readFileSync(path, 'utf8')); } catch { return []; }
+  const c = JSON.parse(readFileSync(path, 'utf8'));
   const out = [];
   for (const e of c.companies ?? []) {
     if (e.kind === 'board') continue;

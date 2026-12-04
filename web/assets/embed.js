@@ -5,8 +5,8 @@
 // The token-embedding lookup is done here (the browser runtime has no kernel for it); the rest of the network runs in ONNX Runtime Web (WebAssembly).
 
 const F16 = (h) => { const s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 31, m = h & 1023; return e === 0 ? s * Math.pow(2, -14) * (m / 1024) : e === 31 ? (m ? NaN : s * Infinity) : s * Math.pow(2, e - 15) * (1 + m / 1024); };
-export const PREFIX = 'task: search result | query: ';
-export const MODEL_FILES = ['embed_meta.json', 'tokenizer_config.json', 'model_text_q4.onnx', 'model_text_q4.onnx_data', 'embed_q4.bin', 'embed_scales.bin', 'embed_zp.bin', 'tokenizer.json'];
+const PREFIX = 'task: search result | query: ';
+const MODEL_FILES = ['embed_meta.json', 'tokenizer_config.json', 'model_text_q4.onnx', 'model_text_q4.onnx_data', 'embed_q4.bin', 'embed_scales.bin', 'embed_zp.bin', 'tokenizer.json'];
 
 async function getBytes(url, onChunk, cacheName) {
   let cache = null; try { cache = await caches.open(cacheName); } catch (e) { /* private window: no cache, download every time */ }

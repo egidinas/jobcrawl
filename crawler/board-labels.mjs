@@ -18,7 +18,9 @@ const FILE_NAME = 'board-labels.json';
 export const labelKey = (board, name) => `${board}|${String(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
 
 export function loadLabels(dir) {
-  try { return JSON.parse(readFileSync(pathResolve(dir, FILE_NAME), 'utf8')); } catch { return {}; }
+  const f = pathResolve(dir, FILE_NAME);
+  if (!existsSync(f)) return {};
+  return JSON.parse(readFileSync(f, 'utf8'));
 }
 
 export function saveLabels(dir, labels) {

@@ -17,6 +17,10 @@ import { loadProfile } from './profile.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+if (args.includes('--help') || args.includes('-h')) {
+  console.log('usage: node crawler/contacts.mjs [--profile <dir>] [--catalogue <file>] [--company <text>] [--limit N] [--dry-run] [--help]\nScans corporate domains and Impressum/Contact pages to discover general contact emails.');
+  process.exit(0);
+}
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
 
@@ -164,4 +168,4 @@ async function main() {
   }
 }
 
-main().catch(console.error);
+main().catch((e) => { console.error(e); process.exitCode = 1; });

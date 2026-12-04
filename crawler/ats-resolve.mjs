@@ -33,7 +33,7 @@ import { fold, words, LEGAL, GENERIC, stripLegal, stripMore, sigTokens, recKey, 
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : undefined);
 const flag = (n) => args.includes(`--${n}`);
-if (flag('help') || flag('h')) {   // --help exits here, before the profile, the data dir, any file or any request is touched
+if (flag('help') || args.includes('-h')) {   // --help exits here, before the profile, the data dir, any file or any request is touched
   const head = readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(0, 25).map((l) => l.replace(/^\/\/ ?/, ''));
   console.log(head.join('\n') + '\n\nDry run is the default: without --run nothing is fetched or written, the plan is printed. Add --run to do the work.');
   process.exit(0);
@@ -314,8 +314,20 @@ function link(r, url) {
   if (h && !AGGREGATOR_HOST.test(url)) { r.domains.add(h); r.applyHosts.add(h); }
 }
 async function pool(items, n, fn) {
-  let i = 0;
-  await Promise.all(Array.from({ length: n }, async () => { while (i < items.length) { const it = items[i++]; try { await fn(it); } catch { /* one failing source item must not stop the harvest */ } } }));
+  let i = 0, failed = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < items.length) {
+      const it = items[i++];
+      try { await fn(it); } catch (e) {
+        failed++;
+        const msg = e?.message || String(e);
+        const key = msg.slice(0, 60);
+        stats.errs[key] = (stats.errs[key] || 0) + 1;
+        if (failed <= 10) console.error(`[ats-resolve] pool item failed: ${msg}`);
+      }
+    }
+  }));
+  if (failed > 10) console.error(`[ats-resolve] pool: ${failed} total item failures (${failed - 10} more suppressed)`);
 }
 const getroPost = (path, body) => req(`https://api.getro.com/api/v2/collections/338/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }).then(jsonOf);
 

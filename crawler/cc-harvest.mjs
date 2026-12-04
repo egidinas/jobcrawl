@@ -77,7 +77,8 @@ mkdirSync(SLUGS_DIR, { recursive: true });
 
 // ---------------------------------------------------------------- state
 function loadState() {
-  try { return JSON.parse(readFileSync(STATE_FILE, 'utf8')); } catch { return { version: 1, harvest: { snapshots: [], done: {} }, probe: {}, applied: [] }; }
+  if (!existsSync(STATE_FILE)) return { version: 1, harvest: { snapshots: [], done: {} }, probe: {}, applied: [] };
+  return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
 }
 let state = loadState();
 function saveState() {

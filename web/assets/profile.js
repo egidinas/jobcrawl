@@ -230,7 +230,7 @@ export function forgetAll() { for (const key of Object.values(keys())) { try { l
 export function bumpExplored() { setJ(keys().explored, getJ(keys().explored, 0) + 1); }
 
 // ---- save and load: one JSON file with everything above (the CV only as its numbers, and only if the visitor ticks it)
-export function profileJSON(includeCv) {
+function profileJSON(includeCv) {
   const o = { kind: profileKind(), version: 1, saved: new Date().toISOString() };
   for (const [k, key] of Object.entries(keys())) { if (k === 'cv' && !includeCv) continue; const v = getJ(key, null); if (v !== null) o[k] = v; }
   return JSON.stringify(o);

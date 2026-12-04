@@ -14,7 +14,7 @@ const PAGE_NAMES = { index: { en: 'Jobs', de: 'Stellen' }, match: { en: 'Match m
 const NAV = [['index', 'index.html', 'Jobs', 'Stellen'], ['match', 'match.html', 'Match me', 'Passende Stellen'], ['atlas', 'atlas.html', 'Atlas', 'Atlas']];
 
 const META_DATA = (() => { try { return document.querySelector('meta[name="jobcrawl-data"]')?.content || null; } catch (e) { return null; } })();   // no document: null
-export const DATA_BASE = (() => {
+const DATA_BASE = (() => {
   const u = new URL(PARAMS.get('data') || META_DATA || 'data/', HREF);
   if (!u.pathname.endsWith('/')) u.pathname += '/';
   return u.href;
@@ -51,7 +51,7 @@ export function loadConfig() {
   return cfgPromise;
 }
 /** The loaded config (after loadConfig). */
-export const config = () => cfg;
+const config = () => cfg;
 /** localStorage key for this site: `<storage.prefix>-<name>`. */
 export const storageKey = (name) => `${prefix}-${name}`;
 /** Where the language choice is kept (storage.lang, else <prefix>-lang); a site may share it with its own pages. */
@@ -63,7 +63,7 @@ export const profileKind = () => store.profile_kind || 'jobcrawl-profile';
 export const profileFileName = () => store.profile_file || 'jobcrawl-profile.json';
 
 /** The language in use: the stored choice when the config offers it, else English, else the first language offered. */
-export function curLang() {
+function curLang() {
   const langs = cfg ? cfg.languages : ['en'];
   let v = null; try { v = localStorage.getItem(langKey()); } catch (e) { /* default below */ }
   if (langs.includes(v)) return v;
@@ -93,7 +93,7 @@ export const L = (en, de) => `<span data-en="${esc(en)}" data-de="${esc(de ?? en
 export const LP = (en, de) => `placeholder="${esc(pick(en, de))}" data-en-placeholder="${esc(en)}" data-de-placeholder="${esc(de ?? en)}"`;
 
 /** Stores the language and reloads the page, so every view is rendered in it. */
-export function setLang(v) {
+function setLang(v) {
   try { localStorage.setItem(langKey(), v); } catch (e) { /* kept for this page only */ }
   location.reload();
 }

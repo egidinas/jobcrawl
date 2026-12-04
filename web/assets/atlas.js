@@ -150,10 +150,7 @@ style.textContent = `
 .atlas-seg{display:inline-flex}.atlas-seg button{width:auto;padding:0 10px;white-space:nowrap;border-radius:0;margin-left:-1px}.atlas-seg button:first-child{border-radius:6px 0 0 6px;margin-left:0}.atlas-seg button:last-child{border-radius:0 6px 6px 0}.atlas-seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--paper)}.atlas-seg button[hidden]{display:none}
 .atlas-scrub input[type=range]{flex:1 1 200px;min-width:120px;margin:0;accent-color:var(--accent)}
 .atlas-scrub label{display:flex;gap:5px;align-items:center;font-size:12.5px;color:var(--muted);white-space:nowrap}
-.tl-label{white-space:nowrap;font-variant-numeric:tabular-nums;min-width:12em}
 .atlas-stage:fullscreen .atlas-scrub,.atlas-stage:-webkit-full-screen .atlas-scrub{position:absolute;left:0;right:0;bottom:0;border-top:0;background:color-mix(in srgb,var(--panel) 72%,transparent)}
-.atlas-area .chg{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--muted);flex-wrap:wrap;width:100%}
-.atlas-chart{width:120px;height:24px;flex:none}
 .atlas-co-logo{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-right:8px;border-radius:5px;background:#fff;overflow:hidden;vertical-align:middle}
 .atlas-co-logo img{width:100%;height:100%;object-fit:contain;padding:2px;box-sizing:border-box}
 .atlas-co-logo.mono{background:hsl(var(--h) 42% 30%);color:#fff;font:700 11px/1 'Hanken Grotesk',system-ui,sans-serif;letter-spacing:.02em}
@@ -175,7 +172,7 @@ mount.innerHTML = `<div class="atlas-bar">
 </div>
 <details class="atlas-fieldbox" id="atlas-fieldbox" open><summary id="atlas-fields-sum"></summary><div class="atlas-fields" id="atlas-fields" role="group"></div></details>
 <div class="atlas-grid"><div>
-<div class="atlas-stage"><canvas id="atlas-cv" width="900" height="640"></canvas><div class="atlas-zoom"><button type="button" id="atlas-zin" aria-label="zoom in">+</button><button type="button" id="atlas-zout" aria-label="zoom out">−</button><button type="button" id="atlas-zreset" aria-label="whole map">⟲</button><button type="button" id="atlas-fs" aria-label="${esc(pick('Full screen', 'Vollbild'))}" title="${esc(pick('Full screen', 'Vollbild'))}">⛶</button><button type="button" id="atlas-save-img" aria-label="${esc(pick('Save as image', 'Als Bild speichern'))}" title="${esc(pick('Save as image', 'Als Bild speichern'))}">⤓</button></div><div class="atlas-scrub" id="atlas-scrub" hidden><button type="button" id="atlas-play" aria-label="${esc(pick('Play', 'Abspielen'))}" title="${esc(pick('Play through time', 'Durch die Zeit abspielen'))}">▶</button><input type="range" id="atlas-time" min="0" max="0" value="0" aria-label="${esc(pick('Time', 'Zeitpunkt'))}"><span class="tl-label" id="atlas-tlabel"></span><label><input type="checkbox" id="atlas-heat"> ${L('Hot and cold spots', 'Wo es wächst und schrumpft')}</label></div>${cfg.geomap ? `<div class="atlas-scrub" id="atlas-geo" hidden><span>${L('Show', 'Zeige')}</span><span class="atlas-seg" id="atlas-gview" role="group" aria-label="${esc(pick('Map view', 'Kartenansicht'))}"><button type="button" data-v="dense" aria-pressed="${GEO_VIEW0 === 'dense'}" title="${esc(pick('Every company as a dot in its domain colour, the areas named on top', 'Jede Firma als Punkt in der Farbe ihrer Domäne, die Gebiete darüber benannt'))}">${L('Companies', 'Firmen')}</button><button type="button" data-v="areas" aria-pressed="${GEO_VIEW0 === 'areas'}" title="${esc(pick('Areas shaded by open roles, with the hubs', 'Flächen nach offenen Stellen, mit den Zentren'))}">${L('Areas', 'Flächen')}</button></span><details class="atlas-gopts"><summary>${esc(pick('Map options', 'Karteneinstellungen'))}</summary><div class="gopts"><span class="gopt"><label class="gopt-shade"><input type="checkbox" id="atlas-shade"${GEO_SHADE.on ? " checked" : ""}> ${L('Shade districts by open roles (one blue ramp)', 'Bezirke nach offenen Stellen schattieren (eine Blauskala)')}</label></span><span class="gopt"><span>${L('Distortion', 'Verzerrung')}</span><span class="atlas-seg" id="atlas-morph" role="group" aria-label="${esc(pick('Distortion by roles', 'Verzerrung nach Stellen'))}"><button type="button" data-t="0" aria-pressed="false" title="${esc(pick('The true map', 'Die echte Karte'))}">${L('Off', 'Aus')}</button><button type="button" data-t="0.5" aria-pressed="true" title="${esc(pick('Areas follow the roles in part: the unequal spread, with the shapes kept recognisable', 'Flächen folgen den Stellen zum Teil: die ungleiche Verteilung, die Formen bleiben erkennbar'))}">${L('Moderate', 'Mäßig')}</button><button type="button" data-t="1" aria-pressed="false" title="${esc(pick('Every area sized by its share of the roles', 'Jede Fläche nach ihrem Anteil an den Stellen'))}">${L('Full', 'Voll')}</button></span><input type="range" id="atlas-morph-t" min="0" max="1" step="0.005" value="0.5" aria-label="${esc(pick('Distortion, from the true map to areas by roles', 'Verzerrung, von der echten Karte bis zu Flächen nach Stellen'))}"></span><span class="gopt"><span>${L('Branches', 'Standorte')}</span><span class="atlas-seg" id="atlas-branches" role="group"><button type="button" data-b="now" aria-pressed="true" title="${esc(pick('Where roles are open now', 'Wo Stellen offen sind'))}">${L('Open now', 'Offen')}</button><button type="button" data-b="file" aria-pressed="true" title="${esc(pick('Locations on file, also where nothing is open', 'Hinterlegte Standorte, auch ohne offene Stelle'))}">${L('On file', 'Hinterlegt')}</button><button type="button" data-b="past" aria-pressed="false" title="${esc(pick('Where the company had roles before', 'Wo das Unternehmen früher Stellen hatte'))}">${L('Past roles', 'Frühere')}</button></span></span></div></details></div>` : ''}</div>
+<div class="atlas-stage"><canvas id="atlas-cv" width="900" height="640"></canvas><div class="atlas-zoom"><button type="button" id="atlas-zin" aria-label="zoom in">+</button><button type="button" id="atlas-zout" aria-label="zoom out">−</button><button type="button" id="atlas-zreset" aria-label="whole map">⟲</button><button type="button" id="atlas-fs" aria-label="${esc(pick('Full screen', 'Vollbild'))}" title="${esc(pick('Full screen', 'Vollbild'))}">⛶</button><button type="button" id="atlas-save-img" aria-label="${esc(pick('Save as image', 'Als Bild speichern'))}" title="${esc(pick('Save as image', 'Als Bild speichern'))}">⤓</button></div>${cfg.geomap ? `<div class="atlas-scrub" id="atlas-geo" hidden><span>${L('Show', 'Zeige')}</span><span class="atlas-seg" id="atlas-gview" role="group" aria-label="${esc(pick('Map view', 'Kartenansicht'))}"><button type="button" data-v="dense" aria-pressed="${GEO_VIEW0 === 'dense'}" title="${esc(pick('Every company as a dot in its domain colour, the areas named on top', 'Jede Firma als Punkt in der Farbe ihrer Domäne, die Gebiete darüber benannt'))}">${L('Companies', 'Firmen')}</button><button type="button" data-v="areas" aria-pressed="${GEO_VIEW0 === 'areas'}" title="${esc(pick('Areas shaded by open roles, with the hubs', 'Flächen nach offenen Stellen, mit den Zentren'))}">${L('Areas', 'Flächen')}</button></span><details class="atlas-gopts"><summary>${esc(pick('Map options', 'Karteneinstellungen'))}</summary><div class="gopts"><span class="gopt"><label class="gopt-shade"><input type="checkbox" id="atlas-shade"${GEO_SHADE.on ? " checked" : ""}> ${L('Shade districts by open roles (one blue ramp)', 'Bezirke nach offenen Stellen schattieren (eine Blauskala)')}</label></span><span class="gopt"><span>${L('Distortion', 'Verzerrung')}</span><span class="atlas-seg" id="atlas-morph" role="group" aria-label="${esc(pick('Distortion by roles', 'Verzerrung nach Stellen'))}"><button type="button" data-t="0" aria-pressed="false" title="${esc(pick('The true map', 'Die echte Karte'))}">${L('Off', 'Aus')}</button><button type="button" data-t="0.5" aria-pressed="true" title="${esc(pick('Areas follow the roles in part: the unequal spread, with the shapes kept recognisable', 'Flächen folgen den Stellen zum Teil: die ungleiche Verteilung, die Formen bleiben erkennbar'))}">${L('Moderate', 'Mäßig')}</button><button type="button" data-t="1" aria-pressed="false" title="${esc(pick('Every area sized by its share of the roles', 'Jede Fläche nach ihrem Anteil an den Stellen'))}">${L('Full', 'Voll')}</button></span><input type="range" id="atlas-morph-t" min="0" max="1" step="0.005" value="0.5" aria-label="${esc(pick('Distortion, from the true map to areas by roles', 'Verzerrung, von der echten Karte bis zu Flächen nach Stellen'))}"></span><span class="gopt"><span>${L('Branches', 'Standorte')}</span><span class="atlas-seg" id="atlas-branches" role="group"><button type="button" data-b="now" aria-pressed="true" title="${esc(pick('Where roles are open now', 'Wo Stellen offen sind'))}">${L('Open now', 'Offen')}</button><button type="button" data-b="file" aria-pressed="true" title="${esc(pick('Locations on file, also where nothing is open', 'Hinterlegte Standorte, auch ohne offene Stelle'))}">${L('On file', 'Hinterlegt')}</button><button type="button" data-b="past" aria-pressed="false" title="${esc(pick('Where the company had roles before', 'Wo das Unternehmen früher Stellen hatte'))}">${L('Past roles', 'Frühere')}</button></span></span></div></details></div>` : ''}</div>
 <p class="atlas-note atlas-strip" id="atlas-strip" hidden></p><p class="atlas-note" id="atlas-status">${L('Loading the roles…', 'Lade die Stellen …')}</p>
 <details class="atlas-shape${SHAPE ? '' : ' shape-off'}" id="atlas-shape">${SHAPE ? `<summary><strong>${L('Shape the map to you', 'Die Karte auf Sie zuschneiden')}</strong> <span class="atlas-note">${L('optional: a few statements, your CV, and the roles and companies you mark below', 'optional: ein paar Aussagen, Ihr CV und die Stellen und Firmen, die Sie unten markieren')}</span></summary>` : `<summary><strong>${L('Display options', 'Anzeigeoptionen')}</strong></summary>`}
 <div class="shape-body"><div class="personas" id="atlas-personas"></div><div class="prefs" id="atlas-prefs"></div>
@@ -264,8 +261,6 @@ const AGE = (() => { const a = new Float64Array(N).fill(Infinity), d = at.dates;
   for (let i = 0; i < N; i++) { const g = d.ago[i]; if (g >= 0) a[i] = Math.max(0, days + g); } return a; })();
 // the weight of a new role: 1 today, 0.45 this week, 0.18 this month, 0 older (drawn as before)
 const wAge = (a) => (a < 1 ? 1 : a < 7 ? 0.45 : a < 30 ? 0.18 : 0), wOf = (i) => wAge(AGE[i]);
-// the same for the timeline's layer (tlLayer): its entities carry their age (e.a) and weight (e.w) instead of a role index
-const wE = (e) => (e.past ? e.w : wOf(e.idx[0])), ageE = (e) => (e.past ? e.a : AGE[e.idx[0]]);
 function roleLayer(R = LAY.roles, scope = ANY) {
   const ents = [], mapped = [];
   R.ids.forEach((id, k) => { const i = idIndex.get(id); if (i !== undefined) { ents.push({ id, idx: [i], x: R.x[k], y: R.y[k], c1: R.c1[k], c2: R.c2[k], hidden: R.rep ? R.rep[k] >= 0 : false }); if (pos[i] >= 0) mapped.push(ents.length - 1); } });
@@ -315,36 +310,9 @@ let coEnts = [];   // companies with a vector; filled when the vectors are in
 onVectors(() => { coEnts = layers.companies.ents.filter((e) => e.vec); });
 const coBy = new Map(layers.companies.ents.map((e) => [e.slug, e]));   // a company's entity by its slug (the link between the views)
 
-// ---- the role timeline (optional): when each role was on the board. match/role-timeline.json and .bin (16-byte records, little
-// endian: x, y, c1, sc, tg, fa, la; times in minutes after t0), the names in role-timeline-names-NNN.json. Without the files: as before.
-const DAY = 1440, EMBER = 30 * DAY;   // minutes; a role last seen this long before the scrubbed time still shows, fading
-const TIMELINE_ON = false;   /* the scrubber is off until the board is stable: the data was reshaped too much for a past time to read as change on one map; set true to bring it back */
-const TLJ = TIMELINE_ON && cfg.timeline ? await fetch(dataUrl(cfg.timeline)).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;   // config.json names it when published
-const TLBIN = TLJ && TLJ.version === 1 ? await fetch(dataUrl('match/role-timeline.bin')).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) : null;
-const TLN = TLBIN && TLBIN.byteLength === TLJ.n * 16 ? TLJ.n : 0;
-const TLX = new Uint16Array(TLN), TLY = new Uint16Array(TLN), TLC = new Uint8Array(TLN), TLS = new Uint8Array(TLN), TLG = new Uint16Array(TLN), TLF = new Uint32Array(TLN), TLL = new Uint32Array(TLN);
-if (TLN) { const dv = new DataView(TLBIN); for (let r = 0; r < TLN; r++) { const o = r * 16; TLX[r] = dv.getUint16(o, true); TLY[r] = dv.getUint16(o + 2, true); TLC[r] = dv.getUint8(o + 4); TLS[r] = dv.getUint8(o + 5); TLG[r] = dv.getUint16(o + 6, true); TLF[r] = dv.getUint32(o + 8, true); TLL[r] = dv.getUint32(o + 12, true); } }
-// the crawl rounds: the distinct first and last sighting times; times within 30 minutes of each other are one round (its last time)
-const TL = (() => { if (!TLN) return null; let end = 0, start = Infinity; for (let r = 0; r < TLN; r++) { end = Math.max(end, TLL[r]); start = Math.min(start, TLF[r]); }
-  const tv = new Uint32Array(2 * TLN); tv.set(TLF, 0); tv.set(TLL, TLN); tv.sort(); const rounds = [];
-  for (const t of tv) { if (!rounds.length || t - rounds[rounds.length - 1] > 30) rounds.push(t); else rounds[rounds.length - 1] = t; }
-  if (rounds.length < 2) return null;   // one crawl round: nothing to scrub
-  // the steps: the rounds (span up to 14 days, at most 200 rounds), else days (up to 60), every 2 days (180), weekly (400), monthly
-  const S = (end - start) / DAY, t0 = Date.parse(TLJ.t0), kind = S <= 14 && rounds.length <= 200 ? 'round' : S <= 60 || S <= 14 ? 'day' : S <= 180 ? 'day2' : S <= 400 ? 'week' : 'month', steps = [];
-  if (kind === 'round') steps.push(...rounds);
-  else if (kind === 'month') { const d = new Date(t0 + start * 60000); for (let y = d.getUTCFullYear(), m = d.getUTCMonth(); ; m++) { const t = (Date.UTC(y, m, 1) - t0) / 60000; if (t >= end) break; if (t >= start) steps.push(t); } }
-  else { const step = kind === 'day' ? DAY : kind === 'day2' ? 2 * DAY : 7 * DAY; for (let t = start; t < end; t += step) steps.push(t); }
-  if (steps[steps.length - 1] !== end) steps.push(end);   // the last step is now
-  return { n: TLN, t0, start, end, kind, steps, scopes: TLJ.scopes, fields: TLJ.fields, shard: TLJ.names_shard || 2000 }; })();
-// tm: the scrubbed time (minutes after t0); at the end (now) the map is the one without a timeline
-const scrub = { idx: TL ? TL.steps.length - 1 : 0, tm: TL ? TL.end : 0 };
-let tlLast = null, lastHeat = null, tlTimer = null;
-
 // ---- taste: marks, statements and a CV, shared with Match me through this browser's storage (numbers only, never the CV text)
 const prefDefs = (await fetch(dataUrl('match/match-prefs.json')).then((r) => (r.ok ? r.json() : { prefs: [] })).catch(() => ({ prefs: [] }))).prefs.map((p) => ({ ...p, v: Float32Array.from(p.v) }));
-const getJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
-const setJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* this page only */ } };
-let prefVals = getJ(K.prefs, {}), cvEmb = getJ(K.cv, null);
+let prefVals = PF.getJ(K.prefs, {}), cvEmb = PF.getJ(K.cv, null);
 let taste = null;
 let personaVecs = PF.personaVectors(ix, rows);   // again when the titles and vectors are in
 function computeTaste() {
@@ -411,7 +379,7 @@ fitView();
 // the backing store follows the screen's pixel density (k = device pixel ratio, at most 3); everything is drawn in logical units
 function sizeCanvas() { const k = Math.min(3, window.devicePixelRatio || 1), w = Math.round(W * k), h = Math.round(H * k); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); }
 sizeCanvas();
-const lay = () => { const Ly = st.mode === 'geo' ? geoLay() : st.mode === 'roles' && TL && scrub.tm < TL.end ? tlLayer(scrub.tm) : layers[st.mode]; if (Ly) { HR = Ly.regions || null; HD = Ly; } return Ly; };
+const lay = () => { const Ly = st.mode === 'geo' ? geoLay() : layers[st.mode]; if (Ly) { HR = Ly.regions || null; HD = Ly; } return Ly; };
 const roleVisible = (i) => (ix.attrs[i][0] >> st.scope & 1) === 1 && (!st.fields.size || [...st.fields].some((f) => ix.attrs[i][4] >> ix.fields.indexOf(f) & 1)) && (!hk.filter || hk.filter(i));
 const visibleRoles = (e) => e.idx.filter(roleVisible);
 function tw(r) { if (r.vote !== undefined) return r.vote; const v = []; if (r.role) v.push((r.role - 3) / 2); if (r.interest) v.push((r.interest - 3) / 2); if (r.apply !== undefined) v.push(r.apply); return v.length ? Math.sign(v.reduce((a, b) => a + b, 0)) : null; }
@@ -473,7 +441,7 @@ function hoodShifts(Ly) {
     hs.sort((a, b) => ang(a) - ang(b)); hs.forEach((h, k) => { t[h] = -S + 2 * S * k / (m - 1); }); });
   shiftTabs.set(Ly, t); return t;
 }
-const hueOf = (e) => { const t = HD && !HD.past && HD.kind !== 'geo' && !(HR && famHue(HR[e.c1]) !== null) ? hoodShifts(HD) : null;   // a job family keeps one hue (no drift inside it)
+const hueOf = (e) => { const t = HD && HD.kind !== 'geo' && !(HR && famHue(HR[e.c1]) !== null) ? hoodShifts(HD) : null;   // a job family keeps one hue (no drift inside it)
   return (hue(e.c1) + (t && e.c2 >= 0 && e.c2 < t.length ? t[e.c2] : 0) + 360) % 360; };
 // region colours in OKLCH, one hue per region; at a given lightness a hue takes the largest chroma up to the target that is inside
 // the sRGB gamut (binary search on C). The themes use lightness bands instead (vivid() below)
@@ -639,7 +607,7 @@ function cutWords(s, n) {
 function visStats(Ly) {
   const group = (key, groups) => { const G = groups.map(() => ({ n: 0, sx: 0, sy: 0 })); Ly.ents.forEach((e, k) => { if (!vis[k]) return; const g = G[e[key]]; if (!g) return; g.n++; g.sx += e.x; g.sy += e.y; });
     return G.map((g, q) => ({ r: groups[q], n: g.n, xy: g.n ? [g.sx / g.n, g.sy / g.n] : groups[q].xy })); };
-  return { min: Math.max(6, 0.004 * vis.filter(Boolean).length), reg: group('c1', Ly.regions), hood: Ly.past ? [] : group('c2', Ly.hoods) };
+  return { min: Math.max(6, 0.004 * vis.filter(Boolean).length), reg: group('c1', Ly.regions), hood: group('c2', Ly.hoods) };
 }
 // ---- drawing. prepare(T) sets the visible points and the taste fit for the current view; paintMap(ctx, P, o) draws the view on
 // any context whose transform maps the logical W x H map onto it. o.screen: the lens, sample and zoom buttons are drawn and kept
@@ -647,9 +615,9 @@ function visStats(Ly) {
 // o.ff: the colour field's grid factor (finer when zoomed or exported big); o.ts: the text scale.
 function prepare(T) {
   if (st.mode === 'geo') return prepareGeo(T);
-  const Ly = lay(), roles = st.mode === 'roles', showTaste = !!(taste && $('atlas-taste').checked) && !Ly.past;
+  const Ly = lay(), roles = st.mode === 'roles', showTaste = !!(taste && $('atlas-taste').checked);
   if (roles) {
-    act = Ly.past ? Ly.ents.map(() => true) : Ly.ents.map((e) => visibleRoles(e).length > 0);
+    act = Ly.ents.map((e) => visibleRoles(e).length > 0);
     vis = act;
   } else {
     act = Ly.ents.map((e) => visibleRoles(e).length > 0);
@@ -660,10 +628,10 @@ function prepare(T) {
   const cn = new Int32Array(Ly.n), cw = new Float32Array(Ly.n), cNew = new Uint8Array(Ly.n); let cwMax = 0;
   if (!roles) Ly.ents.forEach((e, k) => { for (const i of visibleRoles(e)) { cn[k]++; cw[k] += wOf(i); if (AGE[i] < 1) cNew[k] = 1; } cwMax = Math.max(cwMax, cw[k]); });
   coN = cn;
-  const stat = !roles || !perScope || Ly.past ? visStats(Ly) : null;   // companies: the regions' means over their visible companies, as the roles' neighbourhoods
+  const stat = !roles || !perScope ? visStats(Ly) : null;   // companies: the regions' means over their visible companies, as the roles' neighbourhoods
   // the visible roles by age: today, this week, this month (the legend under the map)
-  const fresh = { t: 0, w: 0, m: 0 }; if (roles) Ly.ents.forEach((e, k) => { if (!vis[k] || e.ember || (e.hidden && !st.all)) return; const a = ageE(e); if (a < 1) fresh.t++; else if (a < 7) fresh.w++; else if (a < 30) fresh.m++; });
-  return { Ly, roles, showTaste, T, ink: css('--ink'), paper: css('--panel'), stat, fresh, heat: !!(roles && TL && $('atlas-heat').checked), cn, cw, cNew, cwMax, lw: linkWeights(Ly) };
+  const fresh = { t: 0, w: 0, m: 0 }; if (roles) Ly.ents.forEach((e, k) => { if (!vis[k] || (e.hidden && !st.all)) return; const a = AGE[e.idx[0]]; if (a < 1) fresh.t++; else if (a < 7) fresh.w++; else if (a < 30) fresh.m++; });
+  return { Ly, roles, showTaste, T, ink: css('--ink'), paper: css('--panel'), stat, fresh, cn, cw, cNew, cwMax, lw: linkWeights(Ly) };
 }
 // the label scale on screen: up to 1.5 x with the map's width, up to 1.35 x with the zoom, so the text grows with the map
 const fsk = () => Math.max(1, Math.min(1.5, BW / 900)) * Math.min(1.35, st.z.s ** 0.15);
@@ -778,15 +746,13 @@ function paintMap(ctx, P, o) {
   else { if (T.glow) { colourField(ctx, Ly, fl); colourField(ctx, Ly, { ...fl, strength: T.glow.strength, extra: T.glow.extra, additive: true }); }
   else colourField(ctx, Ly, fl);
   if (lw) colourField(ctx, Ly, { ...fo, wt: (k) => lw[k] }); }
-  // hot and cold spots: after the colour field, before the points; an area keeps its colour and only gets brighter or dimmer
-  if (P.heat) heatField(ctx, ff, T, bg);
   let shown = 0; const hot = [], buckets = new Map(), weakQ = [], strongQ = [], famBright = [];
   // a company's dot: by its open roles (1.6 + 1.1 sqrt(n), at most 5.5), 1.3 for a company with none
   const relZ = relZ0, zt = ez(Math.log2(Math.max(1, relZ)) / Math.log2(6)), d0 = W < 600 ? 1.3 : 1.6, dd = d0 + (4.1 - d0) * Math.pow(zt, 1.1), starK = ez((relZ - 1.8) / 2.5), bright = 0.5;   // the far-out look at every zoom: dots stay fine texture (about 1 px to a 5 px disc at 6 x), a light tint of their area's colour, translucent; the areas keep full strength   // dots: about 1 px at the fit zoom, full size at about 6 x; strength, off-area dimming, stars and markers follow the same curve   // the role dots at the whole-map view: fine texture of about 1 px, growing with the zoom; one outside its own area is dim until zoomed
   neonDot.calm = !roles && !!regOf(Ly); neonDot.zt = zt;
   const rcOf = (k) => (cn[k] ? Math.min(5.5, 1.6 + 1.1 * Math.sqrt(cn[k])) : 1.9) * zf;
   // a star's strength: a role's age weight; a company's log weight against the heaviest company
-  const starOf = (k) => (roles ? wE(Ly.ents[k]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
+  const starOf = (k) => (roles ? wOf(Ly.ents[k].idx[0]) : 0);   // companies: plain dots by their open roles, no stars (a star per hiring company made the map a glare)
   // companies with no open role in the filter: small faint dots, drawn first, no rings
   if (!roles) Ly.ents.forEach((e, k) => { if (cn[k] || !vis[k] || (lw && lw[k] > 0)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, T.dimL, T.C); ctx.globalAlpha = T.dimA ?? 0.28; ctx.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`; ctx.beginPath(); ctx.arc(X0, Y0, rcOf(k), 0, 7); ctx.fill(); });
@@ -794,9 +760,8 @@ function paintMap(ctx, P, o) {
   if (lw && !regOf(Ly)) Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k] || (e.hidden && !st.all)) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
     const rgb = regionRgb(e, T.pointL, T.C), R = (roles ? dot : rcOf(k)) * (3 + 6 * lw[k]), gd = ctx.createRadialGradient(X0, Y0, 0, X0, Y0, R), hs = `${rgb[0]},${rgb[1]},${rgb[2]}`;
     gd.addColorStop(0, `rgba(${hs},${0.55 * lw[k]})`); gd.addColorStop(1, `rgba(${hs},0)`); ctx.globalAlpha = 1; ctx.fillStyle = gd; ctx.beginPath(); ctx.arc(X0, Y0, R, 0, 7); ctx.fill(); });
-  Ly.ents.forEach((e, k) => { if (!vis[k]) return; if ((act[k] || !roles) && !e.ember) shown++; /* every company is drawn, those without open roles small and dim */ if (e.hidden && !st.all) return;
+  Ly.ents.forEach((e, k) => { if (!vis[k]) return; if (act[k] || !roles) shown++; /* every company is drawn, those without open roles small and dim */ if (e.hidden && !st.all) return;
     const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -5 || Y0 < -5 || X0 > W + 5 || Y0 > H + 5) return;
-    if (e.ember) { ctx.globalAlpha = e.ea; ctx.fillStyle = 'rgb(190,120,60)'; ctx.fillRect(X0 - dot / 2, Y0 - dot / 2, dot, dot); return; }   // a role last seen before the scrubbed time: a dim warm ember
     const sv = starOf(k), lk = lw ? lw[k] : -1;   // lk: the link's weight (-1: no link; 0: dimmed)
     if (sv > 0 && !(REG && roles)) { hot.push([k, sv, lk]); return; }
     if (sv >= 0.4 && starK > 0.04) { hot.push([k, sv, lk]); return; }   // only this week's roles carry the new-role marker; older new ones stay ordinary dots   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
@@ -806,7 +771,7 @@ function paintMap(ctx, P, o) {
         const q = Math.round(al * 20), key = (e.c1 << 6) + q, ds = lkv > 0 ? Math.max(3, dd * 2) : dd;
         let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); if (ds > 2.4) b.p.moveTo(X0 + ds / 2, Y0), b.p.arc(X0, Y0, ds / 2, 0, 7); else b.p.rect(X0 - ds / 2, Y0 - ds / 2, ds, ds); return; } }
     // crowded spots get fainter points so a dense cluster does not glare; sparse ones keep full strength
-    const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1) * (P.heat ? 0.45 : 1);
+    const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1);
     if (a <= 0.003) return;
     let rgb = regionRgb(e, act[k] || lk > 0 ? T.pointL : T.dimL, T.C); const fxr = FX && roles && Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : null; if (fxr) rgb = hexRgb(fxr);
     if (roles) {   // the role points go into one path per colour and alpha (a fill each, not one per point)
@@ -834,7 +799,7 @@ function paintMap(ctx, P, o) {
   else if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? (REG ? dd : dot) : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, (lk === 0 ? 0.25 : 1) * (roles && REG ? starK : 1), roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
   // the point whose card is open: a ring (on screen only)
   if (screen && sel && sel.ly === Ly && vis[sel.k]) {
-    const e = Ly.ents[sel.k], R = (roles ? dot * (1 + 1.6 * wE(e)) : rcOf(sel.k) * (1 + 1.6 * starOf(sel.k))) + 4;
+    const e = Ly.ents[sel.k], R = (roles ? dot * (1 + 1.6 * wOf(e.idx[0])) : rcOf(sel.k) * (1 + 1.6 * starOf(sel.k))) + 4;
     ctx.globalAlpha = 1; ctx.strokeStyle = T.linkInk || ink; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sx(e.x), sy(e.y), R, 0, 7); ctx.stroke();
   }
   Ly.ents.forEach((e) => { const v = voteOf(e.id); if (!v) return; const col = v > 0 ? '#2fb36b' : '#d9534f', x = sx(e.x), y = sy(e.y); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.strokeStyle = halo; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); ctx.stroke(); });
@@ -854,7 +819,7 @@ function paintMap(ctx, P, o) {
   // cell under it, 4 per bright point, a little more for each step down the list) and the best is drawn; o2.self is the point the name belongs to.
   const CELL2 = 24 * ts, gw2 = Math.ceil(W / CELL2) + 1, gh2 = Math.ceil(H / CELL2) + 1, grid2 = new Uint16Array(gw2 * gh2), bright = [];
   Ly.ents.forEach((e, k) => { if (!vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < 0 || Y0 < 0 || X0 >= W || Y0 >= H) return; grid2[Math.floor(Y0 / CELL2) * gw2 + Math.floor(X0 / CELL2)]++;
-    const w = roles ? wE(e) : starOf(k); if (w > 0) bright.push([X0, Y0, (roles ? dot * (1 + 1.6 * w) : rcOf(k) * (1 + 1.6 * w)) + 2 * ts]); });
+    const w = roles ? wOf(e.idx[0]) : starOf(k); if (w > 0) bright.push([X0, Y0, (roles ? dot * (1 + 1.6 * w) : rcOf(k) * (1 + 1.6 * w)) + 2 * ts]); });
   const crowd = (b) => { let c = 0, n = 0; for (let gy = Math.max(0, Math.floor(b[1] / CELL2)); gy <= Math.min(gh2 - 1, Math.floor(b[3] / CELL2)); gy++) for (let gx = Math.max(0, Math.floor(b[0] / CELL2)); gx <= Math.min(gw2 - 1, Math.floor(b[2] / CELL2)); gx++) { c += grid2[gy * gw2 + gx]; n++; } return n ? c / n : 0; };
   let brGrid = null, brMax = 0; const BCELL = 48;
   const hitBright = (b, self, lim = 1e9) => { let n = 0; if (!brGrid) { brGrid = new Map(); for (const q of bright) { brMax = Math.max(brMax, q[2]); const key = Math.floor(q[0] / BCELL) * 100003 + Math.floor(q[1] / BCELL); let a = brGrid.get(key); if (!a) brGrid.set(key, a = []); a.push(q); } }
@@ -897,11 +862,11 @@ function paintMap(ctx, P, o) {
     Ly.ents.forEach((e, k) => { if (!vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if ((X0 - lx) ** 2 + (Y0 - ly) ** 2 > lr2) return; const g = by.get(e.c1) || { n: 0, x: 0, y: 0 }; g.n++; g.x += e.x; g.y += e.y; by.set(e.c1, g); });
     const top = [...by].sort((a, b) => b[1].n - a[1].n)[0], R0 = top && Ly.regions[top[0]];
     if (R0 && top[1].n >= 3) regP.unshift({ r: R0, n: Math.max(top[1].n, stat.min), xy: [top[1].x / top[1].n, top[1].y / top[1].n], lens: true }); }
-  const areas = many ? [...byN(regP, false), ...(roles ? byN(hoods, true) : [])] : roles && !zoomed && !Ly.past ? [...byN(regP, false), ...byN(hoods, true).slice(0, Math.round(18 * ks))] : byN(roles && zoomed && !Ly.past ? hoods : regP, false);
+  const areas = many ? [...byN(regP, false), ...(roles ? byN(hoods, true) : [])] : roles && !zoomed ? [...byN(regP, false), ...byN(hoods, true).slice(0, Math.round(18 * ks))] : byN(roles && zoomed ? hoods : regP, false);
   // area names first: they win over any single role or company label
   const areaInk = (sub) => (T.areaInk ? (sub ? T.subInk : T.areaInk) : ink);
   const areaNames = new Set();   // a name is drawn once: a neighbourhood called like a region shown already is left out
-  for (const { r, n, xy, sub } of (screen && hk.ownLabels && !Ly.past ? [] : areas)) {   // a module draws its own area names (hook setLabels)
+  for (const { r, n, xy, sub } of (screen && hk.ownLabels ? [] : areas)) {   // a module draws its own area names (hook setLabels)
     if (sub && areaNames.has(nameOf(r).toLowerCase())) continue;
     if (counts.areas >= Math.round((many ? 400 : 44) * ks) || (!r.words.length && !r.label)) continue;
     const fs = sub ? Math.round(Math.max(9, Math.min(12, 6 + Math.sqrt(n) * 0.22))) : Math.round(Math.max(11, Math.min(18, 7 + Math.sqrt(n) * 0.33)));
@@ -932,7 +897,7 @@ function paintMap(ctx, P, o) {
     if (!title) return false; const lines = roleLines(title, row, col, wOf(e.idx[0]) >= 1 ? '✦ ' : '');
     if (!place(lines, cand(X0, Y0, lines), free, free ? 0 : OPP, { self: [X0, Y0] })) return false;
     seenT.add(title.toLowerCase()); labelled.add(k); ctx.globalAlpha = 0.95; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X0, Y0, 2.4 * ts, 0, 7); ctx.fill(); return true; };
-  if (roles && !Ly.past) {
+  if (roles) {
     const pool = []; Ly.ents.forEach((e, k) => { if (rL > 0 && vis[k] && !(e.hidden && !st.all) && d2(k) <= rL * rL) pool.push(k); }); pool.sort(byAge);
     for (const k of pool) { if (counts.lens >= lensCap) break; const e = Ly.ents[k], row = rows[e.idx[0]], title = cleanTitle(row[1]), tk = title.toLowerCase() + '|' + row[2];
       if (!title || !inMap(sx(e.x), sy(e.y)) || seenC.has(tk)) continue; if (roleLab(k, true)) { seenC.add(tk); counts.lens++; } }
@@ -949,7 +914,7 @@ function paintMap(ctx, P, o) {
   // roles (roles map): one representative role per neighbourhood, the most typical first, in rounds across the neighbourhoods
   // (the first of every neighbourhood, then the second of each, ...) so the labels spread over the map; each label is the role's
   // title and its company in brackets, beside a small dot marker at the role's own position. A title is used once.
-  if (roles && !Ly.past && (many || (zoomed && relZ0 >= 4 && !(screen && hk.ownLabels && false)))) {   // role titles come one by one from about 4 x the fit zoom
+  if (roles && (many || (zoomed && relZ0 >= 4 && !(screen && hk.ownLabels && false)))) {   // role titles come one by one from about 4 x the fit zoom
     const cap = Math.round((many ? 120 : 14 * ez((relZ0 - 4) / 3)) * ks), lists = roleRounds(Ly, lw), order = [...Ly.hoods.keys()].sort((x, y) => (stat ? stat.hood[y].n - stat.hood[x].n : Ly.hoods[y].n - Ly.hoods[x].n));
     let tries = 0; const tLab = performance.now();   // attempts at a title (one fit test per candidate position): a crowded map where nothing fits would test every role on screen (9,700 tests, 2.6 s at the first zoom past 4 x), so the work is bounded: by a count, and by 120 ms for a slow device (a cap of titles needs far fewer tests)
     rounds: for (let r = 0; ; r++) { let any = false;
@@ -1822,7 +1787,7 @@ function draw() {
   const T = THEMES[themeFor()], P = prepare(T), ff = Math.min(3, Math.max(1, Math.sqrt(st.z.s))), res = paintAny(g, P, { screen: true, names: 'few', ff, ts: 1, keep: !geo.morph, noLabels: geo.morph }), Ly = P.Ly;
   const unitEn = P.roles ? 'roles' : 'companies', unitDe = P.roles ? 'Stellen' : 'Firmen', showTaste = P.showTaste;
   stage.classList.toggle('geo-both', false); stage.classList.toggle('geo-dense', !!P.geo && geoUni() && geo.view === 'dense'); placeLogos(null);   // no logo or initials discs on the map (owner 2026-12-02): every company is a dot; logos stay in the lists and cards
-  if (TL) tlShow(); geoBar(); buildHit(Ly); renderBanner(); if (sel && (sel.ly !== Ly || !vis[sel.k] || (Ly.ents[sel.k].hidden && !st.all))) hidePop();
+  geoBar(); buildHit(Ly); renderBanner(); if (sel && (sel.ly !== Ly || !vis[sel.k] || (Ly.ents[sel.k].hidden && !st.all))) hidePop();
   if (sel) { const e = Ly.ents[sel.k], X = sx(e.x), Y = sy(e.y); if (X < 0 || Y < 0 || X > W || Y > H) hidePop(); else placePop(X, Y); }
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }
   if (P.geo && !mount.classList.contains('geo-ready')) mount.classList.add('geo-ready');
@@ -2360,13 +2325,13 @@ function inLens() {
 // what the lens is on: the neighbourhood most of its points belong to, with its words, fields and leanings
 function renderArea(pool) {
   if (st.mode === 'geo') return renderGeoArea(pool);
-  const Ly = lay(); if (Ly.past && pool.length) return renderPastArea(pool, Ly); if (!pool.length) { $('atlas-area').innerHTML = `<span class="atlas-note">${lensOn() ? L('Move the lens onto the map.', 'Die Lupe auf die Karte ziehen.') : L('Nothing in view.', 'Nichts im Blick.')}</span>`; return; }
+  const Ly = lay(); if (!pool.length) { $('atlas-area').innerHTML = `<span class="atlas-note">${lensOn() ? L('Move the lens onto the map.', 'Die Lupe auf die Karte ziehen.') : L('Nothing in view.', 'Nichts im Blick.')}</span>`; return; }
   const c = new Map(); pool.forEach((k) => c.set(Ly.ents[k].c2, (c.get(Ly.ents[k].c2) || 0) + 1)); const h = Ly.hoods[[...c].sort((a, b) => b[1] - a[1])[0][0]];
   const hk = [...c].sort((a, b) => b[1] - a[1])[0][0], total = Ly.ents.filter((e, k) => e.c2 === hk && (perScope || vis[k])).length;
   const reg = Ly.regions[(Ly.ents.find((e) => e.c2 === hk) || Ly.ents[pool[0]]).c1], lean = leanText(h.lean);   // the region of the neighbourhood named (by function: its family)
   $('atlas-area').innerHTML = `<span class="atlas-note">${L('This area', 'Dieser Bereich')}${st.mode === 'roles' && reg && reg !== h ? ' · ' + esc(nameOf(reg)) : ''}</span><b>${esc(nameOf(h))}</b><span class="atlas-note">${esc(h.words.join(' · '))}</span>`
     + `<span>${h.fields.length ? esc(h.fields.map(fieldLabel).join(', ')) + ' · ' : ''}${total.toLocaleString()} ${st.mode === 'roles' ? L('roles in the neighbourhood', 'Stellen in der Nachbarschaft') : L('companies in the group', 'Firmen in der Gruppe')}, ${pool.length} ${L('in the lens', 'in der Lupe')}</span>`
-    + (lean.length ? `<span class="lean">${L('Leans to: ', 'Neigt zu: ')}${esc(lean.join(' · '))}</span>` : '') + (TL ? tlAreaHtml(pool) : '');
+    + (lean.length ? `<span class="lean">${L('Leans to: ', 'Neigt zu: ')}${esc(lean.join(' · '))}</span>` : '');
 }
 let rngState = 7; const rnd = () => (rngState = (rngState * 16807) % 2147483647) / 2147483647;
 // the view on the visible roles (one map): the 2nd to 98th percentile of their positions (outliers left out), 6 % padding on each
@@ -2374,7 +2339,7 @@ let rngState = 7; const rnd = () => (rngState = (rngState * 16807) % 2147483647)
 function fitTo() {
   if (st.mode === 'geo') return fitGeo();
   const Ly = lay(), xs = [], ys = [];
-  Ly.ents.forEach((e, k) => { if (Ly.past || (st.mode === 'roles' ? visibleRoles(e).length : (vis && vis[k]))) { xs.push(e.x); ys.push(e.y); } });
+  Ly.ents.forEach((e, k) => { if (st.mode === 'roles' ? visibleRoles(e).length : (vis && vis[k])) { xs.push(e.x); ys.push(e.y); } });
   if (xs.length < 5) { st.z = { s: 1, cx: 0.5, cy: 0.5 }; st.lens = { x: 0.5, y: 0.5 }; return; }
   const pct = (a, p) => { const q = [...a].sort((u, v) => u - v); return q[Math.min(q.length - 1, Math.floor(p * q.length))]; };
   const co = st.mode === 'companies', lo = 0,   // every point inside the frame (roles included)
@@ -2394,12 +2359,12 @@ function resample() {
   if (st.mode === 'geo') draw(); else { sizeCanvas(); prepare(THEMES[themeFor()]); }   // refreshes which entities are visible under the current filters (the picture follows in the draw at the end)
   // the geography's cards: the companies (their roles are on their cards; places are not drawn)
   if (st.mode === 'geo') { const Lg = lay(), inView = !lensOn() && geoLook() !== 'areas' && geo.viewLy === Lg && geo.viewKs, pool = (inView ? geo.viewKs.slice() : inLens()).filter((k) => !Lg.ents[k].place), wOf2 = (e) => visibleRoles(e).length; { const sorted = pool.sort((a, b) => wOf2(Lg.ents[b]) - wOf2(Lg.ents[a])), sl = new Set(); st.sample = (inView ? sorted.filter((k) => { const sg = Lg.ents[k].slug; if (sl.has(sg)) return false; sl.add(sg); return true; }) : sorted).slice(0, inView ? 12 : 8); } renderArea(pool); renderList(); draw(); return; }
-  const Ly = lay(), pool = inLens(), per = new Map(); pool.forEach((k) => { const c = st.mode === 'roles' ? (Ly.past ? '' : rows[Ly.ents[k].idx[0]][2]) : Ly.ents[k].name; per.set(c, (per.get(c) || 0) + 1); });
+  const Ly = lay(), pool = inLens(), per = new Map(); pool.forEach((k) => { const c = st.mode === 'roles' ? rows[Ly.ents[k].idx[0]][2] : Ly.ents[k].name; per.set(c, (per.get(c) || 0) + 1); });
   // weighted draw without replacement: roles by 1/sqrt(roles of that employer in the lens), at most 2 per employer; companies all alike
-  const out = [], taken = new Map(), w = pool.map((k) => (st.mode === 'roles' && !Ly.past ? 1 / Math.sqrt(per.get(rows[Ly.ents[k].idx[0]][2])) : 1));
+  const out = [], taken = new Map(), w = pool.map((k) => (st.mode === 'roles' ? 1 / Math.sqrt(per.get(rows[Ly.ents[k].idx[0]][2])) : 1));
   for (let n = 0, guard = 0; n < 8 && pool.length && guard < 200; n++, guard++) {
     let tot = 0; w.forEach((x) => { tot += x; }); if (tot <= 0) break; let t = rnd() * tot, q = 0; for (; q < w.length - 1; q++) { t -= w[q]; if (t <= 0) break; }
-    const c = st.mode === 'roles' && !Ly.past ? rows[Ly.ents[pool[q]].idx[0]][2] : ''; if (st.mode === 'roles' && !Ly.past && (taken.get(c) || 0) >= 2) { w[q] = 0; n--; continue; } taken.set(c, (taken.get(c) || 0) + 1); out.push(pool[q]); w[q] = 0;
+    const c = st.mode === 'roles' ? rows[Ly.ents[pool[q]].idx[0]][2] : ''; if (st.mode === 'roles' && (taken.get(c) || 0) >= 2) { w[q] = 0; n--; continue; } taken.set(c, (taken.get(c) || 0) + 1); out.push(pool[q]); w[q] = 0;
   }
   // linked: the lens's linked points, heaviest first (the list is sorted by weight); else the weighted sample above
   const lw = linkWeights(Ly), wp = lw ? pool.filter((k) => lw[k] > 0).sort((a, b) => lw[b] - lw[a]) : [];
@@ -2438,14 +2403,14 @@ function linkBuild(o) { o.wCo = new Map(); o.wRole = new Map(); o.info = new Map
   const ws = [...o.wCo.values(), ...o.wRole.values()].filter((w) => w > 0); o.lit = ws.length; o.empty = !ws.length; return o; }
 // the link from the selection (src: keys of the current view's points) to the other view. No company of the selection has open roles:
 // the same view, the companies nearest to them light up
-function linkNew(from, to, src) { const Ly = lay(); if (Ly.past || !src.keys.length) return null;
+function linkNew(from, to, src) { const Ly = lay(); if (!src.keys.length) return null;
   const f = from === 'geo' ? 'companies' : from;   // a point of the geography: a company's link as companies (a place has none, so it is left out)
   const o = { from: f, to, picked: src.picked, src: src.keys.map((k) => (from === 'roles' ? Ly.ents[k].idx[0] : Ly.ents[k].slug)).filter((x) => x != null) };
   if (f === 'companies' && to === 'roles' && !o.src.some((c) => coBy.has(c) && visibleRoles(coBy.get(c)).length)) { o.to = 'companies'; o.sim = true; }
   return linkBuild(o); }
 // the weight of each visible point of the target view (0: dimmed); null when no link applies here
-function linkWeights(Ly) { if (hk.mask && !Ly.past && st.mode !== 'geo') { const lw = new Float32Array(Ly.n); Ly.ents.forEach((e, k) => { lw[k] = vis[k] && hk.mask.has(e.id) ? 1 : 0; }); return lw; }   // a module's focus (hook setMask)
-  if (!lnk || lnk.empty || Ly.past || lnk.to !== st.mode) return null; const lw = new Float32Array(Ly.n), roles = st.mode === 'roles';
+function linkWeights(Ly) { if (hk.mask && st.mode !== 'geo') { const lw = new Float32Array(Ly.n); Ly.ents.forEach((e, k) => { lw[k] = vis[k] && hk.mask.has(e.id) ? 1 : 0; }); return lw; }   // a module's focus (hook setMask)
+  if (!lnk || lnk.empty || lnk.to !== st.mode) return null; const lw = new Float32Array(Ly.n), roles = st.mode === 'roles';
   Ly.ents.forEach((e, k) => { if (!vis[k]) return; if (e.place) { lw[k] = -1; return; } const w = roles ? lnk.wRole.get(e.idx[0]) : lnk.wCo.get(e.slug); lw[k] = w || 0; }); return lw; }
 // the view on the linked points: the 2nd to 98th percentile by weight (6 % padding as fitTo), the lens on the linked point nearest their centre
 function fitLinked() { if (st.mode === 'geo') return fitGeo(); const P = prepare(THEMES[themeFor()]), Ly = P.Ly, lw = P.lw; if (!lw) return fitOrWhole();
@@ -2465,7 +2430,7 @@ function goView(to, keys = null, picked = false) {
   viewChange(() => { lnk = next; st.mode = mode; mount.querySelectorAll('#atlas-mode button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.m === mode)));
     updateModeHeader(); st.open.clear(); st.sample = []; if (lnk) fitLinked(); else fitOrWhole(); resample(); }); }
 // a card's button: its point is the selection, and the view switches to the other one
-function linkFromCard() { const Ly = lay(); if (!sel || sel.ly !== Ly || !vis[sel.k] || Ly.past) return; goView(st.mode === 'roles' ? 'companies' : 'roles', [sel.k], true); }
+function linkFromCard() { const Ly = lay(); if (!sel || sel.ly !== Ly || !vis[sel.k]) return; goView(st.mode === 'roles' ? 'companies' : 'roles', [sel.k], true); }
 // a company's open roles in the link (roles -> companies only): n of N, for the cards
 const linkInfo = (e) => (lnk && lnk.info && lnk.to === 'companies' && st.mode === 'companies' ? lnk.info.get(e.slug) || null : null);
 const linkRoleTag = (i) => (lnk && !lnk.empty && lnk.to === 'roles' && st.mode === 'roles' && lnk.wRole.get(i) > 0 ? ` · ${L('from an employer in the selection', 'von einem Arbeitgeber der Auswahl')}` : '');
@@ -2481,7 +2446,7 @@ function linkText(o) {
   else if (o.to === 'geo') head = o.picked ? L('Where this company is', 'Wo diese Firma ist') : L(`Where the ${o.n} companies in your lens are`, `Wo die ${o.n} Firmen in Ihrer Lupe sind`);
   else head = o.picked ? L('Roles at this company', 'Stellen dieser Firma') : L(`Roles at the ${o.n} companies in your lens`, `Stellen bei den ${o.n} Firmen in Ihrer Lupe`);
   return [head, top].filter(Boolean).join(' · '); }
-function renderBanner() { const on = !!lnk && lnk.to === st.mode && !lay().past; banner.hidden = !on; if (!on) return;
+function renderBanner() { const on = !!lnk && lnk.to === st.mode; banner.hidden = !on; if (!on) return;
   const t = esc(pick('Clear the link', 'Verknüpfung lösen')); banner.innerHTML = `<span>${linkText(lnk)}</span><button type="button" class="atlas-banner-x" aria-label="${t}" title="${t}">×</button>`; }
 
 // ---- the cards: a role or a company, closed (a few lines) or open (everything we hold)
@@ -2495,7 +2460,6 @@ const newBadge = (i) => { const a = AGE[i], t = a < 1 ? L('new today', 'neu heut
 function cardHtml(k) {
   const e = lay().ents[k]; if (!e) return '';   // an index of another layer (the geography swapped its scope while the list was being built): no card
   const open = st.open.has(e.id);
-  if (e.past) return tlCardHtml(k, e);
   if (e.place) return placeCardHtml(k, e);
   if (st.mode === 'roles') { const i = e.idx[0], r = rows[i], reg = ix.regions[ix.attrs[i][3]] || '';
     return `<li class="atlas-item${open ? ' open' : ''}" data-k="${k}" data-id="${e.id}"><button type="button" class="hd" aria-expanded="${open}">${esc(r[1])}${newBadge(i)}</button><div class="m">${coHtml(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}${linkRoleTag(i)}</div>${roleTags(e.id)}<div class="snip"></div><div class="more"></div>${voteHtml(e.id)}</li>`; }
@@ -2525,7 +2489,7 @@ function cardHtml(k) {
     + `</div>${voteHtml(e.id)}</li>`;
 }
 async function fillRole(li) {
-  const e = lay().ents[+li.dataset.k]; if (e.past) return tlFill(li, e); if (st.mode !== 'roles') return; const id = e.id, d = (await shard(id))[id], box = li.querySelector('.more'), i = e.idx[0], row = rows[i];
+  const e = lay().ents[+li.dataset.k]; if (st.mode !== 'roles') return; const id = e.id, d = (await shard(id))[id], box = li.querySelector('.more'), i = e.idx[0], row = rows[i];
   li.querySelector('.snip').textContent = d && d.x ? snip(d.x.replace(/^Back to all jobs\s*/i, ''), 200) : '';
   if (!li.classList.contains('open') || box.dataset.ready) return; box.dataset.ready = '1';
   const text = d && d.x ? d.x.replace(/\n{3,}/g, '\n\n').trim() : '';
@@ -2542,82 +2506,6 @@ function renderList() {
   $('atlas-list').innerHTML = st.sample.map(cardHtml).join('') || `<li class="atlas-note">${L('Nothing in the lens with these filters. Move it or make it larger.', 'Nichts in der Lupe mit diesen Filtern. Verschieben oder vergrößern Sie sie.')}</li>`;
   $('atlas-list').querySelectorAll('.atlas-item').forEach(fillRole);
 }
-// ---- the timeline: the scrubber, the map at a past time, the hot and cold spots, the cards of past roles
-const nameShards = new Map();
-// a record's title and company, from its names shard (loaded when first needed; the card fills in when it arrives)
-function tlNamesOf(r) { const s = Math.floor(r / TL.shard), k = String(s).padStart(3, '0'); if (!nameShards.has(k)) nameShards.set(k, fetch(dataUrl('match/role-timeline-names-' + k + '.json')).then((x) => (x.ok ? x.json() : [])).catch(() => [])); return nameShards.get(k).then((a) => a[r - s * TL.shard] || ['', '']); }
-const isoWeek = (d) => { const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7) + 3); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((t - y) / 864e5 - 3 + ((y.getUTCDay() + 6) % 7)) / 7); };
-// a time (minutes after t0) as a date, with the time of day when asked. A time of day is Berlin time (Europe/Berlin,
-// summer time included, zone shown: 'CET' / 'MEZ'); a date alone stays the UTC day, like the day/week/month steps
-const tlDate = (t, time = false) => new Intl.DateTimeFormat(isDe() ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short', timeZone: 'Europe/Berlin' } : { timeZone: 'UTC' }) }).format(new Date(TL.t0 + t * 60000));
-// the scrubber's label: "26 Oct 2026, 14:00" (rounds), "26 Oct 2026" (days), "Week 44, 2026", "October 2026"
-const tlLabel = (t) => { const d = new Date(TL.t0 + t * 60000), k = TL.kind; return k === 'week' ? `${pick('Week', 'KW')} ${isoWeek(d)}, ${d.getUTCFullYear()}` : k === 'month' ? new Intl.DateTimeFormat(isDe() ? 'de-DE' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(d) : tlDate(t, k === 'round'); };
-const tlDates = (e) => `${pick('first seen', 'erstmals gesehen')} ${tlDate(e.fa)} · ${e.la >= TL.end ? pick('still listed', 'noch ausgeschrieben') : `${pick('last seen', 'zuletzt gesehen')} ${tlDate(e.la)}`}`;
-// the atlas's filters on a record: its scope bit (the Where filter) and its field bits (the chips; any of them)
-const tlFilt = () => { let m = 0; for (const f of st.fields) { const q = TL.fields.indexOf(f); if (q >= 0) m |= 1 << q; } const b = cfg.scopes[st.scope] ? TL.scopes.indexOf(cfg.scopes[st.scope].id) : -1; return { bit: b, on: st.fields.size > 0, mask: m }; };
-const tlOk = (r, f) => (f.bit < 0 || (TLS[r] >> f.bit & 1) === 1) && (!f.on || (TLG[r] & f.mask) !== 0);
-// the new and gone counts look back 4 weeks (or half the span when it is shorter)
-const tlWin = () => Math.min(28 * DAY, (TL.end - TL.start) / 2);
-// the map at a time: the records on the board then, and the embers (last seen up to 30 days before). A layer like the roles layer,
-// read from the timeline: its entities have no role index, carry their first and last seen times, their age and weight
-function tlLayer(tm) { const key = tm + '|' + st.scope + '|' + [...st.fields].join(), f = tlFilt(); if (tlLast && tlLast.key === key) return tlLast.ly;
-  const ents = []; for (let r = 0; r < TLN; r++) { const fa = TLF[r], la = TLL[r]; if (fa > tm || TLX[r] === 0xFFFF || la < tm - EMBER || !tlOk(r, f)) continue; const live = la >= tm, a = (tm - fa) / DAY;
-    ents.push({ id: 'tl:' + r, rec: r, past: true, idx: [], x: TLX[r] / 65535, y: TLY[r] / 65535, c1: TLC[r], c2: 0, fa, la, a, w: live ? wAge(a) : 0, ember: !live, ea: live ? 1 : 0.5 * (1 - (tm - la) / EMBER) }); }
-  const ly = { kind: 'roles', past: true, ents, n: ents.length, regions: LAY.roles.regions, hoods: [], links: [], placed: 0 }; tlLast = { key, ly }; return ly; }
-// the scrubber: a step is a time; setScrub moves the map there (the last step is now)
-function setScrub(i) { if (!TL) return; scrub.idx = Math.max(0, Math.min(TL.steps.length - 1, i)); scrub.tm = TL.steps[scrub.idx]; st.sample = []; rngState = 7; resample(); }
-function tlShow() { const sl = $('atlas-time'), n = TL.steps.length - 1; if (sl.max !== String(n)) sl.max = n; if (+sl.value !== scrub.idx) sl.value = scrub.idx; $('atlas-tlabel').textContent = tlLabel(scrub.tm) + (scrub.idx === n ? ' · ' + pick('Now', 'Jetzt') : ''); $('atlas-scrub').hidden = st.mode !== 'roles'; }
-function tlStop() { if (tlTimer) { clearInterval(tlTimer); tlTimer = null; } const b = $('atlas-play'); b.textContent = '▶'; b.setAttribute('aria-label', pick('Play', 'Abspielen')); }
-// play: one step every 800 ms until the end (from the start when it is at the end already)
-function tlPlay() { if (tlTimer) return tlStop(); const n = TL.steps.length - 1; if (scrub.idx >= n) setScrub(0); const b = $('atlas-play'); b.textContent = '❚❚'; b.setAttribute('aria-label', pick('Pause', 'Pause'));
-  tlTimer = setInterval(() => { setScrub(scrub.idx + 1); if (scrub.idx >= n) tlStop(); }, 800); }
-// the region most of the pool belongs to (-1: none)
-function domC1(pool) { const Ly = lay(), m = new Map(); pool.forEach((k) => { const c = Ly.ents[k].c1; m.set(c, (m.get(c) || 0) + 1); }); return m.size ? [...m].sort((a, b) => b[1] - a[1])[0][0] : -1; }
-// one region at the scrubbed time: new and gone in the window, and 12 weekly bins (newest first) of new minus gone
-function tlChange(c) { const f = tlFilt(), tm = scrub.tm, win = tlWin(), wk = 7 * DAY, bins = Array.from({ length: 12 }, () => ({ n: 0, g: 0 })); let nw = 0, gw = 0;
-  for (let r = 0; r < TLN; r++) { const fa = TLF[r], la = TLL[r]; if (TLC[r] !== c || fa > tm || !tlOk(r, f)) continue;
-    const kn = Math.floor((tm - fa) / wk); if (kn < 12) bins[kn].n++; if (tm - fa < win) nw++;
-    if (la <= tm && la < TL.end) { const kg = Math.floor((tm - la) / wk); if (kg < 12) bins[kg].g++; if (tm - la < win) gw++; } }
-  return { nw, gw, bins: bins.slice(0, Math.max(1, Math.min(12, Math.floor((TL.end - TL.start) / wk)))) }; }
-// the area panel's line for the lens region: the change over the last 4 weeks, and a small chart of the weekly change (oldest left)
-function tlAreaHtml(pool) { const c = domC1(pool); if (c < 0) return ''; const s = tlChange(c), days = Math.round(tlWin() / DAY), nb = s.bins.length, mx = Math.max(1, ...s.bins.map((b) => Math.abs(b.n - b.g))), sl = 120 / nb, bw = sl * 0.6;
-  const bars = s.bins.slice().reverse().map((b, i) => { const d = b.n - b.g, h = Math.abs(d) / mx * 11; return d ? `<rect x="${(i * sl + (sl - bw) / 2).toFixed(1)}" y="${(d > 0 ? 12 - h : 12).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" style="fill:var(${d > 0 ? '--accent-text' : '--muted'})"/>` : ''; }).join('');
-  return `<div class="chg"><span>${L(`${days === 28 ? 'Last 4 weeks' : `Last ${days} days`}: +${s.nw} first seen, −${s.gw} no longer seen`, `${days === 28 ? 'Letzte 4 Wochen' : `Letzte ${days} Tage`}: +${s.nw} erstmals gesehen, −${s.gw} nicht mehr gesehen`)}</span><svg class="atlas-chart" viewBox="0 0 120 24" role="img" aria-label="${esc(pick('Weekly change', 'Wöchentliche Veränderung'))}"><line x1="0" y1="12" x2="120" y2="12" style="stroke:var(--line)" stroke-width="1"/>${bars}</svg></div>`; }
-// the lens on the past map: the region of most of its roles, and how many were on the board then
-function renderPastArea(pool, Ly) { const c = domC1(pool), rg = c < Ly.regions.length ? nameOf(Ly.regions[c]) : pick('Other', 'Andere');
-  $('atlas-area').innerHTML = `<span class="atlas-note">${L('This area, then', 'Dieser Bereich, damals')}</span><b>${esc(rg)}</b><span>${pool.length} ${L('in the lens, on the board then', 'in der Lupe, damals ausgeschrieben')}</span>` + tlAreaHtml(pool); }
-// a past role in the lens list and on its card: the title and company come from the names shard, read-only (no marks)
-function tlCardHtml(k, e) { return `<li class="atlas-item" data-k="${k}" data-id="${e.id}"><div class="t tl-t">…</div><div class="m tl-c"></div><div class="m">${esc(tlDates(e))}</div></li>`; }
-function tlFill(host, e) { tlNamesOf(e.rec).then(([t, c]) => { if (host.dataset.id !== e.id) return; const a = host.querySelector('.tl-t'), b = host.querySelector('.tl-c'); if (a) a.textContent = t || pick('(no name saved)', '(kein Name gespeichert)'); if (b) b.textContent = c || ''; }); }
-// hot and cold spots: per cell of the colour field's grid, the roles first seen in the window minus those no longer seen, over the roles on
-// the board (+10 damps small areas), blurred like the colour field. Warm where the board grows, cool where it shrinks
-// a CSS colour as [r, g, b] (the canvas normalises it to #rrggbb or rgba(...))
-const rgbOf = (col) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = col; const v = c.fillStyle; return v[0] === '#' ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)) : (v.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
-function heatField(ctx, ff, T, bg) { const GW = Math.round(96 * ff * W / BW), GH = Math.round(68 * ff * H / BH), n = GW * GH, f = tlFilt(), tm = scrub.tm, win = tlWin();
-  const N = new Float32Array(n), G = new Float32Array(n), S = new Float32Array(n);
-  for (let r = 0; r < TLN; r++) { const fa = TLF[r], la = TLL[r]; if (fa > tm || TLX[r] === 0xFFFF) continue; const inS = la >= tm, inN = fa > tm - win, inG = la > tm - win && la <= tm && la < TL.end;
-    if (!(inS || inN || inG) || !tlOk(r, f)) continue;
-    const X0 = sx(TLX[r] / 65535) / W, Y0 = sy(TLY[r] / 65535) / H; if (X0 < 0 || X0 >= 1 || Y0 < 0 || Y0 >= 1) continue;
-    const q = Math.floor(Y0 * GH) * GW + Math.floor(X0 * GW); if (inS) S[q]++; if (inN) N[q]++; if (inG) G[q]++; }
-  const passes = Math.max(1, Math.round((4 + Math.min(4, Math.round(Math.log2(st.z.s + 1)))) * ff * ff)); for (const X of [N, G, S]) blur(X, GW, GH, passes);
-  // the blurred counts are per cell; the blur's area (about (2 passes + 1)^2 cells) turns them into the roles around a cell, so k = 10
-  // damps the areas with few roles
-  const Ak = (2 * passes + 1) ** 2, sc = new Float32Array(n); for (let q = 0; q < n; q++) sc[q] = (N[q] - G[q]) / (S[q] + 10 / Ak); lastHeat = { GW, GH, sc };
-  // growing cells: the colour field's own colour drawn once more on top (added on black, laid over on paper), so the area glows in
-  // its hue; shrinking cells: the background laid over, so the area dims. Changes below 0.2 stay as they are.
-  const dark = !!T.glow, hot = document.createElement('canvas'), cold = document.createElement('canvas'); hot.width = cold.width = GW; hot.height = cold.height = GH;
-  const hg = hot.getContext('2d'), cg = cold.getContext('2d'), hi = hg.createImageData(GW, GH), ci = cg.createImageData(GW, GH), b = rgbOf(bg);
-  const base = lastField && lastField.GW === GW && lastField.GH === GH ? lastField.small.getContext('2d').getImageData(0, 0, GW, GH).data : null;
-  for (let q = 0; q < n; q++) { const m = Math.abs(sc[q]); if (m < 0.2) continue; const k = Math.min(1, (m - 0.2) / 0.5);
-    if (sc[q] > 0) { if (!base) continue; for (let c = 0; c < 3; c++) hi.data[q * 4 + c] = base[q * 4 + c]; hi.data[q * 4 + 3] = Math.round(base[q * 4 + 3] * k * (dark ? 1 : 0.8)); }
-    else { for (let c = 0; c < 3; c++) ci.data[q * 4 + c] = +b[c]; ci.data[q * 4 + 3] = Math.round(255 * 0.7 * k); } }
-  hg.putImageData(hi, 0, 0); cg.putImageData(ci, 0, 0); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.globalAlpha = 1;
-  ctx.drawImage(cold, 0, 0, W, H); ctx.globalCompositeOperation = dark ? 'lighter' : 'source-over'; ctx.drawImage(hot, 0, 0, W, H); ctx.globalCompositeOperation = 'source-over'; }
-// the mean hot-and-cold score (last drawn) over the roles of region c on the board at the scrubbed time
-function heatMeanOf(c) { if (!lastHeat || !TL) return null; const f = tlFilt(), tm = scrub.tm, { GW, GH, sc } = lastHeat; let s = 0, n = 0;
-  for (let r = 0; r < TLN; r++) { if (TLC[r] !== c || TLF[r] > tm || TLL[r] < tm || TLX[r] === 0xFFFF || !tlOk(r, f)) continue;
-    const X0 = sx(TLX[r] / 65535) / W, Y0 = sy(TLY[r] / 65535) / H; if (X0 < 0 || X0 >= 1 || Y0 < 0 || Y0 >= 1) continue; s += sc[Math.floor(Y0 * GH) * GW + Math.floor(X0 * GW)]; n++; }
-  return n ? s / n : null; }
 // ---- interaction: drag the lens, drag elsewhere to move the map, tap to put the lens there; zoom with buttons or wheel
 let drag = null; const touches = new Map(); let pinch = null;
 const ptr = (e) => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
@@ -2645,7 +2533,7 @@ function hoverCard(k, px, py) {
   let l = x + 14; if (l + pw > sw - 6) l = x - 14 - pw; l = Math.max(6, Math.min(l, sw - pw - 6)); hcard.style.left = l + 'px'; hcard.style.top = Math.max(6, Math.min(y - ph / 2, sh - ph - 6)) + 'px'; }
 cv.addEventListener('pointerleave', () => { hcard.hidden = true; });
 // hover: a point within 10 px shows its title (the canvas tooltip) and a hand; inside the lens a move cursor, elsewhere a grab
-function hover(e) { const [px, py] = ptr(e), k = hitAt(px, py), _hc = hoverCard(k, px, py), t = k >= 0 ? (st.mode === 'roles' ? (lay().ents[k].past ? '' : cleanTitle(rows[lay().ents[k].idx[0]][1])) : lay().ents[k].name) : '';
+function hover(e) { const [px, py] = ptr(e), k = hitAt(px, py), _hc = hoverCard(k, px, py), t = k >= 0 ? (st.mode === 'roles' ? cleanTitle(rows[lay().ents[k].idx[0]][1]) : lay().ents[k].name) : '';
   cv.style.cursor = k >= 0 ? 'pointer' : lensOn() && Math.hypot(px - sx(st.lens.x), py - sy(st.lens.y)) <= st.size * BW + 8 ? 'move' : 'grab'; const G = k >= 0 && st.mode === 'geo' ? lay().ents[k].grp : null; const t2 = G ? `${G.name || pick('This place', 'Dieser Ort')} · ${G.tot.toLocaleString()} ${pick('open roles', 'offene Stellen')} · ${G.ks.length} ${pick('companies', 'Firmen')}: ${G.ks.slice(0, 3).map((q) => shortName(lay().ents[q].name)).join(', ')}${G.ks.length > 3 ? ' …' : ''} (${pick('click to zoom in', 'klicken zum Hineinzoomen')})` : t; if (cv.title !== t2) cv.title = t2; }
 // the card of the selected point (on the stage, so it also works in full screen): a role with its title as a link, company, region,
 // level, age and the marks; or a company with its name, about text and open roles
@@ -2654,7 +2542,6 @@ let popAt = 0; pop.addEventListener('click', (e) => { if (performance.now() - po
 const banner = document.createElement('div'); banner.className = 'atlas-banner'; banner.hidden = true; stage.appendChild(banner);   // the link's banner (renderBanner)
 const ageText = (i) => { const a = AGE[i]; return !isFinite(a) ? '' : a < 1 ? pick('new today', 'neu heute') : a < 7 ? pick('new this week', 'neu diese Woche') : a < 30 ? pick('new this month', 'neu diesen Monat') : pick(`${Math.round(a)} days ago`, `vor ${Math.round(a)} Tagen`); };
 function popHtml(k) { const e = lay().ents[k], close = `<button type="button" class="atlas-pop-x" aria-label="${esc(pick('Close', 'Schließen'))}">×</button>`;
-  if (e.past) return close + `<div class="t tl-t">…</div><div class="m tl-c"></div><div class="m">${esc(tlDates(e))}</div>`;
   if (e.place) { const cs = placeCos(k); return close + `<div class="t">${esc(e.name)}</div><div class="m">${e.n.toLocaleString()} ${e.n === 1 ? L('open role here', 'offene Stelle hier') : L('open roles here', 'offene Stellen hier')}</div>` + (cs.length ? `<div class="m" style="margin-top:4px;">${esc(cs.slice(0, 8).map((c) => shortName(c.name)).join(' · '))}${cs.length > 8 ? ' …' : ''}</div>` : ''); }
   if (st.mode === 'roles') { const i = e.idx[0], r = rows[i], reg = ix.regions[ix.attrs[i][3]] || '', age = ageText(i);
     return close + `<a class="t link" href="${roleLink(e.id, r[3])}">${esc(r[1])}</a><div class="m">${coHtml(r[2])}${reg ? ' · ' + esc(reg) : ''}${ix.attrs[i][1] ? ' · ' + esc(levelName(ix.attrs[i][1])) : ''}</div>${age ? `<div class="m">${esc(age)}</div>` : ''}<button type="button" class="atlas-pop-go">${L('Show the company', 'Firma zeigen')}</button>${voteHtml(e.id)}`; }
@@ -2676,7 +2563,7 @@ function popHtml(k) { const e = lay().ents[k], close = `<button type="button" cl
     + (desc ? `<div class="m" style="margin-top:4px;">${esc(snip(desc, 150))}</div>` : '')
     + `<div class="links" style="margin-top:6px;display:flex;gap:12px;font-size:12.5px;">${link ? `<a class="link" href="${link}">${L('Company page →', 'Firmenseite →')}</a>` : ''}${carUrl ? `<a class="link" href="${esc(carUrl)}" target="_blank" rel="noopener">${L('Careers ↗', 'Karriere ↗')}</a>` : (webUrl ? `<a class="link" href="${esc(webUrl)}" target="_blank" rel="noopener">${L('Website ↗', 'Webseite ↗')}</a>` : '')}</div>`
     + `<button type="button" class="atlas-pop-go">${L('Show its roles', 'Ihre Stellen zeigen')}</button>` + voteHtml(e.id); }
-function showPop(k) { const Ly = lay(), e = Ly.ents[k]; pop.innerHTML = popHtml(k); pop.dataset.id = e.id; pop.hidden = false; sel = { k, ly: Ly }; if (e.past) tlFill(pop, e); }
+function showPop(k) { const Ly = lay(), e = Ly.ents[k]; pop.innerHTML = popHtml(k); pop.dataset.id = e.id; pop.hidden = false; sel = { k, ly: Ly }; }
 function hidePop() { sel = null; pop.hidden = true; }
 // the card beside its point (to the right, or to the left when it does not fit), inside the stage
 function placePop(X, Y) { const sr = stage.getBoundingClientRect(), cr = cv.getBoundingClientRect(), f = cr.width / W, ox = cr.left - sr.left - stage.clientLeft, oy = cr.top - sr.top - stage.clientTop;
@@ -2768,7 +2655,6 @@ mount.addEventListener('click', (e) => {
   else if (b.closest('#atlas-mode')) goView(b.dataset.m);
   else if (b.closest('#atlas-fields')) viewChange(() => { const f = b.dataset.f; if (st.fields.has(f)) st.fields.delete(f); else st.fields.add(f); b.setAttribute('aria-pressed', String(st.fields.has(f))); fieldSum(); if (lnk) { linkBuild(lnk); fitLinked(); } else if (!perScope) fitTo(); resample(); });
   else if (b.id === 'atlas-shuffle') resample();
-  else if (b.id === 'atlas-play') tlPlay();
   else if (b.closest('#atlas-morph')) geoPlay(+b.dataset.t);
   else if (b.closest('#atlas-gview')) geoSetView(b.dataset.v);
   else if (b.closest('#atlas-branches')) viewChange(() => { const k = b.dataset.b; if (st.branches.has(k)) st.branches.delete(k); else st.branches.add(k); b.setAttribute('aria-pressed', String(st.branches.has(k))); resample(); });
@@ -2789,7 +2675,7 @@ mount.addEventListener('click', async (e) => {
   if (e.target.closest('#atlas-forget')) { PF.forgetAll(); ratings = {}; prefVals = {}; cvEmb = null; renderPersonas(); renderPrefs(); renderCv(); computeTaste(); resample(); return; }
   if (e.target.closest('#atlas-save')) { PF.saveProfileFile($('atlas-save-cv').checked); return; }
   const pb = e.target.closest('.pref5 button');
-  if (pb) { const id = pb.closest('[data-p]').dataset.p, v = +pb.dataset.v; prefVals[id] = prefVals[id] === v ? 0 : v; setJ(K.prefs, prefVals); renderPrefs(); computeTaste(); draw(); return; }
+  if (pb) { const id = pb.closest('[data-p]').dataset.p, v = +pb.dataset.v; prefVals[id] = prefVals[id] === v ? 0 : v; PF.setJ(K.prefs, prefVals); renderPrefs(); computeTaste(); draw(); return; }
   if (e.target.closest('#atlas-cv-forget')) { cvEmb = null; try { localStorage.removeItem(K.cv); } catch (x) { /* nothing kept */ } renderCv(); computeTaste(); draw(); return; }
   if (e.target.closest('#atlas-cv-read')) {
     const text = $('atlas-cv-text').value.trim(), stat = $('atlas-cv-status'); if (text.length < 20) { stat.innerHTML = L('Paste a few lines first.', 'Bitte zuerst ein paar Zeilen einfügen.'); return; }
@@ -2798,7 +2684,7 @@ mount.addEventListener('click', async (e) => {
       const { loadModel } = await import('./embed.js');
       const m = await loadModel({ modelUrl: cfg.model_url, cacheName: modelCache(), onProgress: (f) => { stat.textContent = (f < 0.97 ? (isDe() ? 'Lade Modell: ' : 'Loading the model: ') + Math.round(f * 100) + ' %' : (isDe() ? 'Starte …' : 'Starting…')); } });
       stat.textContent = isDe() ? 'Lese …' : 'Reading…'; const v = await m.embed(text, 512);
-      cvEmb = { v: Array.from(v, (x) => Math.round(x * 1e4) / 1e4), on: true }; setJ(K.cv, cvEmb); renderCv(); computeTaste(); draw();
+      cvEmb = { v: Array.from(v, (x) => Math.round(x * 1e4) / 1e4), on: true }; PF.setJ(K.cv, cvEmb); renderCv(); computeTaste(); draw();
     } catch (err) { stat.textContent = (isDe() ? 'Das Modell lässt sich hier nicht starten: ' : 'The model could not start here: ') + (err.message || err); btn.disabled = false; }
   }
 });
@@ -2806,11 +2692,11 @@ mount.addEventListener('change', async (e) => {
   if (e.target.id === 'atlas-cv-file' && e.target.files.length) { const stat = $('atlas-cv-status');
     try { const { fileText } = await import('./pdftext.js'); $('atlas-cv-text').value = await fileText(e.target.files[0]); stat.textContent = isDe() ? 'Gelesen; jetzt mit dem Modell lesen.' : 'Read; now read it with the model.'; }
     catch (err) { stat.textContent = err.message || String(err); } return; }
-  if (e.target.id === 'atlas-load' && e.target.files.length) { try { await PF.loadProfileFile(e.target.files[0]); ratings = loadRatings(); prefVals = getJ(K.prefs, {}); cvEmb = getJ(K.cv, null); renderPersonas(); renderPrefs(); renderCv(); computeTaste(); resample(); $('atlas-status').insertAdjacentHTML('afterbegin', L('Profile loaded. ', 'Profil geladen. ')); } catch (err) { $('atlas-status').textContent = err.message || String(err); } return; }
+  if (e.target.id === 'atlas-load' && e.target.files.length) { try { await PF.loadProfileFile(e.target.files[0]); ratings = loadRatings(); prefVals = PF.getJ(K.prefs, {}); cvEmb = PF.getJ(K.cv, null); renderPersonas(); renderPrefs(); renderCv(); computeTaste(); resample(); $('atlas-status').insertAdjacentHTML('afterbegin', L('Profile loaded. ', 'Profil geladen. ')); } catch (err) { $('atlas-status').textContent = err.message || String(err); } return; }
   if (e.target.id === 'atlas-linked') { if (!e.target.checked) { lnk = null; resample(); } return; }   // on: the next switch of view carries the selection
   if (e.target.id === 'atlas-all') { st.all = e.target.checked; draw(); return; }
-  if (e.target.id === 'atlas-cv-on') { cvEmb.on = e.target.checked; setJ(K.cv, cvEmb); computeTaste(); draw(); }
-  if (e.target.id === 'atlas-taste' || e.target.id === 'atlas-heat') draw();
+  if (e.target.id === 'atlas-cv-on') { cvEmb.on = e.target.checked; PF.setJ(K.cv, cvEmb); computeTaste(); draw(); }
+  if (e.target.id === 'atlas-taste') draw();
 });
 $('atlas-scope').addEventListener('change', (e) => { if (st.mode === 'geo' && geoUni()) { st.scope = +e.target.value; const sc = cfg.scopes[st.scope]; if (sc && GEO.scopes[sc.id]) { geoFetchScope(sc.id); geoFly(geoBoxZ(sc.id), () => resample()); } return; }
   viewChange(() => { st.scope = +e.target.value; const before = layers.roles; layers.roles = roleMapFor(st.scope); if (lnk) linkBuild(lnk);
@@ -2825,8 +2711,7 @@ $('atlas-look').value = VIEWM.mode;
 $('atlas-look').addEventListener('change', (e) => { VIEWM.mode = e.target.value === 'clusters' ? 'clusters' : 'dots'; try { localStorage.setItem(storageKey('atlas-look'), VIEWM.mode); } catch (x) { /* this visit only */ } syncPills(); draw(); });
 $('atlas-cocol').addEventListener('change', () => { geo.colTouched = true; draw(); });   // the geography's company colours: type, domain or hiring
 if (cfg.geomap) { const sl = $('atlas-morph-t'); sl.addEventListener('input', (e) => { geoStop(); geoSetT(+e.target.value); }); sl.addEventListener('pointerdown', () => geoStop()); }
-if (TL) { $('atlas-time').addEventListener('input', (e) => { tlStop(); setScrub(+e.target.value); }); ['pointerdown', 'keydown'].forEach((ev) => $('atlas-time').addEventListener(ev, () => tlStop())); }
-window.addEventListener('storage', () => { ratings = loadRatings(); prefVals = getJ(K.prefs, {}); cvEmb = getJ(K.cv, null); renderPersonas(); renderPrefs(); renderCv(); computeTaste(); draw(); });
+window.addEventListener('storage', () => { ratings = loadRatings(); prefVals = PF.getJ(K.prefs, {}); cvEmb = PF.getJ(K.cv, null); renderPersonas(); renderPrefs(); renderCv(); computeTaste(); draw(); });
 fitOrWhole();
 resample();
 // for scripts (scripts/export_atlas.mjs): the image export and the view switch
@@ -2880,4 +2765,4 @@ mount.addEventListener('change', (e) => { if (e.target && e.target.id === 'atlas
 window.jobcrawlAtlas = { renderImage, setView, zoomRel: (f, cx, cy) => hook.setZoom({ s: (st.fitS || 1) * f, cx: cx ?? st.z.cx, cy: cy ?? st.z.cy }, false), zoomInfo: () => ({ s: st.z.s, fitS: st.fitS, cx: st.z.cx, cy: st.z.cy }), ready: () => ({ rows: rowsReady, vectors: vecReady, place: PA.ready, geo: !!GEO }), 
   ne: () => (PA.ready ? { loaded: [...(PA.M.GEO.neLoaded || [])], drawn: [...PA.ne], log: PA.neLog, stats: PA.D.neStats || null, regions: (PA.M.GEO.regions || []).length, gen: PA.neGen } : null), pills: () => (PILLS.mod ? PILLS.mod.state() : null), pillsApi: () => PILLS.mod, geo: { t: () => geo.t, set: (t) => { geoStop(); geoSetT(t); }, play: (to) => geoPlay(to), loaded: () => !!GEO }, link: () => (lnk ? { from: lnk.from, to: lnk.to, n: lnk.n, lit: lnk.lit, maxShare: lnk.maxShare, sim: !!lnk.sim, picked: !!lnk.picked, empty: lnk.empty, top: lnk.top } : null), lastRender: () => lastRender, view: () => ({ W, H, BW, BH, z: { ...st.z } }),
   lens: () => ({ x: st.lens.x, y: st.lens.y, size: st.size }), inLens: () => inLens(), pointAt: (k) => { const e = lay().ents[k]; return e ? [sx(e.x), sy(e.y)] : null; },
-  timeline: () => (TL ? { steps: TL.steps.length, kind: TL.kind, idx: scrub.idx, tm: scrub.tm, end: TL.end, records: TLN } : null), scrubTo: (i) => { tlStop(); setScrub(i); }, play: () => tlPlay(), heatMean: (c) => heatMeanOf(c), heatOn: (on) => { $('atlas-heat').checked = !!on; draw(); }, layer: () => { const Ly = lay(); return { n: Ly.ents.length, embers: Ly.ents.filter((e) => e.ember).length }; }, heatCells: () => { if (!lastHeat) return null; let mx = 0, big = 0, pos = 0, neg = 0; for (const v of lastHeat.sc) { const m = Math.abs(v); if (m > mx) mx = m; if (m >= 0.05) { big++; if (v > 0) pos++; else neg++; } } return { cells: lastHeat.sc.length, max: +mx.toFixed(3), warm: pos, cool: neg }; } };
+  layer: () => ({ n: lay().ents.length }) };

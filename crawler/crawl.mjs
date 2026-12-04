@@ -338,8 +338,7 @@ function jdCleanup(history, dryRun) {
 // Companies not fetched this cycle keep their previous entries. The classifiers read this file; nothing else depends on it.
 function writeJobMeta(history, seen) {
   const f = pathResolve(OUT_DIR, 'job-meta.json');
-  let prev = {};
-  try { prev = JSON.parse(readFileSync(f, 'utf8')).jobs ?? {}; } catch {}
+  const prev = existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')).jobs ?? {}) : {};
   const jobs = {};
   for (const [url, row] of history) {
     if (row.status !== 'open') continue;
@@ -455,8 +454,7 @@ async function scan() {
   // Probation (relevance.mjs): state per probation company in <data>/probation-state.json. Protected employers (catalogue,
   // industry aggregators, directly tracked non-probation entries) are never gated or pruned. Entries without "probation": true are untouched.
   const PROB_FILE = pathResolve(OUT_DIR, PROB_FILE_NAME);
-  let probation = {};
-  try { if (existsSync(PROB_FILE)) probation = JSON.parse(readFileSync(PROB_FILE, 'utf8')); } catch {}
+  const probation = existsSync(PROB_FILE) ? JSON.parse(readFileSync(PROB_FILE, 'utf8')) : {};
   let probationDirty = false;
   const protectedIdx = makeEmployerIndex([
     ...loadCatalogueNames(CATALOGUE),
@@ -502,8 +500,7 @@ async function scan() {
   let guardState = {};
   try { if (existsSync(GUARD_FILE)) guardState = JSON.parse(readFileSync(GUARD_FILE, 'utf8')); } catch {}
   const HEALTH_FILE = pathResolve(OUT_DIR, 'source-health.json');
-  let health = {};
-  try { if (existsSync(HEALTH_FILE)) health = JSON.parse(readFileSync(HEALTH_FILE, 'utf8')); } catch {}
+  const health = existsSync(HEALTH_FILE) ? JSON.parse(readFileSync(HEALTH_FILE, 'utf8')) : {};
   function noteHealth(name, ok, n) {
     IH?.observe(name, ok, n);
     const h = (health[name] ??= { fails: 0, zero: 0, last_jobs: 0, last_ok: '' });
@@ -537,10 +534,7 @@ async function scan() {
   // Cross-listing index. Fingerprints are of the description body only (the saved file's header is cut off, so a
   // fingerprint read back from disk equals the one taken from the live feed). Cached by URL; v2 because v1 included the header.
   const SIMHASH_CACHE_FILE = pathResolve(OUT_DIR, 'simhash-cache.v2.json');
-  let simHashCache = {};
-  if (existsSync(SIMHASH_CACHE_FILE)) {
-    try { simHashCache = JSON.parse(readFileSync(SIMHASH_CACHE_FILE, 'utf8')); } catch {}
-  }
+  const simHashCache = existsSync(SIMHASH_CACHE_FILE) ? JSON.parse(readFileSync(SIMHASH_CACHE_FILE, 'utf8')) : {};
   let simHashDirty = false;
   const fpOf = (row) => {
     if (simHashCache[row.url]) return simHashCache[row.url];
@@ -1203,10 +1197,8 @@ async function scan() {
   if (simHashDirty) {
     // Drop fingerprints of roles that left the history, and write atomically so an interrupted run cannot leave a torn file.
     for (const url of Object.keys(simHashCache)) if (!history.has(url)) delete simHashCache[url];
-    try {
-      writeFileSync(`${SIMHASH_CACHE_FILE}.tmp`, JSON.stringify(simHashCache) + '\n');
-      renameSync(`${SIMHASH_CACHE_FILE}.tmp`, SIMHASH_CACHE_FILE);
-    } catch {}
+    writeFileSync(`${SIMHASH_CACHE_FILE}.tmp`, JSON.stringify(simHashCache) + '\n');
+    renameSync(`${SIMHASH_CACHE_FILE}.tmp`, SIMHASH_CACHE_FILE);
   }
   // Hand-off for whoever consumes the crawl (e.g. a later build step): what was new in this run.
   writeJobMeta(history, metaSeen);

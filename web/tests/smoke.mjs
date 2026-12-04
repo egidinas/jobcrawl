@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DATA = path.resolve(process.env.SMOKE_DATA || path.join(ROOT, 'demo', 'site'));
+const ALLOW_SKIP = process.argv.includes('--allow-skip');
+const PYTHON = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 const EXPECTED_NOTICE = /model not found/;
 
 // what the data folder holds: the config, and a query taken from its newest role (so any published folder works)
@@ -43,7 +45,7 @@ function loadPlaywright() {
 
 function startServer(data) {
   return new Promise((resolve, reject) => {
-    const child = spawn('python3', [path.join(ROOT, 'scripts', 'serve.py'), '--data', data, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(PYTHON, [path.join(ROOT, 'scripts', 'serve.py'), '--data', data, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const timer = setTimeout(() => { child.kill(); reject(new Error('serve.py did not start')); }, 15000);
     child.stdout.on('data', (d) => {
@@ -57,13 +59,17 @@ function startServer(data) {
 }
 
 async function main() {
+  const skipOrFail = (reason) => {
+    console.log(`smoke: ${ALLOW_SKIP ? 'skipped' : 'FAILED'} (${reason})`);
+    return ALLOW_SKIP ? 0 : 1;
+  };
   const pw = loadPlaywright();
-  if (!pw) { console.log('smoke: skipped (Playwright is not installed; npm i playwright, or make it resolvable from here)'); return 0; }
-  if (!existsSync(DATA)) { console.log(`smoke: skipped (data folder not found: ${DATA}; set SMOKE_DATA)`); return 0; }
+  if (!pw) return skipOrFail('Playwright is not installed; npm i playwright, or make it resolvable from here');
+  if (!existsSync(DATA)) return skipOrFail(`data folder not found: ${DATA}; set SMOKE_DATA`);
   const data = readData(DATA);
-  if (!data) { console.log(`smoke: skipped (${DATA} has no config.json and jobs-index.json: run jobcrawl publish)`); return 0; }
+  if (!data) return skipOrFail(`${DATA} has no config.json and jobs-index.json: run jobcrawl publish`);
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`smoke: skipped (no browser: ${e.message.split('\n')[0]})`); return 0; }
+  try { browser = await pw.chromium.launch(); } catch (e) { return skipOrFail(`no browser: ${e.message.split('\n')[0]}`); }
   const server = await startServer(DATA);
   const failures = [];
   let checks = 0;
