@@ -295,7 +295,7 @@ test('eures: searchBody is the portal request with 50 per page at most, newest f
 });
 
 /** A stubbed backend: `total` vacancies derived from the fixture, served 50 per page; the label endpoint answers `labels`. */
-function stubBackend(total, { labels = {}, labelStatus = 200, repeatPage = null } = {}) {
+function stubBackend(total, { labels = {}, labelStatus = 200, repeatPage = null, shortPage = null } = {}) {
   const base = fixture('eures-search.json').jvs;
   const all = Array.from({ length: total }, (_, i) => ({ ...base[i % base.length], id: `id-${i + 1}`, title: `Role ${i + 1}` }));
   const calls = [];
@@ -306,7 +306,8 @@ function stubBackend(total, { labels = {}, labelStatus = 200, repeatPage = null 
     if (String(url) !== SEARCH) return json({ errorType: 'NOT_FOUND' }, 404);
     if (body.resultsPerPage > 50) return json({ errorType: 'java.lang.IllegalArgumentException', errorMessage: 'Too many results per page were requested' }, 400);
     const page = repeatPage ?? body.page;
-    return json({ numberRecords: total, jvs: all.slice((page - 1) * body.resultsPerPage, page * body.resultsPerPage), facets: {} });
+    const jvs = all.slice((page - 1) * body.resultsPerPage, page * body.resultsPerPage);
+    return json({ numberRecords: total, jvs: page === shortPage ? jvs.slice(0, 38) : jvs, facets: {} });
   });
   return calls;
 }
@@ -356,7 +357,19 @@ test('eures: fetch stops at the cap, at a page the backend repeats, and refuses 
   calls = stubBackend(500, { repeatPage: 1 });   // a backend that ignores `page`
   jobs = await eures.fetch('satellite|de');
   assert.equal(jobs.length, 50, 'the repeated page adds nothing and paging stops');
+  assert.match(jobs.incomplete?.note ?? '', /ended at 50 of numberRecords 500/, 'a repeated page before the total is a partial answer');
   assert.equal(calls.filter((c) => c.url === SEARCH).length, 2);
+  mock.restoreAll();
+
+  calls = stubBackend(120, { shortPage: 2 });   // the backend sends 38 instead of 50 on page 2 while numberRecords says 120
+  jobs = await eures.fetch('satellite|de');
+  assert.equal(jobs.length, 88);
+  assert.ok(jobs.incomplete, 'a short page before numberRecords: partial, nothing is marked gone');
+  mock.restoreAll();
+
+  calls = stubBackend(120);
+  jobs = await eures.fetch('satellite|de');
+  assert.equal(jobs.length, 120); assert.equal(jobs.incomplete, undefined, 'the list read to its total is complete');
   mock.restoreAll();
 
   calls = stubBackend(30, { labelStatus: 503 });

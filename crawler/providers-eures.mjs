@@ -504,6 +504,7 @@ export const eures = {
     const keep = mode === 'EMPLOYER' ? (v) => euresEmployerMatches(keyword, v.employer?.name) : () => true;
     const out = [], seen = new Set(), t0 = Date.now();
     let cut = false;   // the time budget ended the walk: a partial answer, of which crawl.mjs marks nothing gone
+    let total = Infinity;
     for (let page = 1; out.length < cap; page++) {
       if (page > 1 && Date.now() - t0 > (Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs)) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
       const d = await api('/jv-searchengine/public/jv-search/search', searchBody({ keyword, codes, page, extra, mode }));
@@ -520,11 +521,17 @@ export const eures = {
         out.push(euresJob(v, labels));
         if (out.length >= cap) break;
       }
-      const total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
+      total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
       if (!fresh || d.jvs.length < EURES_PAGE_SIZE || out.length >= Math.min(cap, total)) break;
       if (mode === 'EMPLOYER' && !picked.length) break;   // past the exact matches: the rest of the fuzzy result is other employers
     }
     if (cut) Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'time budget ended the walk' }, enumerable: false });
+    // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
+    // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
+    // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
+    else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {
+      Object.defineProperty(out, 'incomplete', { value: { left: 0, note: `the walk ended at ${out.length} of numberRecords ${total} (short or repeated page)` }, enumerable: false });
+    }
     return out;
   },
 };
