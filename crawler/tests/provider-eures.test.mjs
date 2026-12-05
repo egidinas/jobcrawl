@@ -365,6 +365,7 @@ test('eures: fetch stops at the cap, at a page the backend repeats, and refuses 
   jobs = await eures.fetch('satellite|de');
   assert.equal(jobs.length, 88);
   assert.ok(jobs.incomplete, 'a short page before numberRecords: partial, nothing is marked gone');
+  assert.equal(jobs.numberRecords, 120, 'the backend total travels with the answer (the lane stores it)');
   mock.restoreAll();
 
   calls = stubBackend(120);

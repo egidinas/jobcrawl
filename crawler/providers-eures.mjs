@@ -525,6 +525,7 @@ export const eures = {
       if (!fresh || d.jvs.length < EURES_PAGE_SIZE || out.length >= Math.min(cap, total)) break;
       if (mode === 'EMPLOYER' && !picked.length) break;   // past the exact matches: the rest of the fuzzy result is other employers
     }
+    if (Number.isFinite(total)) Object.defineProperty(out, 'numberRecords', { value: total, enumerable: false });   // the backend's total, kept by the lane
     if (cut) Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'time budget ended the walk' }, enumerable: false });
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the

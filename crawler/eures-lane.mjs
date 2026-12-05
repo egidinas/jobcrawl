@@ -60,9 +60,9 @@ for (const { c, age } of queue) {
   try {
     const jobs = await eures.fetch(slug, { ...c, timeout_ms: Math.max(entryTimeoutMs(c), boardMinutes * 60000) });
     const cut = !!jobs.incomplete;
-    writeLaneAnswer(LANE, slug, { name: c.name, slug, at: new Date().toISOString(), n: jobs.length, incomplete: cut, jobs: [...jobs] });
+    writeLaneAnswer(LANE, slug, { name: c.name, slug, at: new Date().toISOString(), n: jobs.length, incomplete: cut, number_records: jobs.numberRecords ?? null, note: jobs.incomplete?.note ?? '', jobs: [...jobs] });
     ok++; jobsTotal += jobs.length; if (cut) partial++;
-    say(`OK   ${c.name}: ${jobs.length} vacancies${cut ? ' (partial: time budget)' : ''} in ${Math.round((Date.now() - b0) / 1000)} s (previous answer ${age === Infinity ? 'none' : `${Math.round(age)} h old`})`);
+    say(`OK   ${c.name}: ${jobs.length} vacancies of numberRecords ${jobs.numberRecords ?? '?'}${cut ? ` (partial: ${jobs.incomplete?.note || 'time budget'})` : ''} in ${Math.round((Date.now() - b0) / 1000)} s (previous answer ${age === Infinity ? 'none' : `${Math.round(age)} h old`})`);
   } catch (e) {
     failed++;
     say(`FAIL ${c.name}: ${String(e.message ?? e).slice(0, 200)} (previous answer kept)`);
