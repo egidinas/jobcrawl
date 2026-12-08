@@ -331,3 +331,9 @@ export const fwNordicCProviders = {
     },
   },
 };
+
+// A SuccessFactors Recruiting Marketing (RMK) career site on a branded host: its pages run the j2w scripts served from rmkcdn
+// (jobs2web, SAP's RMK product). Both signs are required; a page that only mentions SuccessFactors in a link is not the board itself.
+export function isRmkPage(html = '') {
+  return /\bj2w\.[A-Za-z]/.test(html) && /rmkcdn\.successfactors\.com|\/platform\/js\/j2w/i.test(html);
+}

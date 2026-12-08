@@ -46,3 +46,11 @@ test('successfactors RMK: the jobs2web map iframe names the branded board origin
   assert.equal(rmkDomainFromUrl(u), 'https://www.careerprofile.epiroc.com');
   assert.equal(rmkDomainFromUrl('https://example.com/careers'), null);
 });
+
+test('successfactors RMK: a branded career site is recognised by its j2w scripts from rmkcdn, not by a mere link', async () => {
+  const { isRmkPage } = await import('../providers-fw-nordic-c.mjs');
+  const page = '<script src="https://rmkcdn.successfactors.com/84a1/j2w.min.js"></script><script>j2w.init({"locale":"en_US"});</script>';
+  assert.ok(isRmkPage(page));
+  assert.ok(!isRmkPage('<a href="https://career5.successfactors.eu/career?company=x">Jobs</a>'));
+  assert.ok(!isRmkPage('<script>j2w.init({})</script>'));   // no rmkcdn script: not enough
+});

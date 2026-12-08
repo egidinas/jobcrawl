@@ -21,6 +21,13 @@ This file groups the history by period, newest first. The commit log has the det
 - **ats-resolve lists the employer's own careers page**: a careers page whose extractor (`careers-page.mjs`) reads at least 3 postings becomes a `careers_page` entry in the results.
 - **jobs2web RMK map**: a SAP jobs2web (RMK) site now carries the link to its SuccessFactors origin.
 - **ats-resolve exits after writing its results** instead of waiting for open handles.
+- **ats-resolve finds branded SuccessFactors boards** (careers.dachser.com, jobs.tuigroup.com): a page that runs the RMK `j2w` scripts
+  from `rmkcdn` is the board (provider `successfactors`, slug = its origin; `isRmkPage` in `providers-fw-nordic-c.mjs`). The site scan
+  also reads `careers.<domain>` and `jobs.<domain>` and follows careers./jobs. subdomain links first. On a 168-company holdout with
+  hidden known boards (site scan only), a board was found for 38.1% of the companies instead of 25.6% (21 gained, 0 lost); the
+  known board itself for 23.2% instead of 16.7% (SuccessFactors 0 -> 7 of 28).
+- **ats-resolve site-scan cache is versioned** (`SITE_SCAN_VERSION`): misses were cached as `[]` forever, so companies scanned
+  before a detector change were never read again. A version bump drops the cached scans once.
 
 - **Places map: shared borders, finer core, key outlines, lakes** (`jobcrawl/map/geomap.py`, `geo_base.py`, `water.json`, `scripts/build_water_data.py`, tests `tests/test_geomap_borders.py`).
   The shared place module's county file (`levels_l3.json`) is simplified county by county, so neighbouring districts no longer shared border vertices and the

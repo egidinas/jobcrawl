@@ -29,7 +29,7 @@ import { loadProfile, profileDirFromArgs, resolveDataDir } from './profile.mjs';
 import { UA, setUserAgent } from './useragent.mjs';
 import { CAREER_RX, VENDOR_SHELL_LABELS } from './career-words.mjs';
 import { extractJobs } from './careers-page.mjs';
-import { rmkDomainFromUrl } from './providers-fw-nordic-c.mjs';
+import { rmkDomainFromUrl, isRmkPage } from './providers-fw-nordic-c.mjs';
 import { configurePolicy, policyFromProfile, installGuard } from './policy.mjs';
 import { fold, words, LEGAL, GENERIC, stripLegal, stripMore, sigTokens, recKey, acronym, domainOf, domainStem, verify, boardKey, trackedIndex, trackedAs, websiteCandidates, titleMatches } from './resolve-match.mjs';
 
@@ -125,6 +125,11 @@ const jsonOf = (r) => { try { return JSON.parse(r.text); } catch { return null; 
 const CACHE = resolve(DATA, 'ats-resolve-cache.json');
 const cache = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, 'utf8')) : { miss: {}, hit: {}, harvest: null };
 cache.miss ??= {}; cache.hit ??= {}; cache.site ??= {};
+// Site-scan results depend on the detectors. Bump SITE_SCAN_VERSION when the site scan or a detect() learns something new: the cached
+// scans (misses are cached as [] and never expire) are dropped once, so every company's site is read again with the new detectors.
+// v2 (2026-12-09): Nordic careers words, the discovery-round providers, own careers page lists, SuccessFactors RMK markup, careers./jobs. hosts.
+const SITE_SCAN_VERSION = 2;
+if (cache.site_version !== SITE_SCAN_VERSION) { cache.site = {}; cache.site_version = SITE_SCAN_VERSION; }
 function saveCache() { const t = CACHE + '.tmp'; writeFileSync(t, JSON.stringify(cache)); renameSync(t, CACHE); }
 const missFresh = (k) => cache.miss[k] && Date.now() - cache.miss[k] < NEG_TTL_DAYS * 864e5;
 
@@ -458,25 +463,42 @@ function ownList(r, d, url, html) {
   try { jobs = extractJobs(html, url, { own: (h) => h === d || h.endsWith('.' + d) || d.endsWith('.' + h) }).jobs ?? []; } catch { return; }
   if (jobs.length >= OWN_LIST_MIN) r.ownList = { provider: 'careers_page', slug: url, n: 0.5, jobs: jobs.length, titles: jobs.slice(0, 6).map((j) => j.title) };
 }
+// A SuccessFactors Recruiting Marketing (RMK) career site on the employer's own host (careers.dachser.com, jobs.tuigroup.com) names no
+// vendor in its URL; its markup does (the j2w scripts served from rmkcdn). Such a page is the board: provider successfactors, slug =
+// its origin. In the discovery holdout (2026-12-09) 28 of 168 known boards were branded RMK sites and none was found from links alone.
+function rmkPage(r, url, html) {
+  if (!isRmkPage(html)) return false;
+  let origin = '';
+  try { origin = new URL(url).origin; } catch { return false; }
+  const k = `successfactors:${origin.toLowerCase()}`;
+  const e = r.links.get(k) ?? { provider: 'successfactors', slug: origin, n: 0 };
+  e.n++; r.links.set(k, e);
+  return true;
+}
 async function siteScan(r) {
   const k = recKey(r.name);
   if (cache.site[k]) { for (const l of cache.site[k]) r.links.set(`${l.provider}:${String(l.slug).toLowerCase()}`, l); return; }
   const before = r.links.size;
   const found = [];
   for (const d of [...r.domains].slice(0, 2)) {
-    const pages = [`https://${d}`, `https://${d}/careers`, `https://${d}/jobs`, `https://www.${d}/careers`];
+    // careers. / jobs. subdomains are where branded boards (RMK, Teamtailor custom domains) live; a missing host fails at DNS, cheaply
+    const pages = [`https://${d}`, `https://${d}/careers`, `https://${d}/jobs`, `https://www.${d}/careers`, `https://careers.${d}`, `https://jobs.${d}`];
     const hops = new Set();
     for (const u of pages) {
       const p = await req(u);
       if (p.status !== 200) continue;
+      rmkPage(r, p.url || u, p.text);
       for (const m of p.text.matchAll(/(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)\\]*/gi)) link(r, m[0].startsWith('//') ? 'https:' + m[0] : m[0]);
       for (const m of p.text.matchAll(/href="(\/[^"#?]*|https?:\/\/[^"#?]*)"/gi)) if (CAREER_HREF.test(m[1]) && !/\.(png|jpe?g|svg|css|js|pdf|webp)$/i.test(m[1])) hops.add(m[1].startsWith('/') ? `https://${d}${m[1]}` : m[1]);
       if (r.links.size > before) break;
       ownList(r, d, p.url || u, p.text);
     }
-    if (r.links.size === before) for (const h of [...hops].filter((h) => { const dh = domainOf(h); return dh === d || dh.endsWith('.' + d); }).slice(0, 3)) {
+    // own-domain career links, a careers. / jobs. subdomain first (that is where a branded board sits)
+    const sub = (h) => (/^https?:\/\/(?:careers?|jobs?|karriere|jobb)\./i.test(h) ? 0 : 1);
+    if (r.links.size === before) for (const h of [...hops].filter((h) => { const dh = domainOf(h); return dh === d || dh.endsWith('.' + d); }).sort((a, b) => sub(a) - sub(b)).slice(0, 3)) {
       const p = await req(h);
       if (p.status !== 200) continue;
+      rmkPage(r, p.url || h, p.text);
       for (const m of p.text.matchAll(/(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)\\]*/gi)) link(r, m[0].startsWith('//') ? 'https:' + m[0] : m[0]);
       if (r.links.size > before) break;
       ownList(r, d, p.url || h, p.text);
