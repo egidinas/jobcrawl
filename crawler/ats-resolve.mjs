@@ -27,6 +27,9 @@ import { providers, resolve as resolveEntry } from './providers.mjs';
 import { harvestTable } from './providers-extra.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir } from './profile.mjs';
 import { UA, setUserAgent } from './useragent.mjs';
+import { CAREER_RX, VENDOR_SHELL_LABELS } from './career-words.mjs';
+import { extractJobs } from './careers-page.mjs';
+import { rmkDomainFromUrl } from './providers-fw-nordic-c.mjs';
 import { configurePolicy, policyFromProfile, installGuard } from './policy.mjs';
 import { fold, words, LEGAL, GENERIC, stripLegal, stripMore, sigTokens, recKey, acronym, domainOf, domainStem, verify, boardKey, trackedIndex, trackedAs, websiteCandidates, titleMatches } from './resolve-match.mjs';
 
@@ -273,7 +276,9 @@ const d2 = (w) => w.join('-');
 
 // ---------- stage 1: harvest company names + apply links from the space boards ----------
 const ATS_BASE = ['greenhouse', 'ashby', 'lever', 'personio', 'smartrecruiters', 'teamtailor', 'recruitee', 'workable', 'join', 'softgarden', 'bamboohr', 'breezy', 'pinpoint', 'rippling', 'csod', 'workday', 'successfactors', 'umantis', 'avature', 'eightfold', 'oraclecloud',
-  'adp', 'ultipro', 'icims', 'jibe', 'comeet', 'gem', 'deel', 'paylocity', 'zohorecruit', 'odoo', 'jobscore', 'jazzhr', 'lucca', 'onlyfy', 'hrlab', 'factorial'];
+  'adp', 'ultipro', 'icims', 'jibe', 'comeet', 'gem', 'deel', 'paylocity', 'zohorecruit', 'odoo', 'jobscore', 'jazzhr', 'lucca', 'onlyfy', 'hrlab', 'factorial',
+  // [P12] discovery rounds (2026-12-08): Nordic systems and embed widgets the site scan saw but could not name
+  'hrmanager', 'talentech', 'talentlink', 'jobylon_embed', 'dover_slug', 'recman', 'yobber', 'verismo', 'ripplehire'];
 // Vendors from providers-extra.mjs (harvestTable) are detected from apply/careers links too; the table is the single source of host patterns.
 const ATS = [...ATS_BASE, ...harvestTable.map((t) => t.providerId).filter((id) => !ATS_BASE.includes(id) && providers[id])];
 const records = new Map();   // recKey -> { name, domains:Set, sources:Set, links:Map(key->{provider,slug,n}), applyHosts:Set }
@@ -287,7 +292,7 @@ function rec(name, source) {
   return r;
 }
 const AGGREGATOR_HOST = /spacetalent\.org|eurosciencejobs|eurotechjobs|googleapis\.|gstatic\.|linkedin\.|indeed\.|glassdoor\.|spacecapital\.com|getro\.com|space-careers|spaceindividuals|spacejobsearch|google\.|facebook\.|twitter\.|x\.com|xing\.|stepstone|monster\.|jobs\.ch|euroengineerjobs|eurojobsites|euroclimatejobs|browsehappy|applytojob\.com|workday\.com\/?$/i;
-const JUNK_SLUG = new Set(['www', 'app', 'apply', 'jobs', 'careers', 'api', 'static', 'cdn', 'help', 'support']);
+const JUNK_SLUG = new Set([...VENDOR_SHELL_LABELS]);   // career-words.mjs: vendor login / app shells (app., tt., login.) are no tenant
 // ATS vendors the crawler has no provider for: an unresolved company that applies through one is reported as such. Systems that have a
 // provider but need a hand-set slug (branded domain, no slug in the URL) are reported with that provider's name instead; keep this list
 // in step with the registry (2026-11-27: careers-page.com = manatal, Dayforce, Zoho Recruit, Phenom, Radancy and Amazon were listed here
@@ -300,6 +305,9 @@ const UNSUPPORTED = [[/clarityloop|hr\.clarity/i, 'Clarity'],
   [/amazon\.jobs/i, 'Amazon Jobs (supported: provider amazon, query slug set by hand)'], [/github\.io/i, 'own page (github.io)']];
 function link(r, url) {
   if (!r || !url) return;
+  // A branded SuccessFactors RMK board carries no vendor name; its job map iframe (rmk-map-N.jobs2web.com) names the board origin.
+  const rmk = /jobs2web\.com/i.test(url) ? rmkDomainFromUrl(url) : null;
+  if (rmk) { const k = `successfactors:${rmk.toLowerCase()}`; const e = r.links.get(k) ?? { provider: 'successfactors', slug: rmk, n: 0 }; e.n++; r.links.set(k, e); return; }
   for (const [rx, label] of UNSUPPORTED) if (rx.test(url)) r.unsupported = (r.unsupported ?? new Set()).add(label);
   for (const p of ATS) {
     let s = null;
@@ -439,7 +447,17 @@ if (!flag('no-find-website') && !flag('no-site')) {
 }
 
 // Stage 1b: the employer's own site. Its home and careers pages usually embed or link the ATS board, ~4 requests per company.
-const CAREER_HREF = /career|karriere|jobs?\b|stellen|join|work-with|openings/i;
+const CAREER_HREF = CAREER_RX;   // career-words.mjs, Nordic forms included (2026-12-08)
+// No ATS link anywhere: the company's own careers page may list its postings itself. The careers-page extractor (the crawl's own
+// careers_page provider, precision first) must find at least OWN_LIST_MIN postings on one careers page of the company's domain; that
+// page then becomes a careers_page entry. In the [P12] discovery rounds (2026-12) this was the largest group of boards without an ATS.
+const OWN_LIST_MIN = 3;
+function ownList(r, d, url, html) {
+  if (r.ownList || !html || !CAREER_RX.test(new URL(url).pathname)) return;
+  let jobs = [];
+  try { jobs = extractJobs(html, url, { own: (h) => h === d || h.endsWith('.' + d) || d.endsWith('.' + h) }).jobs ?? []; } catch { return; }
+  if (jobs.length >= OWN_LIST_MIN) r.ownList = { provider: 'careers_page', slug: url, n: 0.5, jobs: jobs.length, titles: jobs.slice(0, 6).map((j) => j.title) };
+}
 async function siteScan(r) {
   const k = recKey(r.name);
   if (cache.site[k]) { for (const l of cache.site[k]) r.links.set(`${l.provider}:${String(l.slug).toLowerCase()}`, l); return; }
@@ -454,15 +472,18 @@ async function siteScan(r) {
       for (const m of p.text.matchAll(/(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)\\]*/gi)) link(r, m[0].startsWith('//') ? 'https:' + m[0] : m[0]);
       for (const m of p.text.matchAll(/href="(\/[^"#?]*|https?:\/\/[^"#?]*)"/gi)) if (CAREER_HREF.test(m[1]) && !/\.(png|jpe?g|svg|css|js|pdf|webp)$/i.test(m[1])) hops.add(m[1].startsWith('/') ? `https://${d}${m[1]}` : m[1]);
       if (r.links.size > before) break;
+      ownList(r, d, p.url || u, p.text);
     }
     if (r.links.size === before) for (const h of [...hops].filter((h) => { const dh = domainOf(h); return dh === d || dh.endsWith('.' + d); }).slice(0, 3)) {
       const p = await req(h);
       if (p.status !== 200) continue;
       for (const m of p.text.matchAll(/(?:https?:)?\/\/[\w.-]+\.[a-z]{2,}[^\s"'<>)\\]*/gi)) link(r, m[0].startsWith('//') ? 'https:' + m[0] : m[0]);
       if (r.links.size > before) break;
+      ownList(r, d, p.url || h, p.text);
     }
     if (r.links.size > before) break;
   }
+  if (r.links.size === before && r.ownList) r.links.set(`careers_page:${r.ownList.slug.toLowerCase()}`, r.ownList);
   for (const l of r.links.values()) found.push(l);
   cache.site[k] = found.length ? found : [{ none: true, provider: 'none', slug: '' }];
   if (!found.length) cache.site[k] = [];
@@ -488,7 +509,10 @@ for (const r of records.values()) {
     const bk = boardKey(best.provider, best.slug);
     if (known.has(bk)) { tracked++; trackedRows.push({ name: r.name, status: 'tracked', provider: best.provider, slug: best.slug, jobs: '', board_name: '', tier: 0, sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: `board already tracked as "${TRACKED.boards.get(bk) ?? '?'}" (provider + slug)`, sample: '', entry: null }); continue; }
     linked++;
-    const o = { name: r.name, status: 'link', provider: best.provider, slug: best.slug, jobs: '', board_name: '', tier: 0, sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '', note: r.viaSite ? 'found on the careers page' : `apply links: ${best.n}`, sample: '', entry: { name: r.name, provider: best.provider, slug: best.slug, enabled: true } };
+    const own = best.provider === 'careers_page';   // the company's own careers page lists its postings (no ATS)
+    const o = { name: r.name, status: 'link', provider: best.provider, slug: best.slug, jobs: own ? best.jobs ?? '' : '', board_name: '', tier: 0, sources: [...r.sources].join(','), domain: [...r.domains][0] ?? '',
+      note: own ? `own careers page lists ${best.jobs} postings (no ATS)` : r.viaSite ? 'found on the careers page' : `apply links: ${best.n}`, sample: own ? (best.titles ?? []).slice(0, 3).join(' | ') : '',
+      entry: { name: r.name, provider: best.provider, slug: best.slug, ...(own ? { careers_url: best.slug } : {}), enabled: true } };
     out.push(o); linkRows.push(o);
     continue;
   }
@@ -497,7 +521,7 @@ for (const r of records.values()) {
 console.log(`${records.size} companies: ${tracked} already tracked, ${linked} resolved from apply links, ${todo.length} to fuzz`);
 
 // Providers whose full fetch is cheap enough to double as a liveness check.
-const LIGHT = new Set(['adp', 'ultipro', 'icims', 'jibe', 'comeet', 'gem', 'deel', 'paylocity', 'zohorecruit', 'odoo', 'jobscore', 'jazzhr', 'rippling', 'factorial']);
+const LIGHT = new Set(['careers_page', 'hrmanager', 'talentech', 'talentlink', 'jobylon_embed', 'dover_slug', 'yobber', 'verismo', 'adp', 'ultipro', 'icims', 'jibe', 'comeet', 'gem', 'deel', 'paylocity', 'zohorecruit', 'odoo', 'jobscore', 'jazzhr', 'rippling', 'factorial']);
 // Link-resolved boards: confirm they are alive and count their jobs where a cheap probe exists.
 await pool(linkRows, 12, async (o) => {
   const probe = PROBES[o.provider] ?? (LIGHT.has(o.provider) ? async (slug) => {
@@ -570,3 +594,6 @@ writeFileSync(resolve(REVIEW, `ats_resolve_${LABEL}.json`), JSON.stringify(out, 
 const count = (s) => out.filter((o) => o.status === s).length;
 console.log(`\nresolved by link: ${count('link')} | verified by fuzz: ${count('verified')} | plausible: ${count('plausible')} | name-mismatch (rejected): ${count('name-mismatch')} | unresolved: ${count('unresolved')} | already tracked: ${trackedRows.length}`);
 console.log(`${stats.requests} requests, ${stats.rate} rate-limited, ${stats.transient} inconclusive probes (not cached), network errors: ${JSON.stringify(stats.errs)}. Review ${resolve(REVIEW, `ats_resolve_${LABEL}.csv`)}, then paste the wanted "entry" objects from the .json into ${PROFILE.companiesFile}.`);
+// Everything is written: end here. Open keep-alive sockets and timers kept the process alive for minutes after the results were on
+// disk (seen in the [P12] discovery rounds, 2026-12-08), so a caller waiting for the exit hung.
+process.exit(0);

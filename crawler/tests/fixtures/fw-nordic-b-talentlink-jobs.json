@@ -1,0 +1,79 @@
+{
+ "globals": {
+  "jobsCount": 115,
+  "typeDescriptor": {
+   "COUNTRYLABEL": "String",
+   "siteLangauge": "String",
+   "POSTINGTIMEZONE": "String",
+   "jobTitle": "String",
+   "language": "String",
+   "SLOCATION": "String",
+   "SLOVLIST2": "String",
+   "SLOVLIST1": "String",
+   "applicationUrl": "String",
+   "sJobTitle": "String",
+   "id": "Long",
+   "jobNumber": "String",
+   "WorkMode": "ArrayList"
+  },
+  "selectedSearchCriteria": []
+ },
+ "jobs": [
+  {
+   "customFields": [
+    {
+     "title": "About the Role",
+     "content": "<p>trimmed</p>"
+    }
+   ],
+   "jobFields": {
+    "COUNTRYLABEL": "United States",
+    "SLOVLIST2": "MGS",
+    "SLOVLIST1": "FINANCE",
+    "sJobTitle": "Finance Manager",
+    "SLOCATION": "Maple Grove",
+    "id": 12843,
+    "siteLangauge": "IT",
+    "language": "UK",
+    "jobNumber": "CGS13629",
+    "jobTitle": "Finance Manager",
+    "externalJobNumber": null,
+    "applicationUrl": "https://emea3.recruitmentplatform.com/apply-app/pages/application-form?jobId=Q4GFK026203F3VBQB7VV4F6SL-12843&langCode=en_GB",
+    "strapLine": null,
+    "POSTINGTIMEZONE": "Europe/Paris",
+    "logoUrl": null,
+    "logoAltText": null,
+    "WorkMode": []
+   },
+   "id": 12843
+  },
+  {
+   "customFields": [
+    {
+     "title": "About the Role",
+     "content": "<p>trimmed</p>"
+    }
+   ],
+   "jobFields": {
+    "COUNTRYLABEL": "United States",
+    "SLOVLIST2": "MGS",
+    "SLOVLIST1": "OPERATIONS",
+    "sJobTitle": "Continuous Improvement Specialist",
+    "SLOCATION": "Maple Grove",
+    "id": 12842,
+    "siteLangauge": "IT",
+    "language": "UK",
+    "jobNumber": "CGS13707",
+    "jobTitle": "Continuous Improvement Specialist",
+    "externalJobNumber": null,
+    "applicationUrl": "https://emea3.recruitmentplatform.com/apply-app/pages/application-form?jobId=Q4GFK026203F3VBQB7VV4F6SL-12842&langCode=en_GB",
+    "strapLine": null,
+    "POSTINGTIMEZONE": "Europe/Paris",
+    "logoUrl": null,
+    "logoAltText": null,
+    "WorkMode": []
+   },
+   "id": 12842
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "CustomerAlias": "olofsfors_tr",
+ "CustomerName": "Olofsfors Aktiebolag",
+ "TransactionStatus": {
+  "Description": "The operation completed successfully.",
+  "StatusCode": 0
+ },
+ "Items": [
+  {
+   "AdvertisementUrl": "https://candidate.hr-manager.net/ApplicationInit.aspx?cid=2954&ProjectId=143586&DepartmentId=18957&MediaId=5",
+   "ApplicationDue": "/Date(1835477999000+0100)/",
+   "Created": "/Date(1722941325000+0200)/",
+   "Department": {
+    "Id": 18957,
+    "Name": "Olofsfors AB"
+   },
+   "Id": 143586,
+   "Name": "Intresseanmälan Examensarbete",
+   "ProjectType": "OpenApplication",
+   "Published": "/Date(1786524875000+0200)/",
+   "LastUpdated": "/Date(1786525002000+0200)/",
+   "WorkPlace": "",
+   "WorkHours": "0"
+  },
+  {
+   "AdvertisementUrl": "https://candidate.hr-manager.net/ApplicationInit.aspx?cid=2954&ProjectId=143602&DepartmentId=18956&MediaId=5",
+   "ApplicationDue": "/Date(1798757999000+0100)/",
+   "Created": "/Date(1763565075000+0100)/",
+   "Department": {
+    "Id": 18956,
+    "Name": "Olofsfors AB"
+   },
+   "Id": 143602,
+   "Name": "Intresseanmälan för arbeten på Olofsfors",
+   "ProjectType": "OpenApplication",
+   "Published": "/Date(1763568925000+0100)/",
+   "LastUpdated": "/Date(1770140491000+0100)/",
+   "WorkPlace": "",
+   "WorkHours": "0"
+  },
+  {
+   "AdvertisementUrl": "https://candidate.hr-manager.net/ApplicationInit.aspx?cid=2954&ProjectId=143588&DepartmentId=18957&MediaId=5",
+   "ApplicationDue": "/Date(1798757999000+0100)/",
+   "Created": "/Date(1727253990000+0200)/",
+   "Department": {
+    "Id": 18957,
+    "Name": "Olofsfors AB"
+   },
+   "Id": 143588,
+   "Name": "Intresseanmälan prao/praktik",
+   "ProjectType": "OpenApplication",
+   "Published": "/Date(1770140413000+0100)/",
+   "LastUpdated": "/Date(1770140365000+0100)/",
+   "WorkPlace": "",
+   "WorkHours": "0"
+  }
+ ]
+}

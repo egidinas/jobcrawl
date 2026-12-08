@@ -5,6 +5,23 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Nine providers from the Nordic/German engineering-employer discovery rounds (2026-12)** (`crawler/providers-fw-nordic-a.mjs`, `-b.mjs`, `-c.mjs`; fixtures in `crawler/tests/fixtures/fw-nordic-*`; registry 129 -> 138, one fingerprint row each, `talentlink` moves from reader-less to a provider):
+  - `hrmanager`: HR Manager (hr-manager.net) JobPortal API `PositionList/json`; slug = customer alias (`olofsfors_tr`), also read from `?customer=` on a `/vacancies/` link.
+  - `talentech`: Talentech career sites; slug = board path on jobs.talentech.com (`elcarenordic`) or `feed:<tenant-uuid>[:<domain-uuid>]` for the careersites-api feed.
+  - `talentlink`: Lumesse TalentLink front-office REST (guest login); slug = `<host>.recruitmentplatform.com|<SITEID>` (`emea3.recruitmentplatform.com|Q4GFK026203F3VBQB7VV4F6SL`), or a tenant `index.html` URL.
+  - `dover_slug`: Dover careers pages by company slug (`jobs.dover.com/<slug>`, `app.dover.com/jobs/<slug>`; `avigna`), through the slug-to-board-id lookup.
+  - `jobylon_embed`: Jobylon embed widget (cdn.jobylon.com embed script, emp.jobylon.com); slug = `companies/<n>` or `company-groups/<n>` (`companies/3156`).
+  - `recman`: Recman career sites via sitemap plus one page per job (`max_jobs` caps the requests); slug = host (`mkmanning.recman.io`).
+  - `yobber`: Yobber (Sweden) company boards through the public client config of the site; slug = company slug (`ica-maxi-stormarknad-lulea`).
+  - `verismo`: Verismo (Croatia) `/jobs` list page; slug = subdomain (`rmsswe`).
+  - `ripplehire`: RippleHire career sites; slug = `<tenant>:<token>` (`ltimindtree:xviyQvbnyYZdGtozXoNm`, `max_pages` caps the read).
+  Fixtures: recorded for hrmanager, talentech, jobylon_embed, recman, yobber, ripplehire; synthetic (robots.txt disallows the endpoint) for talentlink, dover_slug, verismo.
+- **Teamtailor detection fix**: the login hosts `app.teamtailor.com` and `tt.teamtailor.com` are no tenant and no longer resolve to a Teamtailor board slug.
+- **Shared careers words with Nordic forms** (`crawler/career-words.mjs`): one list (karriär, ledige tjänster, rekruttering, jobb, stillinger, ...) used by `ats-resolve`'s site scan and by `careers-page.mjs`.
+- **ats-resolve lists the employer's own careers page**: a careers page whose extractor (`careers-page.mjs`) reads at least 3 postings becomes a `careers_page` entry in the results.
+- **jobs2web RMK map**: a SAP jobs2web (RMK) site now carries the link to its SuccessFactors origin.
+- **ats-resolve exits after writing its results** instead of waiting for open handles.
+
 - **Places map: shared borders, finer core, key outlines, lakes** (`jobcrawl/map/geomap.py`, `geo_base.py`, `water.json`, `scripts/build_water_data.py`, tests `tests/test_geomap_borders.py`).
   The shared place module's county file (`levels_l3.json`) is simplified county by county, so neighbouring districts no longer shared border vertices and the
   map showed thin wedges between them (the overlay counties were additionally simplified ring by ring). Counties now come from the BKG's VG250 outlines

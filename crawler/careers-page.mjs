@@ -19,6 +19,7 @@
 // a page without that yields no list ({ jobs: [] }), never navigation or product links.
 import { parseTree, nodeText, titleScore, isRoleTitle, hasGenderMarker, jobArrays, JOB_URL_TOKENS, textOf, decode, regDomain, hostOf } from './profiler/detect.mjs';
 import { jobsFromJsonLd } from './providers-generic.mjs';
+import { CAREER_RX } from './career-words.mjs';
 
 export const METHODS = ['jsonld', 'microdata', 'embedded', 'links', 'headings'];
 
@@ -42,7 +43,7 @@ export const OPEN_POSITIONS = new RegExp([
 // Not a posting: an open application, a talent pool, an alert sign-up.
 export const SPONTANEOUS = /initiativ(?:bewerbung|e)|spontan(?:bewerbung|eous)|unsolicited|open application|speculative application|candidature libre|general application|candidatur[ae] spontan|spontaneous|candidature spontanée|candidatura espontánea|spontánní|spontaan|open sollicitatie|spontanansøgning|talent ?pool|job ?alert|stellenalarm/i;
 const NO_OPENINGS = /(?:derzeit|aktuell|momentan|zur zeit|zurzeit)\s+(?:haben wir\s+)?(?:leider\s+)?keine\s+(?:offenen|vakanten|freien|ausgeschriebenen)?\s*(?:stellen|positionen|vakanzen|stellenangebote|jobs)|keine (?:offenen|vakanten) stellen|(?:no|not any) (?:open |current )?(?:positions|vacancies|openings|jobs)(?: available)?(?: at the moment| currently| right now)?|don[’']t have any open (?:positions|roles)|currently no (?:open )?(?:positions|vacancies|openings)|aucune offre|aucun poste|nessuna posizione aperta|no hay (?:ofertas|vacantes)/i;
-const CAREER_URL = /karriere|career|jobs?(?:[/._-]|$)|stellen|vacanc|vacature|emploi|carriere|carrera|empleo|lavora|kariera|cariere|volna-mista|pozice|stilling|werken-bij|join-?us|recrut/i;
+const CAREER_URL = CAREER_RX;   // career-words.mjs (shared with ats-resolve's site scan; Nordic forms since 2026-12-08)
 const CHROME = /(?:^|[\s_-])(?:nav|navbar|navigation|menu|megamenu|header|footer|breadcrumbs?|cookie|consent|sidebar|social|share|language|lang-switch|skip|offcanvas|mobile-menu)(?:$|[\s_-])/i;
 const CHROME_TAGS = new Set(['nav', 'header', 'footer', 'aside', 'form', 'select', 'button']);
 const HEADING = /^h[1-6]$/;

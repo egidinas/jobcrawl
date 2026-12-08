@@ -149,7 +149,6 @@
     {"provider":null,"platform":"talention","kind":"ats","hosts":["talention\\.(?:de|com)$"],"url":[],"cname":["talention"],"html":{"markup":["talention"]},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"jobbase","kind":"ats","hosts":["jobbase\\.io$"],"url":[],"cname":["jobbase"],"html":{"markup":["jobbase\\.io"]},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"mhm","kind":"ats","hosts":["\\.mhm-hr\\.de$","mhm-portal"],"url":[],"cname":["mhm"],"html":{"markup":["mhm-portal","mhm-hr\\.de"]},"headers":[],"api":[],"slug":[]},
-    {"provider":null,"platform":"talentlink","kind":"ats","hosts":["lumessetalentlink\\.com$","\\.lumesse\\.com$"],"url":[],"cname":["lumesse"],"html":{"markup":["lumessetalentlink","TalentLink"]},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"welcometothejungle","kind":"ats","hosts":["welcometothejungle\\.com$","welcomekit\\.co$"],"url":[],"cname":[],"html":{"markup":["welcomekit\\.co","wttj-"]},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"kenjo","kind":"ats","hosts":["kenjo\\.io$"],"url":[],"cname":["kenjo"],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"coveto","kind":"ats","hosts":["coveto\\.de$"],"url":[],"cname":["coveto"],"html":{"markup":["coveto"]},"headers":[],"api":[],"slug":[]},
@@ -161,6 +160,15 @@
     {"provider":null,"platform":"bizneo","kind":"ats","hosts":["bizneohr\\.com$"],"url":[],"cname":["bizneo"],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"taleez","kind":"ats","hosts":["taleez\\.com$"],"url":[],"cname":["taleez"],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"viterbit","kind":"ats","hosts":["viterbit\\.(?:site|com)$"],"url":[],"cname":["viterbit"],"html":{},"headers":[],"api":[],"slug":[]},
-    {"provider":null,"platform":"sage-hr","kind":"ats","hosts":["talent\\.sage\\.hr$","\\.sage\\.hr$"],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]}
+    {"provider":null,"platform":"sage-hr","kind":"ats","hosts":["talent\\.sage\\.hr$","\\.sage\\.hr$"],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
+    {"provider":"talentlink","kind":"ats","hosts":[".recruitmentplatform.com$","lumessetalentlink.com$",".lumesse.com$"],"url":["([w-]+.recruitmentplatform.com)/(?:syndicated|apply-app)/"],"cname":["lumesse","recruitmentplatform"],"html":{"markup":["lumessetalentlink","TalentLink","recruitmentplatform.com"]},"headers":[],"api":["https://{slug}/fo/rest/jobs"],"slug":[{"from":"detect"}]},
+    {"provider":"hrmanager","kind":"ats","hosts":[".hr-manager.net$"],"url":["/JobPortal.svc/([w.-]{2,60})/(?:PositionList|Position)","[?&]customer=([w.-]{2,60})"],"cname":["hr-manager"],"html":{"markup":["hr-manager.net"]},"headers":[],"api":["https://api.hr-manager.net/JobPortal.svc/{slug}/PositionList/json/"],"slug":[{"from":"detect"}]},
+    {"provider":"talentech","kind":"ats","hosts":["^jobs.talentech.com$","^careersites-api.talentech.io$"],"url":["jobs.talentech.com/([w-]{2,80})","careersites-api.talentech.io/feed/"],"cname":["talentech"],"html":{"markup":["careersites-api.talentech.io"]},"headers":[],"api":["https://careersites-api.talentech.io/feed/{slug}"],"slug":[{"from":"detect"}]},
+    {"provider":"dover_slug","kind":"ats","hosts":["^jobs.dover.com$","^app.dover.com$"],"url":["jobs.dover.com/([w-]+)","app.dover.com/jobs/([w-]+)"],"cname":[],"html":{},"headers":[],"api":["https://app.dover.com/api/v1/careers-page-slug/{slug}"],"slug":[{"from":"detect"}]},
+    {"provider":"jobylon_embed","kind":"ats","hosts":["^cdn.jobylon.com$","^emp.jobylon.com$"],"url":["cdn.jobylon.com/jobs/(?:companies|company-groups)/d+/embed/","emp.jobylon.com/(?:companies|company-groups)/d+"],"cname":[],"html":{"script_src":["cdn.jobylon.com/jobs/(?:companies|company-groups)/d+/embed/"]},"headers":[],"api":[],"slug":[{"from":"detect"}]},
+    {"provider":"recman","kind":"ats","hosts":[".recman.(?:io|no|page)$"],"url":["[w-]+.recman.(?:io|no|page)"],"cname":["recman"],"html":{"markup":["recman.(?:io|no|page)"]},"headers":[],"api":["https://{slug}/sitemap.xml"],"slug":[{"from":"detect"}]},
+    {"provider":"yobber","kind":"ats","hosts":["^(?:nya.|www.)?yobber.se$"],"url":["yobber.se/([a-z0-9][a-z0-9-]*)"],"cname":[],"html":{"markup":["yobber.se"]},"headers":[],"api":[],"slug":[{"from":"detect"}]},
+    {"provider":"verismo","kind":"ats","hosts":[".verismo.hr$"],"url":["([a-z0-9][a-z0-9-]*).verismo.hr"],"cname":["verismo"],"html":{"markup":["verismo.hr"]},"headers":[],"api":["https://{slug}.verismo.hr/jobs"],"slug":[{"from":"detect"}]},
+    {"provider":"ripplehire","kind":"ats","hosts":[".ripplehire.com$"],"url":["([a-z0-9][a-z0-9-]*).ripplehire.com/[^?#]*?[^#]*token="],"cname":["ripplehire"],"html":{"markup":["ripplehire.com"]},"headers":[],"api":[],"slug":[{"from":"detect"}]}
   ]
 }

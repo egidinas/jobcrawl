@@ -77,7 +77,7 @@ save, the 3-day sweep, description retention) and the triage of listed roles.
   shadow plus ledger from the four API families (Ashby, Lever, Personio, Teamtailor) and Greenhouse to the rest, family by family;
   split `providers*.mjs` into one file per provider behind shims (deferred until the own path is the only reader); document the provider
   status (healthy, flaky, degraded) from a nightly live smoke.
-* **Done when:** each of the 129 providers has (a) a fixture test that includes the unreadable-board-throws case; (b) a parity verdict
+* **Done when:** each of the 138 providers has (a) a fixture test that includes the unreadable-board-throws case; (b) a parity verdict
   `pass` in the ledger on at least one real board (or an explicit exemption: an API-key source, or a provider no deployed employer uses), recorded in the provider table;
   (c) a nightly smoke that reads one public board per provider and promotes or demotes its status automatically.
 * **Status:** done for 1.0 (30 Nov 2026). (a): all 127 providers have a fixture tape read through `core/run-board.mjs` and a maintenance-page case that must fail

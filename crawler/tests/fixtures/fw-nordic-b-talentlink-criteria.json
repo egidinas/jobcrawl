@@ -1,0 +1,69 @@
+{
+ "LOV57": {
+  "items": [
+   {
+    "value": 10028,
+    "lovValue": "Internships",
+    "label": "Internships"
+   },
+   {
+    "value": 10029,
+    "lovValue": "Young Professional Program",
+    "label": "Young Professional Program"
+   }
+  ],
+  "lovId": 10027,
+  "lovName": "Professional Category",
+  "dynamicFilter": false
+ },
+ "COUN": {
+  "items": [
+   {
+    "value": 1108,
+    "lovValue": "Afghanistan",
+    "label": "Afghanistan"
+   },
+   {
+    "value": 1109,
+    "lovValue": "Albania",
+    "label": "Albania"
+   }
+  ],
+  "lovName": "Country",
+  "dynamicFilter": false
+ },
+ "LOV2": {
+  "items": [
+   {
+    "value": 6894,
+    "lovValue": "ACMA",
+    "label": "ACMA"
+   },
+   {
+    "value": 25528,
+    "lovValue": "AMC",
+    "label": "AMC"
+   }
+  ],
+  "lovId": 6892,
+  "lovName": "Company",
+  "dynamicFilter": false
+ },
+ "LOV1": {
+  "items": [
+   {
+    "value": 24788,
+    "lovValue": "AUDIT",
+    "label": "AUDIT"
+   },
+   {
+    "value": 24749,
+    "lovValue": "COMMUNICATIONS",
+    "label": "COMMUNICATIONS"
+   }
+  ],
+  "lovId": 6882,
+  "lovName": "Job Family",
+  "dynamicFilter": false
+ }
+}

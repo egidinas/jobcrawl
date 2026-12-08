@@ -2,6 +2,7 @@
 // and returns [{ title, url, location, department, postedAt }]. No auth, no scraping of
 // logged-in pages; only the public JSON/XML/RSS feeds the ATS vendors expose.
 
+import { VENDOR_SHELL_LABELS } from './career-words.mjs';
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -9,6 +10,9 @@ import { gunzipSync } from 'node:zlib';
 import { extraProviders } from './providers-extra.mjs';
 import { researchProviders } from './providers-research.mjs';
 import { genericProviders } from './providers-generic.mjs';
+import { fwNordicAProviders } from './providers-fw-nordic-a.mjs';
+import { fwNordicBProviders } from './providers-fw-nordic-b.mjs';
+import { fwNordicCProviders } from './providers-fw-nordic-c.mjs';
 import { usajobsDetect, usajobsFetch } from './providers-usajobs.mjs';
 import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
@@ -648,7 +652,8 @@ export const providers = {
       if (/careers\.open-cosmos\.com/i.test(u)) return 'https://careers.open-cosmos.com';
       const own = u.match(/^(https?:\/\/[\w.-]+)\/jobs\/\d{6,}-[\w-]+/i)?.[1];
       if (own && !/teamtailor\.com/i.test(own)) return own;
-      return u.match(/([\w-]+)\.teamtailor\.com/)?.[1];
+      const sub = u.match(/([\w-]+)\.teamtailor\.com/)?.[1];
+      return sub && !VENDOR_SHELL_LABELS.has(sub.toLowerCase()) ? sub : undefined;   // app. / tt. are login shells, no tenant
     },
     async fetch(slug) {
       const base = slug.startsWith('http') ? slug.replace(/\/jobs\.rss$/, '').replace(/\/+$/, '') : `https://${slug}.teamtailor.com`;
@@ -3302,6 +3307,9 @@ for (const [id, p] of Object.entries(extraProviders)) if (!(id in providers)) pr
 for (const [id, p] of Object.entries(researchProviders)) if (!(id in providers)) providers[id] = p;
 // Config-driven boards (providers-generic.mjs: paginated_list, jsonld_direct), same rule.
 for (const [id, p] of Object.entries(genericProviders)) if (!(id in providers)) providers[id] = p;
+// Nordic and embed-widget systems found in the [P12] discovery rounds (2026-12-08): hrmanager, talentech (providers-fw-nordic-a.mjs),
+// talentlink, dover_slug, jobylon_embed (-b), recman, yobber, verismo, ripplehire (-c). Same rule: appended, never overriding.
+for (const src of [fwNordicAProviders, fwNordicBProviders, fwNordicCProviders]) for (const [id, p] of Object.entries(src)) if (!(id in providers)) providers[id] = p;
 // USAJOBS Search API (providers-usajobs.mjs; key from the environment). Registered from its hoisted functions, not its `usajobs` object:
 // that module imports plain() and metaOf() from here, and function declarations exist before either module runs, so the cycle is safe.
 providers.usajobs = { detect: usajobsDetect, fetch: usajobsFetch };

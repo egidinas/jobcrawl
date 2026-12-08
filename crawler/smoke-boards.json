@@ -462,6 +462,13 @@
     ]
    }
   },
+  "hrmanager": {
+   "board": {
+    "name": "Olofsfors",
+    "slug": "olofsfors_tr",
+    "provider": "hrmanager"
+   }
+  },
   "hrmdirect": {
    "exempt": "no public board with postings found (checked 2026-11-29)"
   },
@@ -551,6 +558,13 @@
     "slug": "https://www.greencargo.com/karriar/lediga-jobb",
     "probation": true,
     "interval_hours": 24
+   }
+  },
+  "jobylon_embed": {
+   "board": {
+    "name": "Jobylon 3156",
+    "slug": "companies/3156",
+    "provider": "jobylon_embed"
    }
   },
   "join": {
@@ -820,6 +834,14 @@
     "interval_hours": 24
    }
   },
+  "recman": {
+   "board": {
+    "name": "MK Manning",
+    "slug": "mkmanning.recman.io",
+    "max_jobs": 5,
+    "provider": "recman"
+   }
+  },
   "recruitee": {
    "board": {
     "name": "Advanced",
@@ -842,6 +864,14 @@
   },
   "rheinmetall": {
    "exempt": "answer larger than 14 MB (over the recorder byte cap); a minimal synthetic page stands in (checked 2026-11-29)"
+  },
+  "ripplehire": {
+   "board": {
+    "name": "LTIMindtree",
+    "slug": "ltimindtree:xviyQvbnyYZdGtozXoNm",
+    "max_pages": 1,
+    "provider": "ripplehire"
+   }
   },
   "rippling": {
    "board": {
@@ -927,6 +957,13 @@
   },
   "sybilla": {
    "exempt": "board now lists no postings (checked 2026-11-29)"
+  },
+  "talentech": {
+   "board": {
+    "name": "Elcare",
+    "slug": "elcarenordic",
+    "provider": "talentech"
+   }
   },
   "talentsoft": {
    "board": {
@@ -1071,6 +1108,13 @@
     "name": "Jimmy John's",
     "careers_url": "https://www.workstream.us/j/0d53fcf1/jimmy-johns",
     "provider": "workstream"
+   }
+  },
+  "yobber": {
+   "board": {
+    "name": "ICA Maxi Lulea",
+    "slug": "ica-maxi-stormarknad-lulea",
+    "provider": "yobber"
    }
   },
   "zohorecruit": {

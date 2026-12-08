@@ -1,0 +1,28 @@
+{
+ "startJobIndex": 0,
+ "maxJobSize": 50,
+ "totalJobCount": 1453,
+ "errorStatus": "success",
+ "jobVoList": [
+  {
+   "jobSeq": "913295",
+   "jobTitle": "Kofax Application Support Specialist",
+   "jobLocation": "United States",
+   "locations": "Atlanta - Georgia - USA",
+   "jobReqExp": "7 - 11 Years",
+   "jobCode": "1511734",
+   "bussinessUnit": null,
+   "jobPostingDate": null
+  },
+  {
+   "jobSeq": "913294",
+   "jobTitle": "Overseas Contractor",
+   "jobLocation": "United States",
+   "locations": "Atlanta - Georgia - USA",
+   "jobReqExp": "6 - 11 Years",
+   "jobCode": "1511733",
+   "bussinessUnit": null,
+   "jobPostingDate": null
+  }
+ ]
+}
