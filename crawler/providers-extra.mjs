@@ -1307,7 +1307,11 @@ fhDefs.push(
       st.seen ??= new Set();
       const fresh = jobs.filter((j) => !st.seen.has(j.id));
       for (const j of fresh) st.seen.add(j.id);
-      st.dups = fresh.length ? 0 : (st.dups ?? 0) + 1;
+      // A seen-only page counts toward the end only when it repeats the page before it (the source's repeated last page);
+      // a different seen-only page is overlap from a changing list.
+      const sig = jobs.map((j) => j.id).join(',');
+      st.dups = fresh.length ? 0 : (sig === st.sig ? (st.dups ?? 0) + 1 : 0);
+      st.sig = sig;
       return { jobs: fresh, more: jobs.length > 0 && st.dups < 2 && /searchResults\?next&(?:amp;)?rowFrom=/.test(html) };
     },
   },

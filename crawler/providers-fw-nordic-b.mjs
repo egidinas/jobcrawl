@@ -260,6 +260,8 @@ export function parseJobylonEmbed(html) {
   // The container must be an array assignment: `= null` is a changed payload, not an empty board.
   if (!/^\s*=\s*\[/.test(html.slice(start + "JBL.embed_v2['jobs']".length, start + 64))) throw new Error('jobylon_embed: the job list is not an array assignment (payload changed?)');
   const end = html.indexOf('];', start);
+  // ...and it must be closed: an unterminated array is a truncated or changed page, not an empty board.
+  if (end < 0) throw new Error('jobylon_embed: the job list is never closed (page truncated or payload changed?)');
   const block = html.slice(start, end < 0 ? undefined : end);
   const jobs = [];
   for (const part of block.split(/\n\s*\{\s*\n\s*id:/).slice(1)) {

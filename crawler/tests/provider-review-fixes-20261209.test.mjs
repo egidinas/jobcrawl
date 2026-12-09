@@ -99,3 +99,20 @@ test('recman: a 200 page without a JobPosting payload marks the board partial', 
   assert.equal(jobs.length, 1);
   assert.equal(jobs.partial?.failed, 1);
 });
+
+test('taleobe: a source repeating one page forever still ends the walk (copies of the same page count)', async () => {
+  const BOARD = 'https://lde.tbe.taleo.net/lde01/ats/careers/v2/searchResults?org=SONACA&cws=38';
+  const p1 = fx('taleobe-page1.html'); const p2 = fx('taleobe-page2.html');
+  let n = 0;
+  const jobs = await withFetch(async (url) => {
+    n++;
+    const u = String(url);
+    if (u.includes('org=SONACA')) return html(p1, 200, { 'set-cookie': 'JSESSIONID=s1; Path=/' });
+    return html(p1);                       // the source repeats page 1 forever: copies of one page end the walk
+  }, () => providers.taleobe.fetch(BOARD, {}));
+  assert.ok(jobs.length > 0 && n <= 4, `n=${n}`);
+});
+
+test('jobylon_embed: an unterminated job array throws', () => {
+  assert.throws(() => parseJobylonEmbed("<script>JBL.embed_v2['jobs'] = [\n</script>"), /never closed/);
+});
