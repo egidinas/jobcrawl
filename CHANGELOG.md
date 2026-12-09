@@ -5,6 +5,17 @@ This file groups the history by period, newest first. The commit log has the det
 
 ## Unreleased
 
+- **Five providers adopted from kalil0321/ats-scrapers (MIT), 138 -> 143** (`crawler/providers-adopt-a.mjs`, shared helpers `crawler/adopt-util.mjs`, fixtures `crawler/tests/fixtures/adopt-a-*`, attribution in `NOTICE.md`; each verified against a live public board on 2026-12-09):
+  - `homerun`: Atom feed `feed.homerun.co/<company>` (open applications left out; a missing company throws); live `dopper` 2 postings, `afix` 2.
+  - `hireology`: `api.hireology.com/v2/public/careers/<tenant>`, paged to the count (a repeated or early-empty page throws); live `1sthonda` 4.
+  - `isolvedhire`: isolved Hire (`<tenant>.isolvedhire.com`, ApplicantPro platform) domain id + `/core/jobs/<id>`; live `andpizza` 60.
+  - `clearcompany`: `apply.clearcompany.com/<site>` site id + `careers-api.clearcompany.com`, 0-based pages to `totalCount`; live `1aautoinc` 11.
+  - `keka`: `<tenant>.keka.com/careers[/<portal>]` identifier + `/careers/api/embedjobs/<portal>/active/<id>`; live `7edge.keka.com` 1.
+  - Recruiterbox is not added: `trakstar` already reads it. Not shipped: see the PR description.
+- **Escalating per-host hold** (`crawler/hostbackoff.mjs`, from freehire's `hostbackoff.go`): a host that refuses with 429/503 and no Retry-After is held 30 s (429) / 10 s (503), doubled up to 4x for each refusal after the previous hold ran out; refusals of one burst count once; a served response resets it. jobcrawl's per-host cooldown and Crawl-delay slot pacing (`policy.mjs`) already covered the rest of freehire's pacer.
+- **Mass read failure guard** (`massReadFailure` in `crawler/relevance.mjs`, idea from jobseek): a cycle in which at least 5 boards and 40% of them failed to read leaves every probation state unchanged.
+- **Fingerprint rows**: the nine rows added on 2026-12-09 had lost the backslashes of their regexes (`[w-]` for `[\w-]`); restored.
+
 - **Nine providers from the Nordic/German engineering-employer discovery rounds (2026-12)** (`crawler/providers-fw-nordic-a.mjs`, `-b.mjs`, `-c.mjs`; fixtures in `crawler/tests/fixtures/fw-nordic-*`; registry 129 -> 138, one fingerprint row each, `talentlink` moves from reader-less to a provider):
   - `hrmanager`: HR Manager (hr-manager.net) JobPortal API `PositionList/json`; slug = customer alias (`olofsfors_tr`), also read from `?customer=` on a `/vacancies/` link.
   - `talentech`: Talentech career sites; slug = board path on jobs.talentech.com (`elcarenordic`) or `feed:<tenant-uuid>[:<domain-uuid>]` for the careersites-api feed.
