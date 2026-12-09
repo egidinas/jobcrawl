@@ -113,3 +113,69 @@ class SiteCodesAndPrimaryRegionTest(unittest.TestCase):
         g = geo.resolve('Penang, Malaysia - Grande')
         self.assertEqual(geo.region_of(g), 'Japan & Asia-Pacific')
         self.assertNotIn('germany', geo.scopes_of(g))
+
+
+# 9 Dec 2026: a posting whose location field names no place used to take the employer's headquarters (275 Airbus roles from Getafe,
+# Querétaro or Tianjin stood in Augsburg). Its own signals come first now: Workday "<Town> Area", the address (/job/<Location>/...),
+# a SuccessFactors address that starts with the town, a NUTS code in a EURES field. A posting with none of them has no place.
+class PostingOwnPlaceTest(unittest.TestCase):
+    def places(self, g):
+        return [(p['city'], p['state'], p['country']) for p in g['places']] if g else None
+
+    def test_area_suffix_and_location_counts(self):
+        self.assertEqual(self.places(geo.resolve('Getafe Area')), [('Getafe', '', 'ES')])
+        self.assertEqual(self.places(geo.resolve('Kuala Lumpur Area')), [('Kuala Lumpur', '', 'MY')])
+        self.assertEqual(self.places(geo.resolve('Saint Nazaire Area')), [('Saint-Nazaire', '', 'FR')])
+        self.assertEqual(self.places(geo.resolve('Toulouse Area')), [('Toulouse', '', 'FR')])   # unchanged
+        self.assertEqual(geo.resolve('3 Locations')['places'], [])
+        self.assertEqual(geo.resolve('Bay Area')['places'], [])   # the suffix rule needs a known place before it
+
+    def test_workday_address(self):
+        wd = 'https://ag.wd3.myworkdayjobs.com/Airbus/job/'
+        self.assertEqual(geo.workday_slug(wd + 'Getafe-Area/Derivatives-Designer_JR10453442-1'), 'Getafe-Area')
+        self.assertEqual(geo.workday_slug('https://ag.wd3.myworkdayjobs.com/en-US/Airbus/job/Hamburg-Area/x_JR1'), 'Hamburg-Area')
+        self.assertEqual(geo.workday_slug(wd + 'AOG-Desk-Team-Leader_JR10125689'), '')   # no location segment
+        self.assertEqual(geo.workday_slug('https://example.com/job/Getafe-Area/x'), '')
+        cases = {'Getafe-Area/x_JR1': [('Getafe', '', 'ES')], 'Mnchen-Area/x_JR1': [('Munich', 'Bavaria', 'DE')],
+                 'Donauwrth/x_JR1': [('Donauwörth', 'Bavaria', 'DE')], 'Taufkirchen--Ottobrunn/x_JR1': [('Taufkirchen', 'Bavaria', 'DE')],
+                 'Manching/x_JR1': [('Manching', 'Bavaria', 'DE')], 'Kuala-Lumpur-Area/x_JR1': [('Kuala Lumpur', '', 'MY')]}
+        for seg, want in cases.items():
+            g = geo.from_url(wd + seg)
+            self.assertEqual(self.places(g), want, seg)
+            self.assertEqual(geo.compact(g)['b'], 'url')
+        self.assertIsNone(geo.from_url(wd + 'AOG-Desk-Team-Leader_JR10125689'))
+        self.assertIsNone(geo.from_url(wd + 'Cazaux-AH---Mil-Site/x_JR1'))
+
+    def test_board_spelling_of_an_address_segment(self):
+        rows = [('https://ag.wd3.myworkdayjobs.com/Airbus/job/Santiago-De-Quertaro_Area/a_JR1', 'Santiago De Querétaro_Area'),
+                ('https://ag.wd3.myworkdayjobs.com/Airbus/job/Santiago-De-Quertaro_Area/b_JR2', 'Santiago De Querétaro_Area'),
+                ('https://ag.wd3.myworkdayjobs.com/Airbus/job/Getafe-Area/c_JR3', '2 Locations')]   # no place: teaches nothing
+        known = geo.learn_url_places(rows)
+        self.assertEqual(known, {'santiago-de-quertaro_area': 'Santiago De Querétaro_Area'})
+        self.assertIsNone(geo.from_url('https://ag.wd3.myworkdayjobs.com/Airbus/job/Santiago-De-Quertaro_Area/d_JR4'))
+        g = geo.from_url('https://ag.wd3.myworkdayjobs.com/Airbus/job/Santiago-De-Quertaro_Area/d_JR4', known)
+        self.assertEqual([p['country'] for p in g['places']], ['MX'])
+        self.assertEqual(geo.workday_key('Taufkirchen / Ottobrunn'), 'taufkirchen--ottobrunn')
+
+    def test_successfactors_address(self):
+        self.assertEqual(geo.rmk_location('https://job.rohde-schwarz.com/job/Memmingen-Qualifizierte-Fachkraft-%28mwd%29-87700/1'), 'Memmingen')
+        self.assertEqual(geo.rmk_location('https://jobs.knds.de/job/M%C3%BCnchen-Integrated-Logistic-Support-80997'), 'München')
+        self.assertEqual(geo.rmk_location('https://careers.edgegroup.ae/job/Abu-Dhabi-Range-Conducting-Officer-RCO/733707722/'), 'Abu Dhabi')
+        self.assertEqual(geo.rmk_location('https://careers.nus.edu.sg/job/Administrative-Director/35056-en_GB/'), '')   # title first
+        self.assertEqual(geo.rmk_location('https://x.example/job/Lead-Engineer/123/'), '')   # a title word that is also a town
+        self.assertEqual(geo.rmk_location('https://ag.wd3.myworkdayjobs.com/Airbus/job/Getafe-Area/x_JR1'), '')
+
+    def test_nuts_code_in_the_field(self):
+        self.assertEqual(self.places(geo.nuts_place('Germany (DE600)')), [('Hamburg', 'Hamburg', 'DE')])
+        self.assertEqual(self.places(geo.nuts_place('Germany (DE501)')), [('Bremen', 'Bremen', 'DE')])
+        self.assertEqual(self.places(geo.nuts_place('Germany (DE111)')), [('Stuttgart', 'Baden-Württemberg', 'DE')])
+        self.assertEqual(self.places(geo.nuts_place('Germany (DE734)')), [('', 'Hesse', 'DE')])   # a rural district: its state only
+        self.assertEqual(self.places(geo.nuts_place('Germany (DE2)')), [('', 'Bavaria', 'DE')])
+        self.assertIsNone(geo.nuts_place('Germany'))
+        self.assertEqual(geo.compact(geo.nuts_place('Germany (DE600)'))['b'], 'nuts')
+
+    def test_no_place_means_no_geo(self):
+        g = geo.resolve('Unspecified')
+        self.assertEqual(g['places'], [])
+        self.assertEqual(geo.compact(g), {})
+        self.assertEqual(geo.latlons(geo.compact(g)), [])

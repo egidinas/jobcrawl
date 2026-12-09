@@ -654,6 +654,10 @@ _SITE_WORD = re.compile(r'^(?:fab|bldg|building|site|plant|campus|hall|lab|tower
 _SITE_CODE = re.compile(r'^(?=[A-Za-z]*\d)[A-Za-z\d]{1,6}(?:[/-][A-Za-z\d]{1,4})?$|^[A-Z]{1,4}$')
 
 
+_N_LOCATIONS = re.compile(r'^\d+ (?:locations?|standorte?|sites?)$')   # Workday's "3 Locations": a count, no place
+_AREA_SUFFIX = re.compile(r'^(.{3,}?)[\s_-]+area$')
+
+
 _WEAK_PLACE_WORDS = {'bank', 'office', 'offices', 'centre', 'center', 'tower', 'park', 'plaza', 'station', 'harbour', 'harbor', 'port',
                      'city', 'downtown', 'midtown', 'uptown', 'airport', 'campus', 'district', 'square', 'hub', 'factory', 'works', 'mill'}
 
@@ -669,7 +673,7 @@ def _token_kind(tok):
     t = re.sub(r'\b\d{4,6}\b', ' ', t)                       # postcodes
     t = re.sub(r'\(.*?\)', ' ', t)
     t = re.sub(r'\s+', ' ', t).strip(' ,.-')
-    if not t or t in _STOP_PLACE:
+    if not t or t in _STOP_PLACE or _N_LOCATIONS.match(t):
         return ('empty', '')
     if t in ('europe', 'europa', 'emea', 'european union', 'eu', 'eea'):
         return ('continent', 'EU')
@@ -683,8 +687,16 @@ def _token_kind(tok):
         return ('state', _STATE_ALIAS[t][0] if len(_STATE_ALIAS[t]) == 1 else _STATE_ALIAS[t])
     if t in _US_ABBR:
         return ('state', ('US', _US_ABBR[t]))
-    if t in GAZ:
-        return ('city', GAZ[t])
+    for v in (t, t.replace(' ', '-'), t.replace('-', ' ')):   # "Saint Nazaire" is GeoNames' "Saint-Nazaire"
+        if v in GAZ:
+            return ('city', GAZ[v])
+    # "Getafe Area", "Santiago De Querétaro_Area", "Kuala Lumpur Area" (Workday): the place the area is named after. Before, a town only the
+    # gazetteer knows stayed unknown with the suffix (9 Dec 2026: 97 Airbus roles at "Getafe Area" fell back to the employer's headquarters).
+    m = _AREA_SUFFIX.match(t)
+    if m:
+        k = _token_kind(m.group(1))
+        if k[0] in ('city', 'state', 'country'):
+            return k
     # a city name inside a longer token ("QFI Gilching", "Weßling bei München", "Munich Hybrid"): the earliest known name wins
     best = None
     for k in _CITY_KEYS:
@@ -1004,7 +1016,8 @@ def common_level(places):
 
 def compact(geo):
     """Short form for the feed. p: every place as [city, area, state, country code, continent code]; l: the lowest level they all share
-    (city, area, state, country, continent or world); r: remote; i: inferred from the employer's headquarters (no place in the posting)."""
+    (city, area, state, country, continent or world); r: remote; i: inferred from the employer's headquarters (no place in the posting);
+    b: how the place was found when not from the location field ('url': the posting's own address, see from_url)."""
     places = geo.get('places', [])
     out = {}
     if places:
@@ -1014,7 +1027,182 @@ def compact(geo):
         out['r'] = 1
     if geo.get('inferred'):
         out['i'] = 1
+    if places and geo.get('basis'):
+        out['b'] = geo['basis']
     return out
+
+
+# ---------------------------------------------------------------------------------------------------- the place in a posting's address
+# Workday boards put the posting's primary location into the address: https://ag.wd3.myworkdayjobs.com/Airbus/job/Getafe-Area/<title>_JR123
+# (optionally with a locale, /en-US/Airbus/job/...). The list API says only "3 Locations" for a role with several sites, and nothing for
+# some, so the address is the posting's own place signal. Workday's slug drops every character outside A-Z, 0-9, space, "_" and "-"
+# ("Donauwörth" -> "Donauwrth", "Taufkirchen / Ottobrunn" -> "Taufkirchen--Ottobrunn"), so a board's own location texts are the first
+# key back (learn_url_places); de-slugging is the fallback.
+_WORKDAY_JOB = re.compile(r'^https?://[^/]+\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?[^/]+/job/([^/?#]+)/[^/?#]+/?(?:[?#].*)?$')
+
+
+def workday_slug(url):
+    """The location segment of a Workday job address, '' for any other address (or a Workday address without one)."""
+    m = _WORKDAY_JOB.match(url or '')
+    return m.group(1) if m else ''
+
+
+def workday_key(text):
+    """The slug Workday makes of a location text (lower case): the key that joins an address to the board's own spelling."""
+    return re.sub(r'[^A-Za-z0-9 _-]', '', text or '').replace(' ', '-').lower()
+
+
+def learn_url_places(rows):
+    """{slug key: location text} from (url, location) pairs whose location resolves to a place: how a board spells the place of each address
+    segment. The commonest spelling wins."""
+    seen = {}
+    for url, loc in rows:
+        seg = workday_slug(url)
+        if not seg or not loc or not resolve(loc)['places']:
+            continue
+        c = seen.setdefault(seg.lower(), {})
+        c[loc] = c.get(loc, 0) + 1
+    return {k: max(v, key=lambda s: (v[s], -len(s))) for k, v in seen.items()}
+
+
+_ASCII_CITY = None
+
+
+def _ascii_city(name):
+    """A hand-table city whose name lost its non-ASCII letters in a slug ("Mnchen" -> Munich, "Donauwrth" -> Donauwörth)."""
+    global _ASCII_CITY
+    if _ASCII_CITY is None:
+        _ASCII_CITY = {}
+        for line in _CITIES.strip().splitlines():
+            cc, state, city, aliases = line.split('|')
+            for a in set(aliases.split(';') + [city]):
+                if a and not a.isascii():
+                    _ASCII_CITY.setdefault(re.sub(r'[^a-z0-9]', '', a.lower().replace('ß', '')), city)
+    return _ASCII_CITY.get(re.sub(r'[^a-z0-9]', '', name.lower()), '')
+
+
+# SuccessFactors career sites (RMK) name the town first: /job/Memmingen-Qualifizierte-Fachkraft-87700/1/, /job/M%C3%BCnchen-Integrated-...-80997,
+# /job/Abu-Dhabi-Range-Conducting-Officer-RCO/733707722/. Taken only when the leading words are exactly a town of the hand tables, or exactly
+# a gazetteer town and the address ends in a postcode (a title such as "Lead-Engineer" must not become Lead, South Dakota).
+_RMK_JOB = re.compile(r'^https?://[^/]+/(?:[^/]+/)?job/([^/?#]+?)(-\d{4,6})?(?:/[^/?#]*)?/?(?:[?#].*)?$')
+
+
+_TITLE_WORD_TOWNS = {'mobile', 'reading', 'split', 'bath', 'nice', 'vision', 'sale', 'independence', 'enterprise', 'commerce', 'orange', 'victoria',
+                     'surprise', 'power', 'lead', 'security', 'marketing', 'sales'} | _WEAK_PLACE_WORDS   # words a title may start with
+
+
+def _exact_town(text, gazetteer=False):
+    t = _norm(text).strip(' ,.-')
+    if t in _TITLE_WORD_TOWNS:
+        return None
+    if t in _CITY_ALIAS and t not in _COUNTRY_ALIAS and t not in _STATE_ALIAS:
+        return _CITY_ALIAS[t]
+    if gazetteer:
+        for v in (t, t.replace(' ', '-')):
+            if v in GAZ:
+                return GAZ[v]
+    return None
+
+
+def rmk_location(url):
+    """The town that leads a SuccessFactors job address ('' for none): the longest of the first three words that is exactly a town."""
+    if '.myworkdayjobs.com/' in (url or ''):
+        return ''
+    m = _RMK_JOB.match(url or '')
+    if not m:
+        return ''
+    import urllib.parse
+    words = [w for w in urllib.parse.unquote(m.group(1)).split('-') if w]
+    for n in (3, 2, 1):
+        if len(words) > n:   # at least one word of the title must follow
+            town = _exact_town(' '.join(words[:n]), gazetteer=bool(m.group(2)))
+            if town:
+                return ' '.join(words[:n])
+    return ''
+
+
+def url_location(url, known=None):
+    """The location text a posting's address names ('' when none): the board's own spelling of that segment when known, else the segment
+    de-slugged ("Santiago-De-Quertaro_Area" -> "Santiago De Quertaro Area"); for a SuccessFactors address the town it starts with."""
+    seg = workday_slug(url)
+    if not seg:
+        return rmk_location(url)
+    if known and seg.lower() in known:
+        return known[seg.lower()]
+    words = [w for w in re.split(r'[-_]+', seg) if w]
+    if words and words[-1].lower() == 'area':
+        words = words[:-1]
+    text = ' '.join(words)
+    if not resolve(text)['places']:
+        city = _ascii_city(text)
+        if city:
+            return city
+    return text
+
+
+_NUTS = None
+_NUTS_CODE = re.compile(r'\(([A-Z]{2}[0-9A-Z]{1,3})\)')
+_NUTS_CC = {'EL': 'GR', 'UK': 'GB'}
+
+
+def _nuts():
+    global _NUTS
+    if _NUTS is None:
+        import gzip
+        import os
+        _NUTS = {}
+        try:
+            with gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'nuts.tsv.gz'), 'rt', encoding='utf-8') as fh:
+                next(fh)
+                for line in fh:
+                    c = line.rstrip('\n').split('\t')
+                    _NUTS.setdefault(c[0], (int(c[1]), c[2]))
+        except OSError:
+            pass
+    return _NUTS
+
+
+def nuts_place(text):
+    """The place a NUTS code in a location field names (EURES: "Germany (DE600)"), as a resolved geo with basis 'nuts', or None. A city
+    district ("Hamburg", "Bremen, Kreisfreie Stadt") is that city; a rural district ("Kassel, Landkreis") or a region only its state (NUTS1),
+    since the town inside it is not known. Several codes: every one of them."""
+    places = []
+    for code in _NUTS_CODE.findall(text or ''):
+        row = _nuts().get(code)
+        if not row:
+            continue
+        cc = _NUTS_CC.get(code[:2], code[:2])
+        level, name = row
+        p = None
+        if level == 3:
+            head, _, kind = name.partition(',')
+            known_town = _norm(head).strip(' ,.-') in _CITY_ALIAS or _exact_town(head, gazetteer=True)   # Hamburg, Bremen: towns and states
+            if (not kind.strip() or re.search(r'kreisfreie stadt|stadtkreis', kind, re.I)) and known_town:
+                g = resolve(f'{head.strip()}, {COUNTRY[cc]["en"]}' if cc in COUNTRY else head.strip())
+                p = next((x for x in g['places'] if x['city'] and x['country'] == cc), None)
+        if p is None and len(code) >= 3 and code[:3] in _nuts():
+            g = resolve(f'{_nuts()[code[:3]][1]}, {COUNTRY[cc]["en"]}' if cc in COUNTRY else _nuts()[code[:3]][1])
+            p = next((x for x in g['places'] if x['state'] and x['country'] == cc), None)
+            if p:
+                p = _place('', p['state'], cc)
+        if p and not any((q['city'], q['state'], q['country']) == (p['city'], p['state'], p['country']) for q in places):
+            places.append(p)
+    if not places:
+        return None
+    primary = places[0]
+    level = 'city' if primary['city'] else ('state' if primary['state'] else 'country')
+    return {'places': places[:4], 'primary': primary, 'remote': False, 'inferred': False, 'level': level, 'basis': 'nuts'}
+
+
+def from_url(url, known=None):
+    """The posting's place from its own address (Workday), marked basis 'url'; None when the address names no place that resolves."""
+    text = url_location(url, known)
+    if not text:
+        return None
+    g = resolve(text)
+    if not g['places']:
+        return None
+    return dict(g, basis='url', url_text=text)
 
 
 _COORDS = None
