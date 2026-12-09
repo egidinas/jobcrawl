@@ -17,8 +17,8 @@ export class HostBackoff {
     const held = (this.until.get(host) ?? 0) > t;
     let secs;
     if (held) {
-      // one burst: no escalation, but a longer Retry-After may still lengthen the hold
-      secs = hintSec ?? 0;
+      // one burst: no escalation, but the server's Retry-After or a longer status default (30 s for 429 after a 503's 10 s) still extends the hold
+      secs = hintSec ?? baseSec;
     } else {
       const n = this.streak.get(host) ?? 0;
       const factor = Math.min(2 ** n, MAX_FACTOR);

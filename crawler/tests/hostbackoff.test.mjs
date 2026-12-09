@@ -23,7 +23,8 @@ test('refusals of one burst count once; a longer Retry-After still lengthens the
   const b = new HostBackoff({ now: () => t });
   assert.equal(b.refused('h', 30), 30);
   t += 1000;
-  assert.equal(b.refused('h', 30), 0);       // same burst
+  assert.equal(b.refused('h', 30), 30);      // same burst: no escalation (the default hold is only a floor)
+  assert.equal(b.streak.get('h'), 1);
   t += 1000;
   assert.equal(b.refused('h', 30, 90), 90);  // server asks for more
   t += 91_000;
@@ -57,4 +58,17 @@ test('policy: a reset policy forgets the escalation and the burst hold (backoff 
   checkResponse('https://reset-test.example/a', res(429));   // would be 0 s (burst) if the old hold survived the reset
   assert.ok(cooldownLeftMs('reset-test.example') > 25_000);
   resetPolicy();
+});
+
+test('a burst: a 429 default (30 s) after a 503 default (10 s) still extends the hold, without escalating', () => {
+  let t = 0;
+  const b = new HostBackoff({ now: () => t });
+  assert.equal(b.refused('h', 10), 10);          // 503, no Retry-After: held until t=10 s
+  t += 1000;
+  assert.equal(b.refused('h', 30), 30);          // 429 one second later: held until t=31 s
+  assert.equal(b.until.get('h'), 31_000);
+  assert.equal(b.streak.get('h'), 1);            // still one escalation step
+  t += 1000;
+  b.refused('h', 10);                            // a shorter default never shortens the hold
+  assert.equal(b.until.get('h'), 31_000);
 });

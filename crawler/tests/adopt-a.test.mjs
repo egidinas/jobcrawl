@@ -285,3 +285,34 @@ test('detection: a homerun URL resolves to the homerun provider (no provider-nul
   assert.equal(best.provider, 'homerun');
   assert.equal(best.slug, 'acme');
 });
+
+// ---- second review round: scanner cost, truncated documents, name lookups inside their own element ----
+
+test('homerun feed: repeated unterminated "<entry " fragments are rejected in linear time', () => {
+  const evil = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">' + '<entry '.repeat(30000);   // about 210 KB, no ">" after the feed tag
+  const t0 = Date.now();
+  assert.throws(() => parseHomerunFeed(evil), /homerun:/);
+  assert.ok(Date.now() - t0 < 1500, `quadratic tag scan: ${Date.now() - t0} ms`);
+});
+
+test('homerun feed: a truncated document throws; a valid empty feed and a complete feed are fine', () => {
+  const two = entry('t1', 'One') + entry('t2', 'Two');
+  const full = ATOM(two);
+  assert.equal(parseHomerunFeed(full).length, 2);
+  assert.throws(() => parseHomerunFeed(full.slice(0, full.indexOf('</entry>') + 8)), /truncated/);          // cut after the first entry, no </feed>
+  assert.throws(() => parseHomerunFeed(full.slice(0, full.lastIndexOf('</entry>'))), /truncated/);            // second entry unclosed
+  assert.throws(() => parseHomerunFeed(ATOM(entry('t3', 'One').replace('</entry>', '')) ), /truncated/);     // entry never closed, feed closed
+  assert.deepEqual(parseHomerunFeed(ATOM('')), []);
+  assert.equal(parseHomerunFeed(ATOM(entry('t4', 'P', { pfx: 'a:' }), 'a:')).length, 1);
+});
+
+test('homerun feed: a name lookup stays inside its own element', () => {
+  const e = `<entry><title>Chef</title><link rel="alternate" href="https://x.example/1"/><id>job_n1</id><department/><location><name>Alkmaar</name></location><type></type></entry>`;
+  const [j] = parseHomerunFeed(ATOM(e));
+  assert.equal(j.department, '');
+  assert.equal(j.location, 'Alkmaar');
+  assert.equal(j.employmentType, '');
+  const e2 = e.replace('<department/>', '<department><name>Kitchen</name></department>').replace('<type></type>', '<type><name>Full-time</name></type>');
+  const [k] = parseHomerunFeed(ATOM(e2));
+  assert.deepEqual([k.department, k.location, k.employmentType], ['Kitchen', 'Alkmaar', 'Full-time']);
+});

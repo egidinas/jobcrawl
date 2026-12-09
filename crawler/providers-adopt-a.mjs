@@ -45,8 +45,8 @@ function blankCdata(s) {
   }
 }
 // An element's start tag, with or without a namespace prefix and attributes ("<entry>", "<atom:entry xml:lang=\"nl\">"). Bounded: a prefix,
-// a lookahead, then up to the next '>' (no nested quantifier).
-const startTag = (tag) => new RegExp(`<(?:[\\w.-]+:)?${tag}(?=[\\s/>])[^>]*>`, 'g');
+// a lookahead, then up to the next '>' but never across another '<' (so repeated unterminated fragments cost one short scan each).
+const startTag = (tag) => new RegExp(`<(?:[\\w.-]+:)?${tag}(?=[\\s/>])[^<>]*>`, 'g');
 const endTag = (tag) => new RegExp(`</(?:[\\w.-]+:)?${tag}\\s*>`, 'g');
 /** Text of the first <tag ...>..</tag> in `block` (CDATA unwrapped, markup stripped); `skel` is blankCdata(block), same indices. */
 function xmlText(block, skel, tag) {
@@ -84,11 +84,14 @@ export function parseHomerunFeed(xml) {
   const starts = [...skelAll.matchAll(startTag('entry'))];
   const loose = (skelAll.match(/<[\w.:-]*entry\b/g) ?? []).length;
   if (loose !== starts.length) throw new Error('homerun: unrecognized entry markup');
+  if (!/<\/(?:[\w.-]+:)?feed\s*>\s*$/.test(skelAll.slice(-300))) throw new Error('homerun: truncated document (no closing </feed>)');
   const out = [];
   for (let i = 0; i < starts.length; i++) {
     const from = starts[i].index + starts[i][0].length;
     const to = i + 1 < starts.length ? starts[i + 1].index : skelAll.length;
     const block = text.slice(from, to), skel = skelAll.slice(from, to);
+    if (starts[i][0].endsWith('/>')) throw new Error('homerun: unreadable job row');
+    if (!endTag('entry').test(skel)) throw new Error('homerun: truncated document (entry not closed)');
     const title = xmlText(block, skel, 'title');
     if (title && HOMERUN_OPEN_APPLICATION.test(title)) continue;
     const id = xmlText(block, skel, 'id');
@@ -97,7 +100,11 @@ export function parseHomerunFeed(xml) {
     const named = (tag) => {
       const m = startTag(tag).exec(skel);
       if (!m) return '';
-      const v = xmlText(block.slice(m.index), skel.slice(m.index), 'name');
+      if (m[0].endsWith('/>')) return '';
+      const end = endTag(tag); end.lastIndex = m.index + m[0].length;
+      const close = end.exec(skel);
+      if (!close) return '';
+      const v = xmlText(block.slice(m.index, close.index), skel.slice(m.index, close.index), 'name');
       return v.toLowerCase() === 'other' ? '' : v;
     };
     out.push({
