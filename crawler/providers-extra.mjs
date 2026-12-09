@@ -789,15 +789,23 @@ const fhDefs = [
     id: 'applicantstack',
     hosts: [/\.applicantstack\.com/i],
     delayMs: 5000,
+    pagerDriven: true,   // the page's own pager total decides when to stop; a duplicate-only page does not
     boardId: (u) => okSlug(u.match(/([\w-]+)\.applicantstack\.com/i)?.[1]?.toLowerCase()),
     async page(b, n, st) {
       const html = await text(`https://${b}.applicantstack.com/x/openings${n > 1 ? `?pge=${n}` : ''}`);
       requireMarkup(html, /applicantstack\.com\/links\//i, 'applicantstack', 'ApplicantStack page assets');
-      if (!/id=["']data-table["']/.test(html)) return { jobs: [], more: false };
+      if (!/id=["']data-table["']/.test(html)) {
+        if (/href=["'][^"']*\/x\/detail\/[\w-]+/i.test(html)) throw new Error(`applicantstack: ${b} has /x/detail/ links but no data-table (markup changed)`);
+        return { jobs: [], more: false };
+      }
       const jobs = linkJobs(html, `https://${b}.applicantstack.com/`, (h) => h.match(/\/x\/detail\/([\w-]+)/)?.[1], (id) => `https://${b}.applicantstack.com/x/detail/${id}`);
       const total = Number(html.match(/tablepager[\s\S]{0,400}?\bof\s+(\d+)/)?.[1]);
-      st.n = (st.n ?? 0) + jobs.length;
-      return { jobs, more: Number.isFinite(total) && st.n < total && jobs.length > 0 };
+      // Unique ids, not rows: a repeated intermediate page must not make the walk believe the total was reached.
+      st.ids ??= new Set();
+      let fresh = 0;
+      for (const j of jobs) if (!st.ids.has(j.id)) { st.ids.add(j.id); fresh++; }
+      st.dups = fresh ? 0 : (st.dups ?? 0) + 1;
+      return { jobs, more: Number.isFinite(total) && st.ids.size < total && jobs.length > 0 && st.dups < 2 };
     },
   },
   { // CareerPlug: <board>.careerplug.com/jobs?page=N, job pages /jobs/<id>.
@@ -946,6 +954,7 @@ fhDefs.push(
         const title = strip(m[3]);
         if (!byId.has(id) || (!byId.get(id).title && title)) byId.set(id, { id, title, url: `https://pulse.tenstreet.com/share_app_show_active_jobs.php?active_job_id=${id}&company_id=${b}&portal_user_id=1`, location: '', postedAt: '' });
       }
+      if (!byId.size && /\bactive_job_id=\d+/.test(html)) throw new Error(`tenstreet: company ${b} lists posting links but no card could be read (markup changed)`);
       return { jobs: [...byId.values()].map((j) => ({ ...j, title: j.title || `${name} posting ${j.id}` })), more: false, name };
     },
   },
@@ -1280,6 +1289,7 @@ fhDefs.push(
     // pages are "searchResults?next&rowFrom=<10, 20, ...>" in that session, 10 rows a page, until a page adds nothing.
     id: 'taleobe',
     hosts: [/\.tbe\.taleo\.net/i],
+    pagerDriven: true,
     boardId: (u) => taleoBeBoard(u),
     delayMs: 500,
     async page(b, n, st) {
@@ -1297,7 +1307,8 @@ fhDefs.push(
       st.seen ??= new Set();
       const fresh = jobs.filter((j) => !st.seen.has(j.id));
       for (const j of fresh) st.seen.add(j.id);
-      return { jobs: fresh, more: fresh.length > 0 && /searchResults\?next&(?:amp;)?rowFrom=/.test(html) };
+      st.dups = fresh.length ? 0 : (st.dups ?? 0) + 1;
+      return { jobs: fresh, more: jobs.length > 0 && st.dups < 2 && /searchResults\?next&(?:amp;)?rowFrom=/.test(html) };
     },
   },
   { // ApplicantPro (isolved Talent Acquisition, <tenant>.applicantpro.com). The jobs page is a Vue shell; its listing component asks
@@ -1352,7 +1363,13 @@ fhDefs.push(
       const headers = { accept: 'application/json', 'accept-language': 'sv' };
       if (st.company === undefined) {
         const res = await req(`${api}/companies/context/company_landing_page/${b}`, { headers });
-        if (res.status === 403 || res.status === 404) { st.company = null; return { jobs: [], more: false }; }
+        if (res.status === 404) { st.company = null; return { jobs: [], more: false }; }
+        if (res.status === 403) {
+          // Only the vendor's own inactive-tenant answer is an empty board; a WAF / Cloudflare 403 is a failure, not "no jobs".
+          const body = await res.text().catch(() => '');
+          if (!res.headers.get('cf-mitigated') && /company is not active/i.test(body)) { st.company = null; return { jobs: [], more: false }; }
+          throw new Error(`HTTP 403 candidateportal ${b}`);
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status} candidateportal ${b}`);
         st.company = (await res.json())?.data?.[0]?.id ?? null;
         if (st.company === null) return { jobs: [], more: false };
@@ -1589,7 +1606,7 @@ for (const d of fhDefs) {
         const r = await d.page(String(slug), n, st);
         let fresh = 0;
         for (const j of r.jobs) if (!seen.has(j.id)) { seen.add(j.id); fresh++; const { id, ...job } = j; out.push({ department: '', ...job }); }
-        if (!r.more || !fresh) break;
+        if (!r.more || (!fresh && !d.pagerDriven)) break;
       }
       return out;
     },

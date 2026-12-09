@@ -138,7 +138,7 @@ export function yobberItemToJob(row, slug) {
 
 /** Supabase project URL and public anon key from the SPA's main bundle (text of the bundle). */
 export function yobberSupabaseFromBundle(js = '') {
-  const url = js.match(/https:\/\/[a-z0-9]+\.supabase\.co/i)?.[0];
+  const url = js.match(/https:\/\/[a-z0-9]+\.supabase\.co(?![A-Za-z0-9-]|\.[A-Za-z0-9])/i)?.[0];   // the complete project host, not a prefix of a longer one
   const key = js.match(/["'`](eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})["'`]/)?.[1];
   return url && key ? { url, key } : null;
 }
@@ -171,15 +171,15 @@ export function verismoSlug(url) {
 export function verismoParseList(html = '', origin) {
   const jobs = [];
   for (const row of html.split(/<tr[\s>]/i).slice(1)) {
-    const a = row.match(/<a[^>]+href="(\/jobs\/ad\/[^"#?]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    const a = row.match(/<a[^>]+href=(["'])(\/jobs\/ad\/[^"'#?]+)\1[^>]*>([\s\S]*?)<\/a>/i);
     if (!a) continue;
     const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((c) => stripHtml(c[1]));
     // columns: Title | Country | [Region] | Place | Last application date  (the optional column varies per tenant)
     const deadline = cells.find((c) => /^\d{4}-\d{2}-\d{2}$/.test(c)) || '';
     const rest = cells.slice(1).filter((c) => c && c !== deadline);
     jobs.push({
-      title: stripHtml(a[2]),
-      url: origin + a[1],
+      title: stripHtml(a[3]),
+      url: origin + a[2],
       location: rest.reverse().join(', '),
       department: '',
       postedAt: '',
@@ -255,7 +255,7 @@ export const fwNordicCProviders = {
         await sleep(1000);
         try {
           const job = recmanItemToJob(recmanJobPosting(await httpText(`${origin}/job/${id}`)), origin, id);
-          if (job) jobs.push(job);
+          if (job) jobs.push(job); else failed++;   // a 200 page without a JobPosting payload is unreadable, so the board is marked partial
         } catch { failed++; }
       }
       if (ids.length && !jobs.length) throw new Error(`recman: ${ids.length} sitemap jobs, none readable (${failed} failed)`);

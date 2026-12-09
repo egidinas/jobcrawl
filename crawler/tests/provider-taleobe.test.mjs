@@ -40,6 +40,6 @@ test('taleobe: fetch pages in the session of the first answer until a page adds 
     const jobs = await providers.taleobe.fetch(BOARD, {});
     assert.equal(jobs.length, 12);
     assert.equal(asked[1].cookie, 'JSESSIONID=s1');
-    assert.ok(asked.length <= 3);
+    assert.ok(asked.length <= 4);   // two duplicate-only pages in a row end the walk (one alone does not)
   } finally { globalThis.fetch = real; }
 });

@@ -430,7 +430,8 @@ export function reachmeeRows(html, origin) {
   const iPlace = col('col-9', /^(ort|sted|place|plats|paikka|location|arbetsort|kommune)/i);
   const iDue = col('col-6', /(frist|sista|deadline|hakuaika|ansök)/i);
   const out = [];
-  for (const row of (table.match(/<tbody[\s\S]*?<\/tbody>/i)?.[0] ?? '').split(/<tr[^>]*>/i).slice(1)) {
+  // A table without an explicit <tbody> keeps its rows directly under <table>; header rows hold no <td> and are skipped.
+  for (const row of (table.match(/<tbody[\s\S]*?<\/tbody>/i)?.[0] ?? table).split(/<tr[^>]*>/i).slice(1)) {
     const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
     const a = (cells[iTitle] ?? '').match(/<a[^>]+href=['"]([^'"]+job_id=\d+[^'"]*)['"][^>]*>([\s\S]*?)<\/a>/i);
     if (!a) continue;

@@ -257,6 +257,8 @@ export function parseJobylonDate(s) {
 export function parseJobylonEmbed(html) {
   const start = html.indexOf("JBL.embed_v2['jobs']");
   if (start < 0) throw new Error('jobylon_embed: no job list in the widget page');
+  // The container must be an array assignment: `= null` is a changed payload, not an empty board.
+  if (!/^\s*=\s*\[/.test(html.slice(start + "JBL.embed_v2['jobs']".length, start + 64))) throw new Error('jobylon_embed: the job list is not an array assignment (payload changed?)');
   const end = html.indexOf('];', start);
   const block = html.slice(start, end < 0 ? undefined : end);
   const jobs = [];
