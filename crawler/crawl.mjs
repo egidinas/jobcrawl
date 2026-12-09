@@ -700,7 +700,7 @@ async function scan() {
         compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg, guardState, crawlState, nowMs, stagger, date, at: () => new Date(), postedDate,
         noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels, boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys,
         simHashCache, saveJd, jdExists: (u) => existsSync(jdFile(u)), needLazyJd, fresh, triageRows, flags: { all: flag('all'), jd: flag('jd'), refreshOnly: flag('refresh-only') },
-        dryRun: flag('dry-run'), junkGate: PROFILE.junkGate, decisions: { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 },
+        dryRun: flag('dry-run'), massFail, junkGate: PROFILE.junkGate, decisions: { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 },
         counts: { gatedSg: 0, gatedProbation: 0 }, dirty: { labels: false, simHash: false, probation: false } };
       ownProc = makeBoardProcessor(ownCtx);
     } catch (e) { console.error(`[own] processor unavailable, the legacy step applies this cycle: ${e?.message ?? e}`); ownProc = null; ownCtx = null; }
