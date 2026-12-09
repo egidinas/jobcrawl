@@ -219,6 +219,32 @@ export function resolvedRecords(store, { after = 0, limit = 1000 } = {}) {
   return store.readTransaction((db) => db.prepare('SELECT body FROM resolved WHERE seq > ? ORDER BY seq LIMIT ?').all(Number(after) || 0, Math.max(1, Math.min(100000, Number(limit) || 1000))).map((r) => JSON.parse(r.body)));
 }
 
+/** Current resolved output and its sequence, read together. Imported baselines have groups but no stream records. */
+export function resolvedSnapshot(store) {
+  requireSqlite(store);
+  ensureResolverTables(store);
+  return store.readTransaction((db) => {
+    const meta = Object.fromEntries(db.prepare('SELECT k, v FROM resolver_meta').all().map((r) => [r.k, JSON.parse(r.v)]));
+    const last = new Map();
+    for (const row of db.prepare('SELECT body FROM resolved ORDER BY seq').iterate()) {
+      const r = JSON.parse(row.body); last.set(r.id, r);
+    }
+    const groups = db.prepare('SELECT id, rec FROM resolver_groups').all().map((r) => JSON.parse(r.rec));
+    const missing = groups.filter((g) => !last.has(g.id));
+    if (missing.length) {
+      const state = { v: RESOLVER_VERSION, seq: meta.seq ?? 0, ord: meta.ord ?? 0, groups: Object.fromEntries(groups.map((g) => [g.id, g])), members: {} };
+      for (const r of db.prepare('SELECT board, id, rec FROM resolver_members').iterate()) state.members[`${r.board}\u0000${r.id}`] = JSON.parse(r.rec);
+      const engine = createResolver(state);
+      for (const g of missing) {
+        const m = engine.repOf(g.id);
+        last.set(g.id, { id: g.id, status: g.status, boards: g.members.filter((b) => state.members[`${b}\u0000${g.id}`]?.status === 'open').sort(),
+          url: m?.url, title: m?.title, company: m?.company, location: m?.location, first_seen: g.first_open ?? m?.first_seen, excerpt: m?.ex });
+      }
+    }
+    return { seq: Number(meta.seq ?? 0), records: [...last.values()] };
+  });
+}
+
 /** The resolver's current groups: [{ id, status, dup_of, boards, admitting }]; status filter optional. */
 export function resolvedGroups(store, { status = null } = {}) {
   requireSqlite(store);

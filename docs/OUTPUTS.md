@@ -16,7 +16,13 @@ jobcrawl feed     --data <dir> --format ndjson|jsonfeed|rss [--from delta|resolv
 | `delta` (default) | the per-board store: posting/v1 snapshot, delta/v1 events | global `event_id` |
 | `resolved` | the resolver's resolved/v1 stream (`jobcrawl resolve` first) | resolver `seq` |
 
-`snapshot` shows the current state (the latest resolved record of each id, for `resolved`). `feed` shows the additions after the cursor: added, changed and reappeared postings for `delta`, open records for `resolved`; the latest record of an id wins. Departures are not feed items.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:68b04dcc73095a3432b36202c7e14f1ee58212020aa0f61c69a10dafe5bda8cc -->
+
+`snapshot` shows the current state; for `resolved`, it includes imported baseline groups as well as the latest resolved record of each id. The resolved watermark is the resolver sequence at that snapshot. `feed` shows the additions after the cursor: added, changed and reappeared postings for `delta`, open records for `resolved`. Within each read (bounded by `--limit`), the latest record of an id wins before filtering; departures are not feed items.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Bookmarks
 
