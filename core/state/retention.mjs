@@ -244,13 +244,19 @@ export function compact(store, { closedDays = null, eventsDays = null, vacuum = 
       const seen = new Set(rows.map((r) => r.id));
       const extra = [...new Set(closedTextHooks.flatMap((h) => h.candidates(db)))].filter((i) => !seen.has(i));
       for (const g of chunks(extra)) rows.push(...db.prepare(`SELECT id, rec FROM postings WHERE status <> 'open' AND id IN (${placeholders(g.length)})`).all(...g));
+      // closed postings whose text an earlier compaction already removed but whose resolver member still holds the excerpt ("ex")
+      if (hasTable(db, 'resolver_members')) for (const r of db.prepare("SELECT p.id AS id, p.rec AS rec FROM postings p WHERE p.status <> 'open' AND EXISTS (SELECT 1 FROM resolver_members m WHERE m.id = p.id AND m.rec LIKE '%\"ex\":%')").all()) if (!seen.has(r.id)) { seen.add(r.id); rows.push(r); }
       return rows;
     }).filter((r) => { const c = closedAtOf(JSON.parse(r.rec)); return Number.isFinite(c) && c <= cutoff; }).map((r) => r.id);
     // an id listed open on another board keeps its text (posting_text is shared per id)
     const keep = new Set(store.readTransaction((db) => db.prepare("SELECT DISTINCT id FROM postings WHERE status = 'open'").all()).map((r) => r.id));
     const ids = [...new Set(old)].filter((i) => !keep.has(i));
     rep.closed_text_dropped = ids.length;
-    if (!dryRun) for (const g of chunks(ids, 200)) store.withTransaction((db) => {
+    if (!dryRun) for (const chunk of chunks(ids, 200)) store.withTransaction((db) => {
+      // re-check inside the write transaction: a posting that reopened since the keep set was read keeps its text and excerpt
+      const open = new Set(db.prepare(`SELECT DISTINCT id FROM postings WHERE status = 'open' AND id IN (${placeholders(chunk.length)})`).all(...chunk).map((r) => r.id));
+      const g = chunk.filter((i) => !open.has(i));
+      if (!g.length) return;
       const ph = placeholders(g.length);
       db.prepare(`DELETE FROM posting_text WHERE id IN (${ph})`).run(...g);
       // Invalidate read-only search caches in the same transaction as each chunk of removed text.

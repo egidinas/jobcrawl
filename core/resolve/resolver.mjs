@@ -91,7 +91,14 @@ export function checkpoint(store, engine, { lease, expect, bookmark, srcEventId,
       const curBm = cur ? JSON.parse(cur.v) : null;
       if (curBm !== expect) throw new StateError(`resolver bookmark moved (${curBm} in the store, this batch was built on ${expect}): nothing committed`);
       const upM = db.prepare('INSERT INTO resolver_members (board, id, rec) VALUES (?, ?, ?) ON CONFLICT (board, id) DO UPDATE SET rec = excluded.rec');
-      for (const k of dirty.members) { const m = st.members[k]; if (m) upM.run(m.board, m.id, JSON.stringify(m)); }
+      // retention may have removed a closed posting's text (and the member's excerpt) after this engine loaded its state: never write that excerpt back
+      const hasText = db.prepare('SELECT 1 FROM posting_text WHERE id = ?'), isOpen = db.prepare("SELECT 1 FROM postings WHERE id = ? AND status = 'open'");
+      for (const k of dirty.members) {
+        const m = st.members[k];
+        if (!m) continue;
+        if (m.ex && !isOpen.get(m.id) && !hasText.get(m.id)) delete m.ex;
+        upM.run(m.board, m.id, JSON.stringify(m));
+      }
       const upG = db.prepare('INSERT INTO resolver_groups (id, status, rec) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET status = excluded.status, rec = excluded.rec');
       for (const id of dirty.groups) { const g = st.groups[id]; if (g) upG.run(id, g.status, JSON.stringify(g)); }
       const ins = db.prepare('INSERT INTO resolved (seq, src_event_id, id, op, t, body) VALUES (?, ?, ?, ?, ?, ?)');
