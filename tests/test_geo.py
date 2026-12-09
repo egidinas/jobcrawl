@@ -120,15 +120,30 @@ class SiteCodesAndPrimaryRegionTest(unittest.TestCase):
 # a SuccessFactors address that starts with the town, a NUTS code in a EURES field. A posting with none of them has no place.
 class PostingOwnPlaceTest(unittest.TestCase):
     def places(self, g):
-        return [(p['city'], p['state'], p['country']) for p in g['places']] if g else None
+        return [(p['city'] or p['area'], p['state'], p['country']) for p in g['places']] if g else None
 
     def test_area_suffix_and_location_counts(self):
-        self.assertEqual(self.places(geo.resolve('Getafe Area')), [('Getafe', '', 'ES')])
-        self.assertEqual(self.places(geo.resolve('Kuala Lumpur Area')), [('Kuala Lumpur', '', 'MY')])
-        self.assertEqual(self.places(geo.resolve('Saint Nazaire Area')), [('Saint-Nazaire', '', 'FR')])
-        self.assertEqual(self.places(geo.resolve('Toulouse Area')), [('Toulouse', '', 'FR')])   # unchanged
+        # "<Town> Area" is the area around the town, not its centre: no city, area "<town> area", level 'area', no point
+        self.assertEqual(self.places(geo.resolve('Getafe Area')), [('Getafe area', '', 'ES')])
+        self.assertEqual(self.places(geo.resolve('Kuala Lumpur Area')), [('Kuala Lumpur area', '', 'MY')])
+        self.assertEqual(self.places(geo.resolve('Saint Nazaire Area')), [('Saint-Nazaire area', '', 'FR')])
+        g = geo.resolve('München Area')
+        self.assertEqual(self.places(g), [('Munich area', 'Bavaria', 'DE')])
+        self.assertEqual((g['level'], g['places'][0]['city'], geo.display(g)), ('area', '', 'Munich area, Bavaria'))
+        self.assertEqual(geo.latlons(geo.compact(g)), [])   # an area has no point of its own
+        self.assertEqual(geo.region_of(g), 'Munich & Bavaria')
+        self.assertEqual(geo.display(geo.resolve('Hamburg Area')), 'Hamburg area')
+        self.assertEqual(geo.area_label('a:Hamburg area'), ('Hamburg area', 'Großraum Hamburg'))
+        self.assertEqual(self.places(geo.resolve('Toulouse')), [('Toulouse', '', 'FR')])   # a town stays a town
         self.assertEqual(geo.resolve('3 Locations')['places'], [])
         self.assertEqual(geo.resolve('Bay Area')['places'], [])   # the suffix rule needs a known place before it
+
+    def test_district_of_a_town_is_no_place(self):
+        # "Ulm / Weststadt": Weststadt is a district of Ulm, not the gazetteer's Weststadt elsewhere
+        for text in ('Ulm / Weststadt', 'Ulm Weststadt', 'Ulm - Weststadt'):
+            g = geo.resolve(text)
+            self.assertEqual(self.places(g), [('Ulm', 'Baden-Württemberg', 'DE')], text)
+            self.assertEqual(geo.display(g), 'Ulm, Baden-Württemberg', text)
 
     def test_workday_address(self):
         wd = 'https://ag.wd3.myworkdayjobs.com/Airbus/job/'
@@ -136,9 +151,10 @@ class PostingOwnPlaceTest(unittest.TestCase):
         self.assertEqual(geo.workday_slug('https://ag.wd3.myworkdayjobs.com/en-US/Airbus/job/Hamburg-Area/x_JR1'), 'Hamburg-Area')
         self.assertEqual(geo.workday_slug(wd + 'AOG-Desk-Team-Leader_JR10125689'), '')   # no location segment
         self.assertEqual(geo.workday_slug('https://example.com/job/Getafe-Area/x'), '')
-        cases = {'Getafe-Area/x_JR1': [('Getafe', '', 'ES')], 'Mnchen-Area/x_JR1': [('Munich', 'Bavaria', 'DE')],
+        cases = {'Getafe-Area/x_JR1': [('Getafe area', '', 'ES')], 'Mnchen-Area/x_JR1': [('Munich area', 'Bavaria', 'DE')],
                  'Donauwrth/x_JR1': [('Donauwörth', 'Bavaria', 'DE')], 'Taufkirchen--Ottobrunn/x_JR1': [('Taufkirchen', 'Bavaria', 'DE')],
-                 'Manching/x_JR1': [('Manching', 'Bavaria', 'DE')], 'Kuala-Lumpur-Area/x_JR1': [('Kuala Lumpur', '', 'MY')]}
+                 'Manching/x_JR1': [('Manching', 'Bavaria', 'DE')], 'Kuala-Lumpur-Area/x_JR1': [('Kuala Lumpur area', '', 'MY')],
+                 'Ulm--Weststadt/x_JR1': [('Ulm', 'Baden-Württemberg', 'DE')]}
         for seg, want in cases.items():
             g = geo.from_url(wd + seg)
             self.assertEqual(self.places(g), want, seg)
@@ -169,7 +185,9 @@ class PostingOwnPlaceTest(unittest.TestCase):
         self.assertEqual(self.places(geo.nuts_place('Germany (DE600)')), [('Hamburg', 'Hamburg', 'DE')])
         self.assertEqual(self.places(geo.nuts_place('Germany (DE501)')), [('Bremen', 'Bremen', 'DE')])
         self.assertEqual(self.places(geo.nuts_place('Germany (DE111)')), [('Stuttgart', 'Baden-Württemberg', 'DE')])
-        self.assertEqual(self.places(geo.nuts_place('Germany (DE734)')), [('', 'Hesse', 'DE')])   # a rural district: its state only
+        g = geo.nuts_place('Germany (DE734)')   # a rural district: the district (named after its town) as an area, with its state
+        self.assertEqual(self.places(g), [('Kassel district', 'Hesse', 'DE')])
+        self.assertEqual((g['level'], geo.display(g)), ('area', 'Kassel district, Hesse'))
         self.assertEqual(self.places(geo.nuts_place('Germany (DE2)')), [('', 'Bavaria', 'DE')])
         self.assertIsNone(geo.nuts_place('Germany'))
         self.assertEqual(geo.compact(geo.nuts_place('Germany (DE600)'))['b'], 'nuts')

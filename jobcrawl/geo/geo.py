@@ -656,6 +656,10 @@ _SITE_CODE = re.compile(r'^(?=[A-Za-z]*\d)[A-Za-z\d]{1,6}(?:[/-][A-Za-z\d]{1,4})
 
 _N_LOCATIONS = re.compile(r'^\d+ (?:locations?|standorte?|sites?)$')   # Workday's "3 Locations": a count, no place
 _AREA_SUFFIX = re.compile(r'^(.{3,}?)[\s_-]+area$')
+# A district of the town named before it ("Ulm / Weststadt", Workday's "Ulm--Weststadt"): not a place of its own. Before, "Weststadt" took the
+# gazetteer's town of that name elsewhere and the role read "+1" in another state (9 Dec 2026, Airbus Ulm).
+_DISTRICT_WORDS = {'weststadt', 'oststadt', 'nordstadt', 'sudstadt', 'suedstadt', 'innenstadt', 'altstadt', 'stadtmitte', 'mitte', 'zentrum',
+                   'city centre', 'city center', 'stadtzentrum', 'neustadt-sud', 'nordwest', 'sudwest', 'nordost', 'sudost'}
 
 
 _WEAK_PLACE_WORDS = {'bank', 'office', 'offices', 'centre', 'center', 'tower', 'park', 'plaza', 'station', 'harbour', 'harbor', 'port',
@@ -673,7 +677,7 @@ def _token_kind(tok):
     t = re.sub(r'\b\d{4,6}\b', ' ', t)                       # postcodes
     t = re.sub(r'\(.*?\)', ' ', t)
     t = re.sub(r'\s+', ' ', t).strip(' ,.-')
-    if not t or t in _STOP_PLACE or _N_LOCATIONS.match(t):
+    if not t or t in _STOP_PLACE or _N_LOCATIONS.match(t) or t in _DISTRICT_WORDS:
         return ('empty', '')
     if t in ('europe', 'europa', 'emea', 'european union', 'eu', 'eea'):
         return ('continent', 'EU')
@@ -690,12 +694,16 @@ def _token_kind(tok):
     for v in (t, t.replace(' ', '-'), t.replace('-', ' ')):   # "Saint Nazaire" is GeoNames' "Saint-Nazaire"
         if v in GAZ:
             return ('city', GAZ[v])
-    # "Getafe Area", "Santiago De Querétaro_Area", "Kuala Lumpur Area" (Workday): the place the area is named after. Before, a town only the
-    # gazetteer knows stayed unknown with the suffix (9 Dec 2026: 97 Airbus roles at "Getafe Area" fell back to the employer's headquarters).
+    # "Getafe Area", "Santiago De Querétaro_Area", "München Area" (Workday): the area around the town it is named after, not the town itself
+    # ('area' kind: a place with area "<town> area" and no city; it has no point of its own). An employer's "München Area" is often a site
+    # outside the city (Airbus: Taufkirchen / Ottobrunn), so the town's centre would be wrong; the board's place ladder may narrow it to the
+    # employer's own site there. "Bavaria Area" or "Germany Area" are the state or the country.
     m = _AREA_SUFFIX.match(t)
     if m:
         k = _token_kind(m.group(1))
-        if k[0] in ('city', 'state', 'country'):
+        if k[0] == 'city':
+            return ('area', k[1])
+        if k[0] in ('state', 'country'):
             return k
     # a city name inside a longer token ("QFI Gilching", "Weßling bei München", "Munich Hybrid"): the earliest known name wins
     best = None
@@ -748,6 +756,14 @@ def _assemble(piece, hint_country=''):
     city = state = ''
     soft = ''
     from_gaz = False
+    area_of = next((k[1] for k in kinds if k[0] == 'area'), None)
+    if area_of and not any(k[0] == 'city' for k in kinds):
+        a_city, a_state, a_cc = area_of
+        a_st = next(((k[1] if not isinstance(k[1], list) else k[1][0])[1] for k in kinds if k[0] == 'state'), '') or a_state
+        a_cc = hard or a_cc
+        if not hard or hard == area_of[2]:
+            return _place('', a_st, a_cc, area=f'{a_city} area')
+    kinds = [('unknown', k[1][0].lower()) if k[0] == 'area' else k for k in kinds] if area_of else kinds
     for k in kinds:
         if k[0] == 'city' and not city:
             city, st, soft = k[1]
@@ -899,7 +915,7 @@ def _resolve_cached(text, fallback_text=''):
         # "Gräfelfing / Munich / Germany": the metropolis named after a suburb of it is the suburb's context, not a second place
         if pl['city'] == 'Munich' and any(p['area'] == 'Munich area' and p['city'] != 'Munich' for p in uniq):
             continue
-        if not any((p['city'], p['state'], p['country']) == (pl['city'], pl['state'], pl['country']) for p in uniq):
+        if not any((p['city'], p['state'], p['country'], p['area'] if not p['city'] else '') == (pl['city'], pl['state'], pl['country'], pl['area'] if not pl['city'] else '') for p in uniq):
             uniq.append(pl)
     places = uniq
     if any(p['country'] or p['city'] for p in places):
@@ -912,7 +928,7 @@ def _resolve_cached(text, fallback_text=''):
     primary = places[0] if places else None
     level = 'none'
     if primary:
-        level = 'city' if primary['city'] else ('state' if primary['state'] else ('country' if primary['country'] else 'continent'))
+        level = 'city' if primary['city'] else ('area' if primary['area'] else ('state' if primary['state'] else ('country' if primary['country'] else 'continent')))
     return {'places': places[:4], 'primary': primary, 'remote': remote, 'inferred': inferred, 'level': level}
 
 
@@ -925,6 +941,11 @@ def display(g):
             if p['city'] == tail or p['country'] == 'SG':
                 tail = ''
             return f"{p['city']}, {tail}" if tail else p['city']
+        if p.get('area'):   # an area, not a town: "Munich area, Bavaria", "Getafe area, Spain", "Hamburg area"
+            tail = p['state'] if p['state'] and p['country'] in ('DE', 'US', 'CA', 'AU', 'AT', 'CH', 'IN', 'BR', 'MX') else (COUNTRY.get(p['country'], {}).get('en', '') if p['country'] else '')
+            if tail and tail.lower() in p['area'].lower():
+                tail = ''
+            return f"{p['area']}, {tail}" if tail else p['area']
         if p['state']:
             return f"{p['state']}, {COUNTRY[p['country']]['en']}" if p['country'] in COUNTRY else p['state']
         if p['country'] in COUNTRY:
@@ -1130,14 +1151,15 @@ def url_location(url, known=None):
     if known and seg.lower() in known:
         return known[seg.lower()]
     words = [w for w in re.split(r'[-_]+', seg) if w]
-    if words and words[-1].lower() == 'area':
+    area = bool(words) and words[-1].lower() == 'area'   # "Mnchen-Area": the area around the town, as the field would say it
+    if area:
         words = words[:-1]
     text = ' '.join(words)
     if not resolve(text)['places']:
         city = _ascii_city(text)
         if city:
-            return city
-    return text
+            text = city
+    return f'{text} Area' if area and text else text
 
 
 _NUTS = None
@@ -1180,6 +1202,14 @@ def nuts_place(text):
             if (not kind.strip() or re.search(r'kreisfreie stadt|stadtkreis', kind, re.I)) and known_town:
                 g = resolve(f'{head.strip()}, {COUNTRY[cc]["en"]}' if cc in COUNTRY else head.strip())
                 p = next((x for x in g['places'] if x['city'] and x['country'] == cc), None)
+        if p is None and level == 3 and head.strip() and kind.strip():   # "Kassel, Landkreis": the district, named after its town, as an area
+            st = None
+            if len(code) >= 3 and code[:3] in _nuts():
+                gs = resolve(f'{_nuts()[code[:3]][1]}, {COUNTRY[cc]["en"]}' if cc in COUNTRY else _nuts()[code[:3]][1])
+                st = next((x['state'] for x in gs['places'] if x['state'] and x['country'] == cc), None)
+            if st:
+                p = _place('', st, cc, area=f'{head.strip()} district')
+                p['n3'] = code
         if p is None and len(code) >= 3 and code[:3] in _nuts():
             g = resolve(f'{_nuts()[code[:3]][1]}, {COUNTRY[cc]["en"]}' if cc in COUNTRY else _nuts()[code[:3]][1])
             p = next((x for x in g['places'] if x['state'] and x['country'] == cc), None)
@@ -1190,7 +1220,7 @@ def nuts_place(text):
     if not places:
         return None
     primary = places[0]
-    level = 'city' if primary['city'] else ('state' if primary['state'] else 'country')
+    level = 'city' if primary['city'] else ('area' if primary['area'] else ('state' if primary['state'] else 'country'))
     return {'places': places[:4], 'primary': primary, 'remote': False, 'inferred': False, 'level': level, 'basis': 'nuts'}
 
 
@@ -1297,6 +1327,11 @@ def area_label(tok):
         return (city, CITY_DE.get(city, city))
     if rest == 'Munich area':
         return ('Munich area', 'Großraum München')
+    if rest.endswith(' area'):
+        town = rest[:-5]
+        return (rest, f'Großraum {CITY_DE.get(town, town)}')
+    if rest.endswith(' district'):
+        return (rest, f'Landkreis {rest[:-9]}')
     return (rest, rest)
 
 
