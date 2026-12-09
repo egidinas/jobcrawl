@@ -97,7 +97,7 @@ export const uaToken = () => UA.match(/compatible;\s*([^;)]+)/)?.[1]?.trim() ?? 
 const fresh = () => ({
   mode: 'advisory', hosts: [], optOut: [], cleared: [], dataDir: null, base: null,
   robots: new Map(), robotsDisk: null, robotsDirty: false,
-  nextSlot: new Map(), cooldown: new Map(),
+  nextSlot: new Map(), cooldown: new Map(), backoff: new HostBackoff(),
   authWalls: {}, authDirty: false, optFlags: {}, optDirty: false, aiTrainNo: {}, aiDirty: false, searchNo: {}, searchDirty: false,
   auditByHost: new Map(), pending: new Set(),
   stats: { robots_disallowed_fetched: 0, robots_refused: 0, no_fetch: 0, cooldown_waits: 0, cooldown_fails: 0, slot_waits: 0, slot_fails: 0, auth_walls: 0, optout_flags: 0 },
@@ -234,7 +234,6 @@ export function retryAfterSeconds(v, now = Date.now()) {
 /** Milliseconds the host still asks us to wait (after a 429 or 503), 0 when none. */
 export function cooldownLeftMs(host, now = Date.now()) { return Math.max(0, (st.cooldown.get(normHost(host)) ?? 0) - now); }
 
-const backoff = new HostBackoff();
 function setCooldown(host, seconds) {
   host = normHost(host);
   st.cooldown.set(host, Math.max(st.cooldown.get(host) ?? 0, Date.now() + seconds * 1000));
@@ -365,9 +364,9 @@ export function checkResponse(url, res) {
   let u;
   try { u = new URL(url); } catch { return null; }
   if (res.status === 429 || res.status === 503) {
-    const secs = backoff.refused(normHost(u.hostname), res.status === 429 ? 30 : 10, retryAfterSeconds(res.headers.get('retry-after')));
+    const secs = st.backoff.refused(normHost(u.hostname), res.status === 429 ? 30 : 10, retryAfterSeconds(res.headers.get('retry-after')));
     if (secs > 0) setCooldown(u.hostname, secs);
-  } else if (res.status < 400) backoff.served(normHost(u.hostname));
+  } else if (res.status < 400) st.backoff.served(normHost(u.hostname));
   if (res.status === 401 || res.status === 407) recordAuthWall(u, `HTTP ${res.status}`);
   if (String(res.headers.get('tdm-reservation') ?? '').trim() === '1' && !st.cleared.some((c) => hostMatch(u.hostname, c))) {
     flagOptOut(u.hostname.toLowerCase(), 'tdm-reservation: 1 (TDMRep header)', u.href);

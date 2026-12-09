@@ -45,3 +45,16 @@ test('Retry-After is the server figure; a served response resets the streak; hos
   b.sweep();
   assert.equal(b.until.size, 0);
 });
+
+test('policy: a reset policy forgets the escalation and the burst hold (backoff lives in the policy state)', async () => {
+  const { resetPolicy, checkResponse, cooldownLeftMs } = await import('../policy.mjs');
+  const res = (status) => ({ status, headers: new Headers() });
+  resetPolicy();
+  checkResponse('https://reset-test.example/a', res(429));
+  assert.ok(cooldownLeftMs('reset-test.example') > 25_000);
+  resetPolicy();
+  assert.equal(cooldownLeftMs('reset-test.example'), 0);
+  checkResponse('https://reset-test.example/a', res(429));   // would be 0 s (burst) if the old hold survived the reset
+  assert.ok(cooldownLeftMs('reset-test.example') > 25_000);
+  resetPolicy();
+});

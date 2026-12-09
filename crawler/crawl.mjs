@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
-import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation, massReadFailure,
+import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation, massReadFailure, readCounts,
   useRelevance, INDUSTRY_AGGREGATOR_PROVIDERS, INDUSTRY_VIA, PROBATION_VERDICT } from './relevance.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters, entryTimeoutMs } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
@@ -593,8 +593,10 @@ async function scan() {
     try { return await crawlOne(entry); } finally { if (++boardsDone % 50 === 0 || boardsDone === companies.length) console.log(`[crawl] ${boardsDone}/${companies.length} boards done, ${((Date.now() - crawlStarted) / 60000).toFixed(1)} min`); }
   });
   // Mass read failure (relevance.mjs massReadFailure): a cycle in which many boards failed to read changes no probation state.
-  const massFail = massReadFailure(companies.length, results.filter((r) => !r || r.error).length);
-  if (massFail) console.log(`[crawl] mass read failure (${results.filter((r) => !r || r.error).length} of ${companies.length} boards failed): probation state is left unchanged this cycle`);
+  // Breaker-skipped boards were not read, so exclude them from both counts.
+  const { attempted, failed } = readCounts(results);
+  const massFail = massReadFailure(attempted, failed);
+  if (massFail) console.log(`[crawl] mass read failure (${failed} of ${attempted} boards failed): probation state is left unchanged this cycle`);
   // Strangler fig (core/route/shadow-hook.mjs): only when JOBCRAWL_SHADOW is set, the cycle's answers are kept for the shadow hook, which
   // runs after every legacy output of the cycle is written (below, after scan()).
   async function crawlOne(entry) {

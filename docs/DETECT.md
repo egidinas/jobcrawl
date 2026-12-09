@@ -35,7 +35,7 @@ A candidate is `{ provider, slug, confidence, kind, evidence: [{ kind, value, ur
 ## Fingerprints as data
 
 `core/detect/fingerprints.json`, schema `jobcrawl-detect-fingerprints-v2`, one line per source. It covers all 143 registry providers
-plus 15 platforms that have no reader yet (`provider: null`).
+plus 14 platforms that have no reader yet (`provider: null`).
 
 | field | meaning |
 |---|---|

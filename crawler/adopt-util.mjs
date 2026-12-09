@@ -75,14 +75,19 @@ export async function walkPages(tag, load, { key = (r) => r.id, first = 1, maxPa
   for (let n = first, pages = 0; ; n++, pages++) {
     if (pages >= maxPages) throw new Error(`${tag}: more than ${maxPages} pages (${seen.size} of ${total ?? '?'} rows read)`);
     const { rows, total: t } = await load(n);
-    if (t != null) total = t;
-    if (!rows.length) {
-      if (total != null && seen.size < total) throw new Error(`${tag}: page ${n} is empty after ${seen.size} of ${total} rows`);
-      return [...seen.values()];
+    if (t != null) {
+      if (!Number.isInteger(t) || t < 0) throw new Error(`${tag}: page ${n} reports an invalid total (${t})`);
+      total = t;
     }
     let fresh = 0;
     for (const r of rows) { const k = key(r); if (!seen.has(k)) { seen.set(k, r); fresh++; } }
-    if (total != null && seen.size >= total) return [...seen.values()];
+    // a total that the rows already read exceed is a contradiction (a shrinking or zero total beside a non-empty page), never "done"
+    if (total != null && seen.size > total) throw new Error(`${tag}: page ${n} has ${seen.size} rows but the total is ${total}`);
+    if (total != null && seen.size === total) return [...seen.values()];
+    if (!rows.length) {
+      if (total != null) throw new Error(`${tag}: page ${n} is empty after ${seen.size} of ${total} rows`);
+      return [...seen.values()];
+    }
     if (!fresh) {
       if (total == null) return [...seen.values()];
       throw new Error(`${tag}: page ${n} repeats rows already read (${seen.size} of ${total})`);

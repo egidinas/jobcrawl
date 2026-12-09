@@ -75,7 +75,7 @@ test('homerun feed: open applications are left out, fields mapped', () => {
 test('homerun feed: not Atom throws; entries that cannot be read throw; an empty feed is []', () => {
   assert.throws(() => parseHomerunFeed('<html><body>Maintenance</body></html>'), /not an Atom feed/);
   const head = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>X</title>';
-  assert.throws(() => parseHomerunFeed(`${head}<entry><title>Chef</title><id>garbage</id></entry></feed>`), /lists 1 jobs and none could be read/);
+  assert.throws(() => parseHomerunFeed(`${head}<entry><title>Chef</title><id>garbage</id></entry></feed>`), /unreadable job row/);
   assert.deepEqual(parseHomerunFeed(`${head}</feed>`), []);
 });
 
@@ -132,7 +132,7 @@ test('isolvedhire detect + mapping', () => {
   assert.match(jobs[0].url, /^https:\/\/andpizza\.isolvedhire\.com\/jobs\/\d+$/);
   assert.equal(jobs[0].postedAt, '2026-08-04');
   assert.throws(() => mapIsolvedJobs({ success: false, message: 'x' }, 't'), /isolvedhire: t answered/);
-  assert.throws(() => mapIsolvedJobs({ success: true, data: { jobs: [{ id: 1 }] } }, 't'), /none could be read/);
+  assert.throws(() => mapIsolvedJobs({ success: true, data: { jobs: [{ id: 1 }] } }, 't'), /isolvedhire: unreadable job row/);
   assert.deepEqual(mapIsolvedJobs({ success: true, data: { jobs: [] } }, 't'), []);
 });
 
@@ -181,7 +181,7 @@ test('keka detect + mapping', async () => {
   assert.equal(jobs[0].location, 'Bengaluru, KA, India');
   assert.equal(jobs[0].postedAt, '2026-09-16');
   assert.throws(() => mapKekaJobs({ not: 'a list' }, 'x'), /not a list/);
-  assert.throws(() => mapKekaJobs([{ id: 'x' }], 'x'), /none could be read/);
+  assert.throws(() => mapKekaJobs([{ id: 'x' }], 'x'), /keka: unreadable job row/);
   assert.deepEqual(mapKekaJobs([], 'x'), []);
   const ident = '47717352-59ee-46c3-9b43-ac709b076550';
   await withFetch([
@@ -205,4 +205,83 @@ test('registry: the adopt-a providers are registered, each URL form maps to exac
     const hits = Object.entries(providers).map(([k, p]) => { try { const s = p.detect?.(u); return s ? [k, s] : null; } catch { return null; } }).filter(Boolean);
     assert.deepEqual(hits, [[id, slug]], u);
   }
+});
+
+// ---- review round (CodeRabbit on PR 24): entry markup, malformed rows, totals, descriptions ----
+
+const ATOM = (inner, prefix = '') => `<?xml version="1.0"?><${prefix}feed xmlns${prefix ? `:${prefix.slice(0, -1)}` : ''}="http://www.w3.org/2005/Atom">${inner}</${prefix}feed>`;
+const entry = (id, title, { tag = 'entry', attrs = '', pfx = '' } = {}) =>
+  `<${pfx}${tag}${attrs}><${pfx}title type="text">${title}</${pfx}title><${pfx}link rel="alternate" href="https://jobs.example.nl/${id}"></${pfx}link><${pfx}id>job_${id}</${pfx}id>`
+  + `<${pfx}description type="html"><![CDATA[<p>Real <b>text</b> of ${id}</p>]]></${pfx}description><${pfx}updated>2026-03-10 15:14:41</${pfx}updated></${pfx}${tag}>`;
+
+test('homerun feed: entries with attributes, a namespace prefix, mixed and CDATA-contained entries', () => {
+  const attributed = parseHomerunFeed(ATOM(entry('a1', 'Chef', { attrs: ' xml:lang="nl"' })));
+  assert.equal(attributed.length, 1);
+  assert.equal(attributed[0].description, 'Real text of a1');
+  const prefixed = parseHomerunFeed(ATOM(entry('b1', 'Cook', { pfx: 'atom:' }), 'atom:'));
+  assert.equal(prefixed.length, 1);
+  assert.equal(prefixed[0].title, 'Cook');
+  const mixed = parseHomerunFeed(ATOM(entry('c1', 'One') + entry('c2', 'Two', { attrs: ' xml:lang="en"' }) + entry('c3', 'Three', { attrs: '\n  xml:lang="de"' })));
+  assert.deepEqual(mixed.map((j) => j.title), ['One', 'Two', 'Three']);
+  // an "<entry>" inside a CDATA section is text, not an entry
+  const cdata = `<entry><title>Real</title><link rel="alternate" href="https://x.example/r"></link><id>job_r1</id><description><![CDATA[<entry><title>Fake</title></entry>]]></description></entry>`;
+  const jobs = parseHomerunFeed(ATOM(cdata));
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].title, 'Real');
+  assert.deepEqual(parseHomerunFeed(ATOM('')), []);
+});
+
+test('homerun feed: entry markup that is not understood throws, never an empty list', () => {
+  assert.throws(() => parseHomerunFeed(ATOM('<entry-v2><title>X</title></entry-v2>')), /unrecognized entry markup|unreadable/);
+  assert.throws(() => parseHomerunFeed(ATOM('<entry/>')), /unreadable job row|unrecognized entry markup/);
+  assert.throws(() => parseHomerunFeed(ATOM(entry('d1', 'Fine') + '<entry><title>Broken</title></entry>')), /homerun: unreadable job row/);
+  assert.throws(() => parseHomerunFeed(ATOM(entry('d2', 'Plain').replace('https://', 'http://'))), /unreadable job row/);
+});
+
+test('homerun feed: open applications are skipped on purpose, before the malformed check', () => {
+  const open = '<entry><title>Open sollicitatie</title></entry>';
+  assert.equal(parseHomerunFeed(ATOM(open + entry('e1', 'Chef'))).length, 1);
+});
+
+test('one valid and one malformed row per reader: the malformed row throws', () => {
+  const j = JSON.parse(fx('adopt-a-hireology.json'));
+  assert.throws(() => [j.data[0], { id: 9 }].map((r) => mapHireologyJob(r, 't')), /hireology: unreadable job row/);
+  assert.equal(mapHireologyJob({ id: 9, name: 'x', status: 'Closed' }, 't'), null);   // closed on purpose
+  const iso = JSON.parse(fx('adopt-a-isolvedhire.json'));
+  assert.throws(() => mapIsolvedJobs({ success: true, data: { jobs: [iso.data.jobs[0], { id: 5 }] } }, 't'), /isolvedhire: unreadable job row/);
+  const cc = JSON.parse(fx('adopt-a-clearcompany.json'));
+  assert.throws(() => mapClearCompanyRows([cc.results[0], { id: 'x', positionTitle: 'T', applyLink: 'http://insecure.example/x' }]), /clearcompany: unreadable job row/);
+  assert.throws(() => mapClearCompanyRows([cc.results[0], { id: 'x' }]), /clearcompany: unreadable job row/);
+  const keka = JSON.parse(fx('adopt-a-keka.json'));
+  assert.throws(() => mapKekaJobs([keka[0], { id: 'abc', title: 'T' }], 'https://t.keka.com/careers'), /keka: unreadable job row/);
+});
+
+test('descriptions: real text survives in every reader that has one', () => {
+  const home = parseHomerunFeed(fx('adopt-a-homerun-feed.xml'));
+  assert.ok(home[0].description.length > 20 && !/[<>]/.test(home[0].description));
+  const hy = JSON.parse(fx('adopt-a-hireology.json'));
+  const hj = mapHireologyJob(hy.data[0], 't');
+  assert.ok(hj.description.length > 20 && !/<[a-z]/i.test(hj.description));
+  const ccj = mapClearCompanyRows(JSON.parse(fx('adopt-a-clearcompany.json')).results);
+  assert.ok(ccj[0].description.length > 20 && !/<[a-z]/i.test(ccj[0].description));
+  const kj = mapKekaJobs(JSON.parse(fx('adopt-a-keka.json')), 'https://t.keka.com/careers');
+  assert.ok(kj[0].description.length > 10 && !/<[a-z]/i.test(kj[0].description));
+});
+
+test('walkPages: invalid, contradictory and shrinking totals throw; only seen === total returns', async () => {
+  const one = { rows: [{ id: 'a' }] };
+  await assert.rejects(walkPages('t', async () => ({ ...one, total: 0 })), /has 1 rows but the total is 0/);
+  await assert.rejects(walkPages('t', async () => ({ ...one, total: -1 })), /invalid total/);
+  await assert.rejects(walkPages('t', async () => ({ ...one, total: 1.5 })), /invalid total/);
+  await assert.rejects(walkPages('t', async (n) => (n === 1 ? { rows: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], total: 5 } : { rows: [{ id: 'd' }], total: 2 })), /but the total is 2/);
+  assert.equal((await walkPages('t', async () => ({ ...one, total: 1 }))).length, 1);
+  assert.deepEqual(await walkPages('t', async () => ({ rows: [], total: 0 })), []);
+});
+
+test('detection: a homerun URL resolves to the homerun provider (no provider-null duplicate row)', async () => {
+  const { detectOffline } = await import('../../core/detect/index.mjs');
+  const d = detectOffline({ url: 'https://acme.homerun.co/' });
+  const best = d.best ?? d.candidates?.[0] ?? d;
+  assert.equal(best.provider, 'homerun');
+  assert.equal(best.slug, 'acme');
 });

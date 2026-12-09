@@ -106,3 +106,17 @@ test('massReadFailure: many failed reads in one cycle (jobseek guard idea) freez
   assert.equal(massReadFailure(10, 5), true);
   assert.equal(massReadFailure(0, 0), false);
 });
+
+test('readCounts: breaker-skipped boards are on neither side of the mass-failure ratio; a missing result is a failure', async () => {
+  const { readCounts, massReadFailure } = await import('../relevance.mjs');
+  const ok = { jobs: [] }, bad = { error: 'x' }, skip = { skipped: true, error: 'breaker open' };
+  assert.deepEqual(readCounts([skip, skip, skip]), { attempted: 0, failed: 0 });
+  assert.deepEqual(readCounts([ok, bad, skip, undefined]), { attempted: 3, failed: 2 });
+  const mixed = (nFail, nOk, nSkip) => readCounts([...Array(nFail).fill(bad), ...Array(nOk).fill(ok), ...Array(nSkip).fill(skip)]);
+  let c = mixed(5, 5, 20);   // 5 of 10 attempted failed: mass
+  assert.equal(massReadFailure(c.attempted, c.failed), true);
+  c = mixed(5, 20, 5);       // 5 of 25: below the 40% share
+  assert.equal(massReadFailure(c.attempted, c.failed), false);
+  c = mixed(0, 0, 10);       // all skipped: nothing failed
+  assert.equal(massReadFailure(c.attempted, c.failed), false);
+});

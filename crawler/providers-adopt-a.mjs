@@ -28,6 +28,7 @@ const subLabel = (u, domain) => {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Homerun
 
+const DESC_MAX = 20000;
 const HOMERUN_PLATFORM = new Set(['www', 'app', 'api', 'feed', 'cdn', 'proxy', '404', 'help', 'status', 'assets', 'static']);
 const HOMERUN_OPEN_APPLICATION = /\bopen\s+(?:job\s+)?(?:sollicitatie|applications?)\b|\b(?:unsolicited|spontaneous)\s+applications?\b|\bspontane?\s+(?:sollicitatie|bewerbung)\b|\bcandidature\s+spontan[ée]e\b|\binitiativ(?:e|-)?\s*-?\s*bewerb|\bexpressions?\s+of\s+interest\b|\bsollicitatieformulier\b|^\s*solliciteer\b/i;
 
@@ -43,58 +44,71 @@ function blankCdata(s) {
     i = b + 3;
   }
 }
-/** Text of the first <tag ...>..</tag> (CDATA unwrapped, entities decoded); `skel` is blankCdata(block) with the same indices. */
+// An element's start tag, with or without a namespace prefix and attributes ("<entry>", "<atom:entry xml:lang=\"nl\">"). Bounded: a prefix,
+// a lookahead, then up to the next '>' (no nested quantifier).
+const startTag = (tag) => new RegExp(`<(?:[\\w.-]+:)?${tag}(?=[\\s/>])[^>]*>`, 'g');
+const endTag = (tag) => new RegExp(`</(?:[\\w.-]+:)?${tag}\\s*>`, 'g');
+/** Text of the first <tag ...>..</tag> in `block` (CDATA unwrapped, markup stripped); `skel` is blankCdata(block), same indices. */
 function xmlText(block, skel, tag) {
-  const a = skel.indexOf(`<${tag}`);
-  if (a < 0) return '';
-  const open = skel.indexOf('>', a);
-  if (open < 0 || skel[open - 1] === '/') return '';
-  const end = skel.indexOf(`</${tag}>`, open);
-  if (end < 0) return '';
-  let v = block.slice(open + 1, end);
+  const re = startTag(tag);
+  const open = re.exec(skel);
+  if (!open || open[0].endsWith('/>')) return '';
+  const e = endTag(tag); e.lastIndex = re.lastIndex;
+  const close = e.exec(skel);
+  if (!close) return '';
+  let v = block.slice(re.lastIndex, close.index);
   const c = v.indexOf('<![CDATA[');
-  if (c >= 0) { const e = v.indexOf(']]>', c); v = v.slice(c + 9, e < 0 ? v.length : e); }
+  if (c >= 0) { const end = v.indexOf(']]>', c); v = v.slice(c + 9, end < 0 ? v.length : end); }
   return clean(stripTags(v));
 }
 /** href of the alternate <link> of an entry. */
 function xmlLinkHref(skel) {
-  for (let i = 0; ;) {
-    const a = skel.indexOf('<link', i);
-    if (a < 0) return '';
-    const e = skel.indexOf('>', a);
-    if (e < 0) return '';
-    const tag = skel.slice(a, e + 1);
-    if (!/\brel="(?!alternate")/.test(tag)) { const m = /\bhref="([^"]+)"/.exec(tag); if (m) return m[1].replace(/&amp;/g, '&'); }
-    i = e + 1;
+  const re = startTag('link');
+  for (let m; (m = re.exec(skel));) {
+    if (/\brel="(?!alternate")/.test(m[0])) continue;
+    const h = /\bhref="([^"]+)"/.exec(m[0]);
+    if (h) return h[1].replace(/&amp;/g, '&');
   }
+  return '';
 }
 
-/** A Homerun Atom feed -> postings. Throws when the answer is no Atom feed, or when entries are listed and none can be read. */
+/**
+ * A Homerun Atom feed -> postings. Throws when the answer is no Atom feed, when an entry start tag is not understood (the count of entry
+ * starts must equal the parsed count), and when a listed entry is unreadable (no id, no title or a non-https link). Open applications are
+ * identified first and left out on purpose.
+ */
 export function parseHomerunFeed(xml) {
   const text = String(xml);
-  if (!/<feed\b[^>]*www\.w3\.org\/2005\/Atom/.test(text.slice(0, 2000))) throw new Error('homerun: the answer is not an Atom feed');
-  const parts = text.split('<entry>').slice(1);
+  if (!/<(?:[\w.-]+:)?feed\b[^>]*www\.w3\.org\/2005\/Atom/.test(text.slice(0, 2000))) throw new Error('homerun: the answer is not an Atom feed');
+  const skelAll = blankCdata(text);
+  const starts = [...skelAll.matchAll(startTag('entry'))];
+  const loose = (skelAll.match(/<[\w.:-]*entry\b/g) ?? []).length;
+  if (loose !== starts.length) throw new Error('homerun: unrecognized entry markup');
   const out = [];
-  let listed = 0;
-  for (const raw of parts) {
-    const block = raw.slice(0, raw.indexOf('</entry>') < 0 ? raw.length : raw.indexOf('</entry>'));
-    const skel = blankCdata(block);
+  for (let i = 0; i < starts.length; i++) {
+    const from = starts[i].index + starts[i][0].length;
+    const to = i + 1 < starts.length ? starts[i + 1].index : skelAll.length;
+    const block = text.slice(from, to), skel = skelAll.slice(from, to);
     const title = xmlText(block, skel, 'title');
-    if (HOMERUN_OPEN_APPLICATION.test(title)) continue;
-    listed++;
+    if (title && HOMERUN_OPEN_APPLICATION.test(title)) continue;
     const id = xmlText(block, skel, 'id');
     const url = xmlLinkHref(skel);
-    if (!/^job_[A-Za-z0-9]{1,64}$/.test(id) || !title || !/^https?:\/\//i.test(url)) continue;
-    const named = (tag) => { const i = skel.indexOf(`<${tag}>`); if (i < 0) return ''; const v = xmlText(block.slice(i), skel.slice(i), 'name'); return v.toLowerCase() === 'other' ? '' : v; };
+    if (!/^job_[A-Za-z0-9]{1,64}$/.test(id) || !title || !/^https:\/\//i.test(url)) throw new Error('homerun: unreadable job row');
+    const named = (tag) => {
+      const m = startTag(tag).exec(skel);
+      if (!m) return '';
+      const v = xmlText(block.slice(m.index), skel.slice(m.index), 'name');
+      return v.toLowerCase() === 'other' ? '' : v;
+    };
     out.push({
       title, url, id,
       location: named('location'),
       department: named('department'),
       postedAt: isoDay(xmlText(block, skel, 'updated').replace(' ', 'T')),
       employmentType: named('type'),
+      description: xmlText(block, skel, 'description').slice(0, DESC_MAX),
     });
   }
-  if (listed && !out.length) throw new Error(`homerun: the feed lists ${listed} jobs and none could be read`);
   return out;
 }
 
@@ -115,8 +129,8 @@ const HIREOLOGY_PAGE = 1000;
 export function mapHireologyJob(j, tenant) {
   const id = String(j?.id ?? '');
   const title = clean(j?.name);
-  if (!id || !title) return null;
-  if (typeof j.status === 'string' && !/^open$/i.test(j.status)) return null;
+  if (typeof j?.status === 'string' && !/^open$/i.test(j.status)) return null;   // closed on purpose (identified before the malformed check)
+  if (!id || !title) throw new Error('hireology: unreadable job row');
   const loc = (Array.isArray(j.locations) ? j.locations : []).map((l) => [clean(l?.city), clean(l?.state)].filter(Boolean).join(', ')).filter(Boolean);
   const url = /^https:\/\/careers\.hireology\.com\//i.test(j.career_site_url ?? '') ? j.career_site_url : `https://careers.hireology.com/${tenant}/${id}/description`;
   return {
@@ -126,6 +140,7 @@ export function mapHireologyJob(j, tenant) {
     postedAt: isoDay(j.created_at),
     company: clean(j.organization?.name),
     employmentType: clean(j.employment_status),
+    description: stripTags(j.job_description).slice(0, DESC_MAX),
   };
 }
 
@@ -138,7 +153,7 @@ export function mapIsolvedJobs(data, tenant) {
   const out = [];
   for (const r of data.data.jobs) {
     const id = String(r?.id ?? ''), title = clean(r?.title);
-    if (!id || !title) continue;
+    if (!id || !title) throw new Error('isolvedhire: unreadable job row');
     const own = /^https:\/\/[a-z0-9-]+\.isolvedhire\.com\/jobs\/\d+$/i.test(r.jobUrl ?? '');
     out.push({
       title, id,
@@ -149,7 +164,6 @@ export function mapIsolvedJobs(data, tenant) {
       employmentType: clean(r.employmentType),
     });
   }
-  if (data.data.jobs.length && !out.length) throw new Error(`isolvedhire: ${tenant} lists ${data.data.jobs.length} jobs and none could be read`);
   return out;
 }
 
@@ -162,7 +176,7 @@ export function mapClearCompanyRows(rows) {
   for (const r of rows) {
     const id = String(r?.id ?? ''), title = clean(r?.positionTitle);
     const url = String(r?.applyLink ?? '');
-    if (!id || !title || !/^https:\/\//i.test(url)) continue;
+    if (!id || !title || !/^https:\/\//i.test(url)) throw new Error('clearcompany: unreadable job row');
     const places = (Array.isArray(r.locations) ? r.locations : []).map((l) => [clean(l?.city), clean(l?.subdivision), clean(l?.country)].filter(Boolean).join(', ')).filter(Boolean);
     out.push({
       title, url, id,
@@ -171,6 +185,7 @@ export function mapClearCompanyRows(rows) {
       postedAt: isoDay(r.postedDate),
       company: clean(r.brandName),
       requisition: clean(r.userDefinedId),
+      description: stripTags(r.description).slice(0, DESC_MAX),
     });
   }
   return out;
@@ -198,16 +213,16 @@ export function mapKekaJobs(arr, base) {
   const out = [];
   for (const j of arr) {
     const id = String(j?.id ?? '').trim(), title = clean(j?.title);
-    if (!/^\d+$/.test(id) || !title) continue;
+    if (!/^\d+$/.test(id) || !title) throw new Error('keka: unreadable job row');
     const places = (Array.isArray(j.jobLocations) ? j.jobLocations : []).map((l) => [clean(l?.city || l?.name), clean(l?.state), clean(l?.countryName)].filter(Boolean).join(', ')).filter(Boolean);
     out.push({
       title, id, url: `${base}/jobdetails/${id}`,
       location: [...new Set(places)].join('; '),
       department: clean(j.departmentName),
       postedAt: isoDay(j.publishedOn),
+      description: stripTags(j.description).slice(0, DESC_MAX),
     });
   }
-  if (arr.length && !out.length) throw new Error(`keka: ${arr.length} jobs listed and none could be read`);
   return out;
 }
 
@@ -239,7 +254,6 @@ export const adoptAProviders = {
         return { rows: d.data, total: d.count };
       }, { key: (r) => String(r?.id) });
       const jobs = rows.map((r) => mapHireologyJob(r, slug)).filter(Boolean);
-      if (rows.length && !jobs.length) throw new Error(`hireology: ${slug}: ${rows.length} jobs listed and none could be read`);
       return jobs;
     },
   },
@@ -274,7 +288,6 @@ export const adoptAProviders = {
         return { rows: d.results, total: d.totalCount };
       }, { first: 0, key: (r) => String(r?.id) });
       const jobs = mapClearCompanyRows(rows);
-      if (rows.length && !jobs.length) throw new Error(`clearcompany: ${slug}: ${rows.length} rows listed and none could be read`);
       return jobs;
     },
   },

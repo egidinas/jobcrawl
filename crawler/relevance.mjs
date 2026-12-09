@@ -137,6 +137,12 @@ export function massReadFailure(total, failed, { minFailed = 5, share = 0.4 } = 
   return failed >= minFailed && total > 0 && failed / total >= share;
 }
 
+/** { attempted, failed } of a cycle's results: breaker-skipped boards were not read and count on neither side; a missing result is a failure. */
+export function readCounts(results) {
+  const attempted = results.filter((r) => !r?.skipped);
+  return { attempted: attempted.length, failed: attempted.filter((r) => !r || r.error).length };
+}
+
 export function newProbation(now) {
   return { state: 'probation', probation_disabled: false, relevant_seen: 0, irrelevant_seen: 0, cycles_ok: 0, wrong_streak: 0, first_cycle: now, last_cycle: null, sample_irrelevant: [] };
 }

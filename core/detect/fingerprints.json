@@ -156,7 +156,6 @@
     {"provider":null,"platform":"erecruiter","kind":"ats","hosts":["erecruiter\\.pl$"],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"inrecruiting","kind":"ats","hosts":["inrecruiting\\.com$","altamirahrm\\.com$"],"url":[],"cname":[],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"wp-job-manager","kind":"ats","hosts":[],"url":[],"cname":[],"html":{"markup":["wp-job-manager","class=[\"']job_listings\\b","job_manager_"]},"headers":[],"api":[],"slug":[]},
-    {"provider":null,"platform":"homerun","kind":"ats","hosts":["\\.homerun\\.co$"],"url":[],"cname":["homerun"],"html":{"markup":["feed\\.homerun\\.co"]},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"bizneo","kind":"ats","hosts":["bizneohr\\.com$"],"url":[],"cname":["bizneo"],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"taleez","kind":"ats","hosts":["taleez\\.com$"],"url":[],"cname":["taleez"],"html":{},"headers":[],"api":[],"slug":[]},
     {"provider":null,"platform":"viterbit","kind":"ats","hosts":["viterbit\\.(?:site|com)$"],"url":[],"cname":["viterbit"],"html":{},"headers":[],"api":[],"slug":[]},
