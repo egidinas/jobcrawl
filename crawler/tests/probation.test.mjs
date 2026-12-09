@@ -97,3 +97,12 @@ test('an entry with employer_mismatch is never promoted, however many relevant r
   assert.equal(st.state, 'promoted');
   assert.equal(st.employer_mismatch, undefined);
 });
+
+test('massReadFailure: many failed reads in one cycle (jobseek guard idea) freeze the probation step', async () => {
+  const { massReadFailure } = await import('../relevance.mjs');
+  assert.equal(massReadFailure(100, 4), false);    // below the absolute floor
+  assert.equal(massReadFailure(100, 39), false);   // below the share
+  assert.equal(massReadFailure(100, 40), true);
+  assert.equal(massReadFailure(10, 5), true);
+  assert.equal(massReadFailure(0, 0), false);
+});

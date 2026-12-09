@@ -127,6 +127,16 @@ export function strictVerdict(j, trusted, mode = 'strict') {
 export const PROBATION_CYCLES = 5;
 export const PROBATION_VERDICT = 'probation: not relevant';
 
+/**
+ * Mass read failure of a cycle (idea from colophon-group/jobseek, MIT: "refuse a mass board disable on read errors"). When at least
+ * `minFailed` boards failed to read and they are at least `share` of the boards read, the network, a proxy or a vendor is down, and the
+ * boards that did answer may carry partial or junk lists. The probation step is then skipped for the whole cycle: no board can be
+ * promoted, counted toward, or disabled on the strength of an answer from a cycle like that.
+ */
+export function massReadFailure(total, failed, { minFailed = 5, share = 0.4 } = {}) {
+  return failed >= minFailed && total > 0 && failed / total >= share;
+}
+
 export function newProbation(now) {
   return { state: 'probation', probation_disabled: false, relevant_seen: 0, irrelevant_seen: 0, cycles_ok: 0, wrong_streak: 0, first_cycle: now, last_cycle: null, sample_irrelevant: [] };
 }

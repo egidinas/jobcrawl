@@ -16,7 +16,7 @@
 //   * Explicit opt-outs: hosts listed in crawl.opt_out_hosts (e.g. a terms page that forbids automated access to job data) are never
 //     requested. A response with the TDM reservation header (tdm-reservation: 1, W3C TDMRep) flags its host for the owner in
 //     <data>/optout-flags.json and the host is not requested again until the owner lists it in crawl.opt_out_cleared.
-//   * HTTP 429 and 503 put the host on a cooldown (Retry-After in seconds or as a date, else 30 s for 429 and 10 s for 503). Every
+//   * HTTP 429 and 503 put the host on a cooldown (Retry-After in seconds or as a date, else 30 s for 429 and 10 s for 503, doubled up to 4x for each refusal after the previous hold ran out: crawler/hostbackoff.mjs). Every
 //     later request to that host waits the cooldown out, or fails at once when more than 20 s are left.
 //   * Crawl-delay (robots.txt, the group naming the crawler's user-agent token, else "*") is a floor between two request starts to
 //     that host, in both robots modes. A request that would wait more than 60 s for its slot fails instead of queueing.
@@ -27,6 +27,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UA } from './useragent.mjs';
+import { HostBackoff } from './hostbackoff.mjs';
 import { makeConditionalFetch } from './httpcache.mjs';
 import { makeGuardedFetch } from '../core/fetch/guard.mjs';
 import { runOutsideSignal } from '../core/fetch/context.mjs';
@@ -233,6 +234,7 @@ export function retryAfterSeconds(v, now = Date.now()) {
 /** Milliseconds the host still asks us to wait (after a 429 or 503), 0 when none. */
 export function cooldownLeftMs(host, now = Date.now()) { return Math.max(0, (st.cooldown.get(normHost(host)) ?? 0) - now); }
 
+const backoff = new HostBackoff();
 function setCooldown(host, seconds) {
   host = normHost(host);
   st.cooldown.set(host, Math.max(st.cooldown.get(host) ?? 0, Date.now() + seconds * 1000));
@@ -362,7 +364,10 @@ export async function policySettled() { await Promise.allSettled([...st.pending]
 export function checkResponse(url, res) {
   let u;
   try { u = new URL(url); } catch { return null; }
-  if (res.status === 429 || res.status === 503) setCooldown(u.hostname, retryAfterSeconds(res.headers.get('retry-after')) ?? (res.status === 429 ? 30 : 10));
+  if (res.status === 429 || res.status === 503) {
+    const secs = backoff.refused(normHost(u.hostname), res.status === 429 ? 30 : 10, retryAfterSeconds(res.headers.get('retry-after')));
+    if (secs > 0) setCooldown(u.hostname, secs);
+  } else if (res.status < 400) backoff.served(normHost(u.hostname));
   if (res.status === 401 || res.status === 407) recordAuthWall(u, `HTTP ${res.status}`);
   if (String(res.headers.get('tdm-reservation') ?? '').trim() === '1' && !st.cleared.some((c) => hostMatch(u.hostname, c))) {
     flagOptOut(u.hostname.toLowerCase(), 'tdm-reservation: 1 (TDMRep header)', u.href);
