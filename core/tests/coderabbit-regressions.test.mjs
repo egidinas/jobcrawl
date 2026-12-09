@@ -257,3 +257,19 @@ test('PR28 retention: a posting that reopens after the keep set was read keeps i
   assert.ok(memberRecs(store).some((m) => m.ex), 'excerpt kept');
   store.close();
 });
+
+test('PR28 retention: an id shared by two closed boards is selected when ANY row is past the cutoff, whatever the row order', async () => {
+  const store = await closedWithResolver();
+  await resolve(store, T(10));
+  store.withTransaction((db) => {
+    db.prepare('DELETE FROM posting_text').run();
+    const a = db.prepare("SELECT id, rec FROM postings WHERE board = 'Acme'").get();
+    const rec = JSON.parse(a.rec);
+    db.prepare("UPDATE postings SET status = 'departed', rec = ? WHERE board = 'Acme'").run(JSON.stringify({ ...rec, status: 'departed', departed_at: T(29).toISOString() }));   // newer, not eligible, sorts first
+    db.prepare("INSERT INTO postings (board, id, status, rec) VALUES ('Beta', ?, 'departed', ?)").run(a.id, JSON.stringify({ ...rec, status: 'departed', departed_at: T(2).toISOString() }));   // older, eligible
+    for (const r of db.prepare('SELECT board, id, rec FROM resolver_members').all()) db.prepare('UPDATE resolver_members SET rec = ? WHERE board = ? AND id = ?').run(JSON.stringify({ ...JSON.parse(r.rec), ex: `old ${SECRET}` }), r.board, r.id);
+  });
+  store.compact({ closedDays: 5, now: () => T(30).getTime(), vacuum: 'none' });
+  assert.ok(memberRecs(store).every((m) => !('ex' in m)), 'excerpt removed');
+  store.close();
+});
