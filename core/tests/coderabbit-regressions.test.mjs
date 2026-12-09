@@ -82,3 +82,101 @@ test('P2 search: text removed by retention is no longer returned by an already-b
   assert.equal(after.rows.length, 0, 'the retained-away text must not be searchable');
   idx.close(); store.close();
 });
+
+test('imported snapshot watermark resumes at later changes and survives a purged last event', async () => {
+  const store = await importedStore();
+  await resolve(store, T(21));
+  const before = readSnapshot(store, { from: 'resolved' });
+  assert.ok(before.header.watermark.seq > 0);
+  assert.equal(readAfter(store, { from: 'resolved', after: before.header.watermark.seq }).records.length, 0);
+  await read(store, T(22), [item({ title: 'Principal Thermal Engineer' })]);
+  await resolve(store, T(22, 7));
+  const changes = readAfter(store, { from: 'resolved', after: before.header.watermark.seq });
+  assert.equal(changes.records.length, 1);
+  assert.equal(changes.records[0].title, 'Principal Thermal Engineer');
+  assert.ok(changes.last > before.header.watermark.seq);
+  const snap = readSnapshot(store, { from: 'resolved' });
+  assert.equal(snap.records.length, 1);
+  assert.equal(snap.records[0].title, 'Principal Thermal Engineer');
+  store.purge({ id: snap.records[0].id });
+  const afterPurge = readSnapshot(store, { from: 'resolved' });
+  assert.deepEqual(afterPurge.records, []);
+  assert.equal(afterPurge.header.watermark.seq, snap.header.watermark.seq);
+  store.close();
+});
+
+test('feed reflects reappearance and purge after departures, across both streams and pages', async () => {
+  const store = await openSqliteStore(tmp());
+  await read(store, T(1), [item()]);
+  for (let d = 2; d <= 5; d++) await read(store, T(d), []);
+  await resolve(store, T(5));
+  const deltaMark = store.maxEventId();
+  const resolvedMark = readSnapshot(store, { from: 'resolved' }).header.watermark.seq;
+  await read(store, T(6), [item({ title: 'Reopened Engineer' })]);
+  await resolve(store, T(6, 7));
+  for (const [from, after] of [['delta', deltaMark], ['resolved', resolvedMark]]) {
+    const page = readAfter(store, { from, after });
+    assert.equal(page.records.length, 1, from);
+    assert.equal(page.records[0].title, 'Reopened Engineer');
+    assert.equal(page.records[0].op, 'reappeared');
+    assert.deepEqual(readAfter(store, { from, after: page.last }).records, []);
+  }
+  const id = store.snapshot()[1].jobcrawl.id;
+  store.purge({ id });
+  const purged = readAfter(store, { from: 'delta', after: deltaMark });
+  assert.deepEqual(purged.records.map((r) => [r.id, r.op]), [[id, 'purged']]);
+  assert.equal(purged.records[0].title, '');
+  assert.deepEqual(readSnapshot(store, { from: 'resolved' }).records, []);
+  store.close();
+});
+
+test('retention invalidates a separate read-only MCP connection, while a dry run does not', async () => {
+  const { openReadOnlyStore } = await import('../mcp/store-ro.mjs');
+  const dir = tmp();
+  const writer = await openSqliteStore(dir);
+  await read(writer, T(1), [item({ description: `<p>${SECRET} unique skill.</p>` })]);
+  for (let d = 2; d <= 5; d++) await read(writer, T(d), []);
+  const reader = await openReadOnlyStore(dir);
+  const idx = new PostingIndex(reader);
+  assert.equal((await idx.search({ query: SECRET, status: 'all' })).rows.length, 1);
+  const generation = reader.textGeneration();
+  writer.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none', dryRun: true });
+  assert.equal(reader.textGeneration(), generation);
+  assert.equal((await idx.search({ query: SECRET, status: 'all' })).rows.length, 1);
+  writer.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none' });
+  assert.ok(reader.textGeneration() > generation);
+  assert.equal((await idx.search({ query: SECRET, status: 'all' })).rows.length, 0);
+  idx.close(); reader.close(); writer.close();
+});
+
+test('feed page boundaries and readmission keep the newest event for each posting', async () => {
+  const store = await openSqliteStore(tmp());
+  await read(store, T(1), [item()]);
+  const first = readAfter(store, { from: 'delta', after: 0, limit: 1 });
+  assert.deepEqual(first.records.map((r) => r.op), ['added']);
+  for (let d = 2; d <= 5; d++) await read(store, T(d), []);
+  const departure = readAfter(store, { from: 'delta', after: first.last });
+  assert.deepEqual(departure.records, []);
+  assert.equal(departure.last, store.maxEventId());
+  const id = first.records[0].id;
+  store.purge({ id });
+  store.allowReadmit = true;
+  await read(store, T(6), [item({ title: 'Readmitted Engineer' })]);
+  const latest = readAfter(store, { from: 'delta', after: departure.last });
+  assert.deepEqual(latest.records.map((r) => [r.id, r.op, r.title]), [[id, 'added', 'Readmitted Engineer']]);
+  store.close();
+});
+
+test('retention removes resolver member excerpts as well as stored posting text', async () => {
+  const store = await openSqliteStore(tmp());
+  await read(store, T(1), [item({ description: `<p>${SECRET} unique skill.</p>` })]);
+  await resolve(store, T(1, 7));
+  for (let d = 2; d <= 5; d++) await read(store, T(d), []);
+  await resolve(store, T(5, 7));
+  const members = () => store.db.prepare('SELECT rec FROM resolver_members').all().map((r) => JSON.parse(r.rec));
+  assert.match(members()[0].ex, new RegExp(SECRET));
+  assert.equal(store.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none' }).closed_text_dropped, 1);
+  assert.equal(members()[0].ex, undefined);
+  assert.ok(!JSON.stringify(readSnapshot(store, { from: 'resolved', status: 'all' })).includes(SECRET));
+  store.close();
+});

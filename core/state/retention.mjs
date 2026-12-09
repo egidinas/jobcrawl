@@ -253,6 +253,8 @@ export function compact(store, { closedDays = null, eventsDays = null, vacuum = 
     if (!dryRun) for (const g of chunks(ids, 200)) store.withTransaction((db) => {
       const ph = placeholders(g.length);
       db.prepare(`DELETE FROM posting_text WHERE id IN (${ph})`).run(...g);
+      // Invalidate read-only search caches in the same transaction as each chunk of removed text.
+      db.prepare("INSERT INTO store_meta (k, v) VALUES ('text_generation', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)").run();
       const upE = db.prepare('UPDATE events SET body = ? WHERE event_id = ?');
       for (const e of db.prepare(`SELECT event_id, body FROM events WHERE id IN (${ph}) AND op <> 'purged'`).all(...g)) {
         const b = JSON.parse(e.body);
@@ -262,7 +264,11 @@ export function compact(store, { closedDays = null, eventsDays = null, vacuum = 
         const upR = db.prepare('UPDATE resolved SET body = ? WHERE seq = ?');
         for (const e of db.prepare(`SELECT seq, body FROM resolved WHERE id IN (${ph})`).all(...g)) { const b = JSON.parse(e.body); if (stripText(b)) upR.run(JSON.stringify(b), e.seq); }
         const upM = db.prepare('UPDATE resolver_members SET rec = ? WHERE board = ? AND id = ?');
-        for (const e of db.prepare(`SELECT board, id, rec FROM resolver_members WHERE id IN (${ph})`).all(...g)) { const b = JSON.parse(e.rec); if (stripText(b)) upM.run(JSON.stringify(b), e.board, e.id); }
+        for (const e of db.prepare(`SELECT board, id, rec FROM resolver_members WHERE id IN (${ph})`).all(...g)) {
+          const b = JSON.parse(e.rec), hadExcerpt = 'ex' in b;
+          delete b.ex; // Resolver members store their excerpt under the compact key "ex".
+          if (stripText(b) || hadExcerpt) upM.run(JSON.stringify(b), e.board, e.id);
+        }
       }
       for (const h of closedTextHooks) rep.closed_derived_dropped += Number(h.drop({ db, ids: g }) || 0);
     });

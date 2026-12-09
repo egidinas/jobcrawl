@@ -21,7 +21,7 @@ export class PostingIndex {
     Object.assign(this, { store, maxRows, ttlMs, clock, db: null, stamp: null, builtAt: 0, rows: 0, capped: false });
   }
 
-  _stampNow() { return this.store.kind === 'sqlite' ? `e${this.store.maxEventId()}` : null; }
+  _stampNow() { return this.store.kind === 'sqlite' ? `e${this.store.maxEventId()}:t${this.store.textGeneration()}` : null; }
 
   async _build() {
     const { DatabaseSync } = await loadSqlite();
