@@ -84,7 +84,7 @@ The first place named wins; others become `additional_places`.
 
 ## Measured (NUC data, 2026-12-10)
 
-Numbers are filled in by `python -m jobcrawl.geo.ladder --data <dir> [--measure]`; see the PR description for the run of 10 Dec.
+Feed roles without a place: 7,895 (of 101,189). After rungs 2, 3, 5 (page reads about half done): page 1,887, text 976, inferred 357, residual 4,675 (1,477 of them an unknown raw name awaiting its page read). Text rung on 20,000 held-out roles with a stated city: 38 % recall, anchor 86 %, title 83 %, own site 89 % city right. Inference (leave-one-out): 20.8 % of roles, 81.8 % city right, 93.1 % country right. Workday detail reads: 410 of 411 gave places.
 
 ## Rung 4: the decision model (proposal only)
 
