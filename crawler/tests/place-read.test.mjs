@@ -269,3 +269,30 @@ test('text backfill: group roles at the priority sites first, then the group, th
   assert.deepEqual(q.queue.map((i) => i.row.url), ['u3', 'u2', 'u1']);
   assert.deepEqual(q.queue.map((i) => i.priority), [0, 1, 2]);
 });
+
+test('text backfill: Airbus priority sites include the Workday "area" variants', () => {
+  const row = (url, location) => [url, { url, company: 'Airbus (Workday, all sites)', location, status: 'extra', first_seen: '2026-12-01' }];
+  const history = new Map([row('a', 'Toulouse'), row('b', 'Hamburg Area'), row('c', 'Donauwörth'), row('d', 'Munich Area'), row('e', 'Augsburg-Area')]);
+  const q = planText({ history, groups: AIRBUS_GROUPS });
+  assert.deepEqual(q.queue.filter((i) => i.priority === 0).map((i) => i.row.url).sort(), ['b', 'c', 'd', 'e']);
+});
+
+test('backfill pacing: Workday hosts get a longer gap, and a refusal is shared through host-cooldown.json', async () => {
+  const { delayFor } = await import('../detail-backfill.mjs');
+  assert.equal(delayFor('ag.wd3.myworkdayjobs.com', 1500, { 'myworkdayjobs.com': 4000 }), 4000);
+  assert.equal(delayFor('jobs.example.com', 1500, { 'myworkdayjobs.com': 4000 }), 1500);
+  assert.equal(delayFor('ag.wd3.myworkdayjobs.com', 6000, { 'myworkdayjobs.com': 4000 }), 6000);
+  const { mkdtempSync, readFileSync: rf } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { configurePolicy, refuseHost, cooldownLeftMs } = await import('../policy.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'cool-'));
+  configurePolicy({ dataDir: dir });
+  assert.equal(refuseHost('ag.wd3.myworkdayjobs.com', 60), 60);
+  assert.equal(refuseHost('ag.wd3.myworkdayjobs.com', 60), 60);   // one burst: no escalation
+  assert.ok(JSON.parse(rf(join(dir, 'host-cooldown.json'), 'utf8'))['ag.wd3.myworkdayjobs.com'] > Date.now());
+  configurePolicy({ dataDir: dir });                    // the crawl process does not read it
+  assert.equal(cooldownLeftMs('ag.wd3.myworkdayjobs.com'), 0);
+  configurePolicy({ dataDir: dir, shareCooldown: true });   // a backfill does
+  assert.ok(cooldownLeftMs('ag.wd3.myworkdayjobs.com') > 50000);
+});

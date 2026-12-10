@@ -15,7 +15,7 @@
 //                                  [--host-delay 1500] [--concurrency 4] [--host-fail-limit 5] [--sites "Manching,Taufkirchen,..."]
 //                                  [--dry-run] [--retry-failed]
 //
-// Queue order: class 0 = a group role at one of --sites (default: the six Airbus Defence and Space sites in Germany), class 1 = the rest
+// Queue order: class 0 = a group role at one of --sites (default: the Airbus site list above), class 1 = the rest
 // of the group's roles, class 2 = every other open role without a saved description; newest first within a class. Same pacing as the
 // place backfill: crawl policy around every request (robots, Crawl-delay floor, 429/503 cooldowns), --host-delay between two requests to
 // a host, --concurrency hosts in parallel, a host that fails --host-fail-limit times in a row is left for the next run. State is kept per
@@ -27,7 +27,7 @@ import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
-import { configurePolicy, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
+import { configurePolicy, refuseHost, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
 import { runQueue, nextRetry, lockIsActive, loadHistory } from './detail-backfill.mjs';
 import { jdFileName, jdBody, stripContactSection } from './jdclean.mjs';
 
@@ -35,8 +35,11 @@ const NO_SCRAPE = /linkedin\.|indeed\.|glassdoor\.|xing\./i;
 const EMPTY_RECHECK_MS = 30 * 864e5;
 const EXCERPT = 1200;
 const MIN_TEXT = 200;   // a text shorter than this is a stub or a script-rendered page, not a description
-// the six Airbus Defence and Space sites in Germany that the group view lists first (a flag, not a rule: --sites)
-export const DEFAULT_SITES = ['Manching', 'Taufkirchen', 'Ottobrunn', 'Immenstadt', 'Friedrichshafen', 'Bremen'];
+// the Airbus sites the group view lists first (owner's list: Hamburg, Bremen, Manching, Ottobrunn and Taufkirchen, Donauwörth, Augsburg; "Hamburg Area",
+// "Munich Area" ... variants of Workday match by the city word). A flag, not a rule: --sites
+export const DEFAULT_SITES = ['Hamburg', 'Bremen', 'Manching', 'Ottobrunn', 'Taufkirchen', 'Donauwörth', 'Augsburg', 'Munich', 'München'];
+// hosts that refuse bursts (Workday answered HTTP 403 for ag.wd3 after ~29 requests at 1.5 s): a longer gap, doubled again after each refusal
+const HOST_DELAYS = { 'myworkdayjobs.com': 4000 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return url; } };
 const VIA = /\s*\(via .*\)\s*$/i;
 
@@ -127,7 +130,7 @@ async function main() {
   writeFileSync(lockFile, JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
   const release = () => { try { unlinkSync(lockFile); } catch { /* already gone */ } };
   process.on('exit', release);
-  configurePolicy(policyFromProfile(PROFILE, dataDir));
+  configurePolicy({ ...policyFromProfile(PROFILE, dataDir), shareCooldown: true });
   installGuard({ egress: true });
   try { await run({ flag, opt, t0, say, PROFILE, dataDir }); } finally { release(); }
 }
@@ -175,7 +178,7 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
       say(`progress: ${i}/${Math.min(budget, plan.queue.length)} read, ${got} with text, ${fail} failed, ${dt.toFixed(0)} s, ${(i / dt).toFixed(2)} req/s`);
     }
   };
-  const done = await runQueue(plan.queue, fetchOne, { budget, hostDelay, concurrency, maxMs, hostFailLimit, onDone });
+  const done = await runQueue(plan.queue, fetchOne, { budget, hostDelay, hostDelays: HOST_DELAYS, concurrency, maxMs, hostFailLimit, onDone, onRefused: (host) => refuseHost(host, 60) });
   saveState();
   await policySettled();
   flushPolicy();

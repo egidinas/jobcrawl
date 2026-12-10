@@ -115,7 +115,7 @@ const file = (name) => (st.dataDir ? join(st.dataDir, name) : null);
  * robots: 'advisory' | 'strict'; robotsHosts: { host: 'advisory'|'strict' }; optOutHosts: [host | { host, reason }];
  * optOutCleared: [host] (flags the owner reviewed); dataDir: where the audit, caches and flags live (none: memory only).
  */
-export function configurePolicy({ robots = 'advisory', robotsHosts = {}, optOutHosts = [], optOutCleared = [], dataDir = null, httpCache = null, egressGuard = false } = {}) {
+export function configurePolicy({ robots = 'advisory', robotsHosts = {}, optOutHosts = [], optOutCleared = [], dataDir = null, httpCache = null, egressGuard = false, shareCooldown = false } = {}) {
   flushPolicy();
   st = fresh();
   if (robots !== 'advisory' && robots !== 'strict') throw new Error(`crawl.robots must be "advisory" or "strict", not ${JSON.stringify(robots)}`);
@@ -132,6 +132,7 @@ export function configurePolicy({ robots = 'advisory', robotsHosts = {}, optOutH
     st.optFlags = readJson(file('optout-flags.json'), {});
     st.aiTrainNo = readJson(file('content-signals.json'), {});
     st.searchNo = readJson(file('search-no.json'), {});
+    if (shareCooldown) for (const [h, u] of Object.entries(readJson(file('host-cooldown.json'), {}))) if (u > Date.now()) st.cooldown.set(normHost(h), u);
     for (const [h, v] of Object.entries(st.aiTrainNo)) if (SEARCH_NO.test(v?.signals ?? '') && !st.searchNo[h]) st.searchNo[h] = { signals: v.signals, at: v.at };
     const audit = file('robots-audit.jsonl');
     try { if (statSync(audit).size > 20e6) renameSync(audit, `${audit}.1`); } catch { /* none yet */ }
@@ -237,6 +238,31 @@ export function cooldownLeftMs(host, now = Date.now()) { return Math.max(0, (st.
 function setCooldown(host, seconds) {
   host = normHost(host);
   st.cooldown.set(host, Math.max(st.cooldown.get(host) ?? 0, Date.now() + seconds * 1000));
+  persistCooldown(host);
+}
+
+// Cooldowns are per process, so the crawl and a backfill running side by side did not see each other's refusals. Every process now writes its
+// holds to <data>/host-cooldown.json ({host: until ms}, read-merge-write, atomic); a process started with configurePolicy({ shareCooldown: true })
+// (the place and text backfills) also reads it, so a backfill honours a hold the crawl set and the crawl's own behaviour is unchanged.
+function persistCooldown(host) {
+  const f = file('host-cooldown.json');
+  if (!f) return;
+  try {
+    const now = Date.now();
+    const disk = readJson(f, {});
+    const out = {};
+    for (const [h, u] of Object.entries(disk)) if (u > now) out[h] = u;
+    out[host] = Math.max(out[host] ?? 0, st.cooldown.get(host));
+    writeFileSync(`${f}.tmp`, JSON.stringify(out));
+    renameSync(`${f}.tmp`, f);
+  } catch { /* the hold still applies in this process */ }
+}
+
+/** A backfill met a refusal (HTTP 403/429/503): hold the host, escalating (hostbackoff.mjs), and share the hold. Returns the seconds held. */
+export function refuseHost(host, baseSec = 60, hintSec = null) {
+  const secs = st.backoff.refused(normHost(host), baseSec, hintSec);
+  if (secs > 0) setCooldown(host, secs);
+  return secs;
 }
 
 async function waitCooldown(host, url) {

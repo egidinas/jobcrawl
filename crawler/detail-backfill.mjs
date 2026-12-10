@@ -104,13 +104,19 @@ export function planBackfill({ history, boards, state = {}, now = Date.now(), st
   return { queue, skipped, byVendor };
 }
 
+/** The gap between two requests to a host: the longest-matching suffix entry of `hostDelays` ({ 'myworkdayjobs.com': 4000 }), else the default. */
+export function delayFor(host, dflt, hostDelays = {}) {
+  const hit = Object.entries(hostDelays).filter(([h]) => host === h || host.endsWith(`.${h}`)).sort((a, b) => b[0].length - a[0].length)[0];
+  return hit ? Math.max(dflt, hit[1]) : dflt;
+}
+
 /**
  * Fetches up to budget items: one request at a time per host with hostDelay ms between them, concurrency hosts in parallel.
  * maxMs (0 = none): no request starts after that many ms. hostFailLimit (0 = none): a host whose last hostFailLimit results all
  * failed gets no more requests in this run. fetchOne(item) -> result; onDone(item, result, i) after each.
  * Returns the items actually attempted; .skipped counts the items left for the next run ({ time, host_failing, hosts }).
  */
-export async function runQueue(queue, fetchOne, { budget = 400, hostDelay = 1500, concurrency = 4, maxMs = 0, hostFailLimit = 0, onDone = () => {} } = {}) {
+export async function runQueue(queue, fetchOne, { budget = 400, hostDelay = 1500, hostDelays = {}, concurrency = 4, maxMs = 0, hostFailLimit = 0, onDone = () => {}, onRefused = () => {} } = {}) {
   const items = queue.slice(0, budget);
   const byHost = new Map();
   for (const it of items) { if (!byHost.has(it.host)) byHost.set(it.host, []); byHost.get(it.host).push(it); }
@@ -121,13 +127,17 @@ export async function runQueue(queue, fetchOne, { budget = 400, hostDelay = 1500
     while (next < hosts.length) {
       const list = hosts[next++];
       let failStreak = 0;
+      const base = delayFor(list[0].host, hostDelay, hostDelays);
+      let gap = base;
       for (let k = 0; k < list.length; k++) {
         if (maxMs && Date.now() - t0 > maxMs) { skipped.time += list.length - k; break; }
         if (hostFailLimit && failStreak >= hostFailLimit) { skipped.host_failing += list.length - k; skipped.hosts.push(list[k].host); break; }
-        if (k) await sleep(hostDelay);
+        if (k) await sleep(gap);
         let res;
         try { res = await fetchOne(list[k]); } catch (e) { res = { ok: false, error: e.message }; }
         failStreak = res?.ok ? 0 : failStreak + 1;
+        // a refusal (HTTP 403/429/503) doubles this host's gap up to 4x; a served page brings it back
+        if (!res?.ok && /HTTP (?:403|429|503)/.test(String(res?.error ?? ''))) { gap = Math.min(gap * 2, base * 4); onRefused(list[k].host, res.error); } else if (res?.ok) gap = base;
         attempted.push(list[k]);
         onDone(list[k], res, ++n);
       }
