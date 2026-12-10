@@ -139,7 +139,7 @@ export async function runQueue(queue, fetchOne, { budget = 400, hostDelay = 1500
         try { res = await fetchOne(list[k]); } catch (e) { res = { ok: false, error: e.message }; }
         failStreak = res?.ok ? 0 : failStreak + 1;
         // a refusal (HTTP 403/429/503) doubles this host's gap up to 4x; a served page brings it back
-        if (!res?.ok && /HTTP (?:403|429|503)/.test(String(res?.error ?? ''))) { gap = Math.min(gap * 2, base * 4); onRefused(list[k].host, res.error); } else if (res?.ok) gap = base;
+        if (!res?.ok && /HTTP (?:403|429|503)/.test(String(res?.error ?? ''))) { gap = Math.min(gap * 2, base * 4); onRefused(list[k].host, res.error); } else if (res?.ok) gap = base;
         attempted.push(list[k]);
         onDone(list[k], res, ++n);
       }
