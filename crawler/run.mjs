@@ -5,6 +5,7 @@
 //
 //   --jd, --refresh-only   passed to crawl.mjs (--jd saves descriptions, --refresh-only never adds new roles)
 //   --geo                  run the python geo step (jobcrawl.geo.sanitize) before the catalog
+//   --texts                posting excerpts for open roles shown without text (group view, out-of-scope roles; text-backfill.mjs -> <data>/text-excerpt.json).
 //   --places               the place ladder (docs/PLACES.md): read the job pages of roles without a place (place-backfill.mjs, a per-cycle budget with the
 //                          unfinished remainder carried over), then rungs 1 to 5 over every open role (jobcrawl.geo.ladder -> <data>/places-ladder.json);
 //                          never fails the cycle
@@ -25,7 +26,7 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 
 if (flag('help')) {
-  console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--places] [--build] [--rebuild]');
+  console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--places] [--texts] [--build] [--rebuild]');
   process.exit(0);
 }
 let PROFILE;
@@ -62,6 +63,11 @@ const steps = [
     if (pb.status !== 0) console.error(`[run] place-backfill exit ${pb.status}; the ladder runs on what is stored`);
     const ld = spawnSync(PY, ['-m', 'jobcrawl.geo.ladder', '--data', DATA, '--out', resolve(DATA, 'places-ladder.json')], { stdio: 'inherit', cwd: REPO });
     if (ld.status !== 0) console.error(`[run] place ladder exit ${ld.status}; the cycle goes on`);
+    return { status: 0 };
+  }]] : []),
+  ...(flag('texts') ? [['texts', () => {
+    const tb = node('text-backfill.mjs', ['--budget', '300', '--minutes', '4']);
+    if (tb.status !== 0) console.error(`[run] text-backfill exit ${tb.status}; the cycle goes on`);
     return { status: 0 };
   }]] : []),
   ['catalog', () => node('catalog.mjs')],

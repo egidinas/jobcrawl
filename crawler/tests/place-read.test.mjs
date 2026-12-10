@@ -227,3 +227,45 @@ test('a remote signal does not hide a later stated place; employer names and hea
   assert.deepEqual(t.places, ['Munich']);
   assert.deepEqual(labelledPlaces('<head><title>Engineer</title></head><body><p>Location: Munich</p></body>'), ['Munich']);
 });
+
+// ---- text backfill (crawler/text-backfill.mjs): a saved real Workday detail (Airbus, Manching) ----
+import { loadGroups, groupOf, excerptOf, planText, readText } from '../text-backfill.mjs';
+
+const AIRBUS_GROUPS = loadGroups({ groups: [{ id: 'airbus', include: ['^airbus\\b', '^acubed\\b'], slugs: [], exclude: ['airbus ventures', 'portfolio'] }] });
+
+test('text backfill: a Workday detail becomes a plain excerpt of about 1,200 characters', async () => {
+  const detail = fixture('workday-detail-airbus.json');
+  const slug = 'ag|wd3|Airbus';
+  const job = { url: 'https://ag.wd3.myworkdayjobs.com/Airbus/job/Manching/Flight-Dynamics-Engineer--d-m-w-_JR10461705' };
+  const r = await withFetch([[/wday\/cxs\/ag\/Airbus\/job\/Manching\//, detail]], () => readText(job, { provider: 'workday', slug }));
+  assert.equal(r.src, 'workday');
+  assert.match(r.text, /Flight Dynamics Engineer/);
+  const x = excerptOf(r.text);
+  assert.ok(x.length <= 1210 && x.length > 800, String(x.length));
+  assert.doesNotMatch(x, /<[a-z]/i);
+  assert.ok(x.endsWith('…'));
+});
+
+test('text backfill: group membership follows the company-groups patterns', () => {
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Airbus (Workday, all sites)'), 'airbus');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Airbus Defence and Space (via EURES)'), 'airbus');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Telexistence (via Airbus Ventures (portfolio job board))'), '');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Rolls-Royce'), '');
+});
+
+test('text backfill: group roles at the priority sites first, then the group, then others; text and finished roles are skipped', () => {
+  const row = (url, company, location, status, first) => [url, { url, company, location, status, first_seen: first }];
+  const history = new Map([
+    row('u1', 'Rolls-Royce', 'Derby', 'open', '2026-12-09'),
+    row('u2', 'Airbus (Workday, all sites)', 'Toulouse', 'extra', '2026-12-08'),
+    row('u3', 'Airbus (Workday, all sites)', 'Manching', 'extra', '2026-12-01'),
+    row('u4', 'Airbus (Workday, all sites)', 'Manching', 'open', '2026-12-02'),
+    row('u5', 'Airbus (Workday, all sites)', 'Manching', 'extra', '2026-12-03'),
+    row('u6', 'Rolls-Royce', 'Derby', 'extra', '2026-12-09'),
+    row('u7', 'Airbus (Workday, all sites)', 'Manching', 'gone', '2026-12-03'),
+  ]);
+  const state = { u5: { ok: true, x: 'text', t: Date.now() } };
+  const q = planText({ history, groups: AIRBUS_GROUPS, state, hasText: (u) => u === 'u4' });
+  assert.deepEqual(q.queue.map((i) => i.row.url), ['u3', 'u2', 'u1']);
+  assert.deepEqual(q.queue.map((i) => i.priority), [0, 1, 2]);
+});
