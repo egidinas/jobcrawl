@@ -386,7 +386,8 @@ export function init(api) {
 
   // ---- the address: #v=lat,lon,deg&f=<chips>&hn=0&logos=0&pin=<slug>
   const chips = () => [...document.querySelectorAll('#atlas-fields button[aria-pressed="true"]')].map((b) => b.dataset.f).filter(Boolean);
-  function syncHash() { if (!S.hashApplied || S.ht) return; S.ht = setTimeout(() => { S.ht = 0; const c = api.center(), q = [`v=${c[1].toFixed(3)},${c[0].toFixed(3)},${(+api.deg().toPrecision(3))}`]; const fs = chips(); for (const x of fs) q.push('f=' + encodeURIComponent(x));
+  const OWN_H = ['v', 'f', 'm', 'hn', 'logos', 'pin'];   // the other keys of the address (a site module's #group=, #c=, #site=) are kept as they are
+  function syncHash() { if (!S.hashApplied || S.ht) return; S.ht = setTimeout(() => { S.ht = 0; const c = api.center(), q = [...new URLSearchParams(location.hash.slice(1))].filter(([k]) => !OWN_H.includes(k)).map(([k, v]) => k + '=' + encodeURIComponent(v)); q.push(`v=${c[1].toFixed(3)},${c[0].toFixed(3)},${(+api.deg().toPrecision(3))}`); const fs = chips(); for (const x of fs) q.push('f=' + encodeURIComponent(x));
       { const raw = api.viewRaw ? api.viewRaw() : S.view; if (raw === 'areas') q.push('m=areas'); } if (!S.hn) q.push('hn=0'); if (S.pin) q.push('pin=' + encodeURIComponent(S.pin)); const h = '#' + q.join('&');
       if (h !== S.lastHash && h !== location.hash) { S.lastHash = h; try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { /* the address stays */ } } }, 300); }
   function applyHash() { S.hashApplied = true; const h = location.hash.slice(1); if (api.setViewMode) { if (/(^|&)m=(co|both|dense)(&|$)/.test(h)) api.setViewMode('dense'); else if (/(^|&)m=ar(eas)?(&|$)/.test(h)) api.setViewMode('areas'); } /* no m=: the default, Both */ if (!/(^|&)v=/.test(h)) return; S.lastHash = '#' + h; if (S.card && !/(^|&)pin=/.test(h)) closeCard(); const P = new URLSearchParams(h), v = (P.get('v') || '').split(',').map(Number);
