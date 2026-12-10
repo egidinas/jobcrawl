@@ -227,3 +227,95 @@ test('a remote signal does not hide a later stated place; employer names and hea
   assert.deepEqual(t.places, ['Munich']);
   assert.deepEqual(labelledPlaces('<head><title>Engineer</title></head><body><p>Location: Munich</p></body>'), ['Munich']);
 });
+
+// ---- text backfill (crawler/text-backfill.mjs): a saved real Workday detail (Airbus, Manching) ----
+import { loadGroups, groupOf, excerptOf, planText, readText } from '../text-backfill.mjs';
+
+const AIRBUS_GROUPS = loadGroups({ groups: [{ id: 'airbus', include: ['^airbus\\b', '^acubed\\b'], slugs: [], exclude: ['airbus ventures', 'portfolio'] }] });
+
+test('text backfill: a Workday detail becomes a plain excerpt of about 1,200 characters', async () => {
+  const detail = fixture('workday-detail-airbus.json');
+  const slug = 'ag|wd3|Airbus';
+  const job = { url: 'https://ag.wd3.myworkdayjobs.com/Airbus/job/Manching/Flight-Dynamics-Engineer--d-m-w-_JR10461705' };
+  const r = await withFetch([[/wday\/cxs\/ag\/Airbus\/job\/Manching\//, detail]], () => readText(job, { provider: 'workday', slug }));
+  assert.equal(r.src, 'workday');
+  assert.match(r.text, /Flight Dynamics Engineer/);
+  const x = excerptOf(r.text);
+  assert.ok(x.length <= 1210 && x.length > 800, String(x.length));
+  assert.doesNotMatch(x, /<[a-z]/i);
+  assert.ok(x.endsWith('…'));
+});
+
+test('text backfill: group membership follows the company-groups patterns', () => {
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Airbus (Workday, all sites)'), 'airbus');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Airbus Defence and Space (via EURES)'), 'airbus');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Telexistence (via Airbus Ventures (portfolio job board))'), '');
+  assert.equal(groupOf(AIRBUS_GROUPS, 'Rolls-Royce'), '');
+});
+
+test('text backfill: group roles at the priority sites first, then the group, then others; text and finished roles are skipped', () => {
+  const row = (url, company, location, status, first) => [url, { url, company, location, status, first_seen: first }];
+  const history = new Map([
+    row('u1', 'Rolls-Royce', 'Derby', 'open', '2026-12-09'),
+    row('u2', 'Airbus (Workday, all sites)', 'Toulouse', 'extra', '2026-12-08'),
+    row('u3', 'Airbus (Workday, all sites)', 'Manching', 'extra', '2026-12-01'),
+    row('u4', 'Airbus (Workday, all sites)', 'Manching', 'open', '2026-12-02'),
+    row('u5', 'Airbus (Workday, all sites)', 'Manching', 'extra', '2026-12-03'),
+    row('u6', 'Rolls-Royce', 'Derby', 'extra', '2026-12-09'),
+    row('u7', 'Airbus (Workday, all sites)', 'Manching', 'gone', '2026-12-03'),
+  ]);
+  const state = { u5: { ok: true, x: 'text', t: Date.now() } };
+  const q = planText({ history, groups: AIRBUS_GROUPS, state, hasText: (u) => u === 'u4' });
+  assert.deepEqual(q.queue.map((i) => i.row.url), ['u3', 'u2', 'u1']);
+  assert.deepEqual(q.queue.map((i) => i.priority), [0, 1, 2]);
+});
+
+test('text backfill: Airbus priority sites include the Workday "area" variants', () => {
+  const row = (url, location) => [url, { url, company: 'Airbus (Workday, all sites)', location, status: 'extra', first_seen: '2026-12-01' }];
+  const history = new Map([row('a', 'Toulouse'), row('b', 'Hamburg Area'), row('c', 'Donauwörth'), row('d', 'Munich Area'), row('e', 'Augsburg-Area')]);
+  const q = planText({ history, groups: AIRBUS_GROUPS });
+  assert.deepEqual(q.queue.filter((i) => i.priority === 0).map((i) => i.row.url).sort(), ['b', 'c', 'd', 'e']);
+});
+
+test('backfill pacing: Workday hosts get a longer gap, and a refusal is shared through host-cooldown.json', async () => {
+  const { delayFor } = await import('../detail-backfill.mjs');
+  assert.equal(delayFor('ag.wd3.myworkdayjobs.com', 1500, { 'myworkdayjobs.com': 4000 }), 4000);
+  assert.equal(delayFor('jobs.example.com', 1500, { 'myworkdayjobs.com': 4000 }), 1500);
+  assert.equal(delayFor('ag.wd3.myworkdayjobs.com', 6000, { 'myworkdayjobs.com': 4000 }), 6000);
+  const { mkdtempSync, readFileSync: rf } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { configurePolicy, refuseHost, cooldownLeftMs } = await import('../policy.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'cool-'));
+  configurePolicy({ dataDir: dir });
+  assert.equal(refuseHost('ag.wd3.myworkdayjobs.com', 60), 60);
+  assert.equal(refuseHost('ag.wd3.myworkdayjobs.com', 60), 60);   // one burst: no escalation
+  assert.ok(JSON.parse(rf(join(dir, 'host-cooldown.json'), 'utf8'))['ag.wd3.myworkdayjobs.com'] > Date.now());
+  configurePolicy({ dataDir: dir });                    // the crawl process does not read it
+  assert.equal(cooldownLeftMs('ag.wd3.myworkdayjobs.com'), 0);
+  configurePolicy({ dataDir: dir, shareCooldown: true });   // a backfill does
+  assert.ok(cooldownLeftMs('ag.wd3.myworkdayjobs.com') > 50000);
+});
+
+test('text backfill: page failures are failures, the EURES lane is kept, the lock is exclusive, priority hosts go first', async () => {
+  const { providers: P } = await import('../providers.mjs');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('busy', { status: 500 });
+  try { await assert.rejects(() => readText({ url: 'https://example.com/job/1' }, null), /HTTP 5\d\d|500/); } finally { globalThis.fetch = real; }
+  const history = new Map([['https://europa.eu/eures/portal/jv-se/jv-details/x', { url: 'https://europa.eu/eures/portal/jv-se/jv-details/x', company: 'E', location: '', status: 'open' }]]);
+  assert.equal(planText({ history, groups: AIRBUS_GROUPS, euresLane: true }).queue.length, 0);
+  assert.equal(planText({ history, groups: AIRBUS_GROUPS }).queue.length, 1);
+  const { takeLock } = await import('../text-backfill.mjs');
+  const { mkdtempSync, writeFileSync: wf } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const f = `${mkdtempSync(`${tmpdir()}/lk-`)}/x.lock`;
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), true);
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), false);
+  wf(f, JSON.stringify({ pid: 99999999, started: '2020-01-01T00:00:00Z' }));
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), true);
+  const { runQueue } = await import('../detail-backfill.mjs');
+  const order = [];
+  const q = [{ host: 'L', priority: 2, n: 1 }, { host: 'L', priority: 2, n: 2 }, { host: 'H', priority: 0, n: 3 }];
+  await runQueue(q, async (it) => { order.push(it.host); return { ok: true }; }, { hostDelay: 0, concurrency: 1 });
+  assert.equal(order[0], 'H');
+});

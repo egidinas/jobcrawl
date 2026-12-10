@@ -25,12 +25,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { placeReaders, resolve, setCacheDir, pagePlaces } from './providers.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
-import { configurePolicy, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
+import { configurePolicy, refuseHost, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
 import { runQueue, nextRetry, lockIsActive, loadHistory } from './detail-backfill.mjs';
 import { lacksPlace } from './place-read.mjs';
 
 const NO_SCRAPE = /linkedin\.|indeed\.|glassdoor\.|xing\./i;
 const EMPTY_RECHECK_MS = 30 * 864e5;   // a page that states no place is asked again after this long
+// hosts that refuse bursts (Workday answered HTTP 403 for ag.wd3 after ~29 requests at 1.5 s): a longer gap, doubled again after each refusal
+const HOST_DELAYS = { 'myworkdayjobs.com': 4000 };
 const hostOf = (url) => { try { return new URL(url).host; } catch { return url; } };
 
 /**
@@ -108,7 +110,7 @@ async function main() {
   writeFileSync(lockFile, JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
   const release = () => { try { unlinkSync(lockFile); } catch { /* already gone */ } };
   process.on('exit', release);
-  configurePolicy(policyFromProfile(PROFILE, dataDir));
+  configurePolicy({ ...policyFromProfile(PROFILE, dataDir), shareCooldown: true });
   installGuard({ egress: true });
   try { await run({ flag, opt, t0, say, PROFILE, dataDir }); } finally { release(); }
 }
@@ -150,7 +152,7 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
       say(`progress: ${i}/${Math.min(budget, plan.queue.length)} read, ${found} with a place, ${fail} failed, ${dt.toFixed(0)} s, ${(i / dt).toFixed(2)} req/s`);
     }
   };
-  const done = await runQueue(plan.queue, fetchOne, { budget, hostDelay, concurrency, maxMs, hostFailLimit, onDone });
+  const done = await runQueue(plan.queue, fetchOne, { budget, hostDelay, hostDelays: HOST_DELAYS, concurrency, maxMs, hostFailLimit, onDone, onRefused: (host) => refuseHost(host, 60) });
   saveState();
   await policySettled();
   flushPolicy();
