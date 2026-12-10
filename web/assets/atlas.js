@@ -184,7 +184,7 @@ mount.innerHTML = `<div class="atlas-bar">
 <ul class="atlas-list" id="atlas-list"></ul>
 <p class="atlas-note">${L('Big employers do not crowd the sample: roles are drawn with a weight that falls with the number of roles the employer has in the lens.' + (SHAPE ? ' ▲ more like this, ● ignore, ▼ less like this. Marks stay on this device and carry over to Match me.' : ''), 'Große Arbeitgeber verdrängen die Stichprobe nicht: Die Auswahl gewichtet nach der Zahl der Stellen des Arbeitgebers in der Lupe.' + (SHAPE ? ' ▲ mehr davon, ● ignorieren, ▼ weniger davon. Markierungen bleiben auf diesem Gerät und gelten auch in „Passende Stellen für mich“.' : ''))}</p></div></div>`;
 const $ = (id) => mount.querySelector('#' + id);
-const hookEv = new EventTarget(), hk = { filter: null, mask: null, ownLabels: !!(cfg.atlas_links && cfg.atlas_links.module) && (mount.dataset.mode || 'roles') !== 'geo', own: false };   // ownLabels: with a site module the map draws no area names of its own from the first frame, so they are not swapped for the module's when it arrives   // the module hook's events and settings (see hook below)
+const hookEv = new EventTarget(), hk = { filter: null, mask: null, strong: null, ownLabels: !!(cfg.atlas_links && cfg.atlas_links.module) && (mount.dataset.mode || 'roles') !== 'geo', own: false };   // ownLabels: with a site module the map draws no area names of its own from the first frame, so they are not swapped for the module's when it arrives   // the module hook's events and settings (see hook below)
 function emit(t, d) { hookEv.dispatchEvent(new CustomEvent(t, { detail: d })); }
 if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) $('atlas-fieldbox').open = false;
 
@@ -767,11 +767,11 @@ function paintMap(ctx, P, o) {
     if (sv >= 0.4 && starK > 0.04) { hot.push([k, sv, lk]); return; }   // only this week's roles carry the new-role marker; older new ones stay ordinary dots   // new roles, and companies with some: drawn after the others, on top (roles: today, this week, this month, in falling intensity)   // new roles, and companies with some: drawn after the others, on top
     if (roles && REG && FX.regionsImage) {   // fine texture on the areas: the family colour lightly brightened, a dot outside its own area dim (full again when zoomed in or its family is in focus)
       let fr = famBright[e.c1]; if (fr === undefined) { const fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null; fr = famBright[e.c1] = fk && TK.region[fk] ? hexRgb(TK.region[fk]).map((v) => Math.round(v * (1 - bright) + 255 * bright)) : null; }
-      if (fr) { const own = inOwnArea(Ly, e) || (focusFam >= 0 && e.c1 === focusFam), lkv = lw ? lw[k] : -1; let al = (act[k] ? 0.82 : 0.66) * (own ? 1 : 0.6 + 0.25 * zt) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1); if (lkv > 0) al = 1; else if (lkv === 0) al *= 0.35;   // a focus (links shown): the linked dots at full strength and larger, the rest dimmed, the areas stay
+      if (fr) { const own = inOwnArea(Ly, e) || (focusFam >= 0 && e.c1 === focusFam), lkv = lw ? lw[k] : -1; let al = (act[k] ? 0.82 : 0.66) * (own ? 1 : 0.6 + 0.25 * zt) * (focusFam >= 0 && e.c1 !== focusFam ? 0.45 : 1); if (lkv > 0) al = 1; else if (lkv === 0) al *= hk.strong ? 0.1 : 0.35;   // a focus (links shown): the linked dots at full strength and larger, the rest dimmed, the areas stay
         const q = Math.round(al * 20), key = (e.c1 << 6) + q, ds = lkv > 0 ? Math.max(3, dd * 2) : dd;
         let b = buckets.get(key); if (!b) buckets.set(key, b = { q, rgb: fr, p: new Path2D() }); if (ds > 2.4) b.p.moveTo(X0 + ds / 2, Y0), b.p.arc(X0, Y0, ds / 2, 0, 7); else b.p.rect(X0 - ds / 2, Y0 - ds / 2, ds, ds); return; } }
     // crowded spots get fainter points so a dense cluster does not glare; sparse ones keep full strength
-    const a = lk > 0 ? T.pointA : lk === 0 ? 0.25 * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1);
+    const a = lk > 0 ? T.pointA : lk === 0 ? (hk.strong ? 0.07 : 0.25) * (act[k] ? T.pointA : 0.45) : (act[k] ? T.pointA : roles ? 0.45 : 0.8) * Math.max(0.35, Math.min(1, 1 / Math.pow(densAt(X0, Y0), 0.6))) * (fit ? 0.12 + 0.88 * fit[k] : 1);
     if (a <= 0.003) return;
     let rgb = regionRgb(e, act[k] || lk > 0 ? T.pointL : T.dimL, T.C); const fxr = FX && roles && Ly.regions[e.c1] && Ly.regions[e.c1].label ? TK.region[FAMKEY[Ly.regions[e.c1].label[0]]] : null; if (fxr) rgb = hexRgb(fxr);
     if (roles) {   // the role points go into one path per colour and alpha (a fill each, not one per point)
@@ -797,6 +797,11 @@ function paintMap(ctx, P, o) {
   if (hot.length && roles && REG) { ctx.save(); for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), fk = Ly.regions[e.c1] && Ly.regions[e.c1].label ? FAMKEY[Ly.regions[e.c1].label[0]] : null, c = fk && TK.region[fk] ? hexRgb(TK.region[fk]) : [200, 210, 230], lt = c.map((v) => Math.round(v * 0.45 + 255 * 0.55)), al = (lk === 0 ? 0.25 : 1) * starK;
       ctx.globalAlpha = 0.85 * al; ctx.strokeStyle = `rgb(${lt[0]},${lt[1]},${lt[2]})`; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(X0, Y0, 2.6, 0, 7); ctx.stroke(); ctx.globalAlpha = al; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X0, Y0, 0.9, 0, 7); ctx.fill(); } ctx.restore(); }
   else if (hot.length) for (const [k, sv, lk] of hot) { const e = Ly.ents[k], X0 = sx(e.x), Y0 = sy(e.y), base = roles ? (REG ? dd : dot) : rcOf(k); star(ctx, X0, Y0, base * (1 + (roles ? 0.9 : 0.8) * sv), sv, e, roles ? sv >= 1 : !!P.cNew[k], T, ink, (lk === 0 ? 0.25 : 1) * (roles && REG ? starK : 1), roles ? (sv >= 1 ? 3 : sv >= 0.4 ? 2 : 1) : 3); }
+  // a module's strong focus (hook setStrong, e.g. a company group): the masked points large, in the accent colour, with a halo, on top of everything
+  if (lw && hk.strong) { ctx.save(); const acc = hk.strong.color || css('--accent') || '#ff7a1a', r0 = roles ? Math.max(3.2, (REG ? dd : dot) * 1.7) : 0;
+    Ly.ents.forEach((e, k) => { if (!(lw[k] > 0) || !vis[k]) return; const X0 = sx(e.x), Y0 = sy(e.y); if (X0 < -9 || Y0 < -9 || X0 > W + 9 || Y0 > H + 9) return; const r = roles ? r0 : rcOf(k) + 1.5;
+      ctx.globalAlpha = 0.25; ctx.fillStyle = acc; ctx.beginPath(); ctx.arc(X0, Y0, r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(X0, Y0, r, 0, 7); ctx.fill();
+      ctx.strokeStyle = T.multiply ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.85)'; ctx.lineWidth = 1; ctx.stroke(); }); ctx.restore(); }
   // the point whose card is open: a ring (on screen only)
   if (screen && sel && sel.ly === Ly && vis[sel.k]) {
     const e = Ly.ents[sel.k], R = (roles ? dot * (1 + 1.6 * wOf(e.idx[0])) : rcOf(sel.k) * (1 + 1.6 * starOf(sel.k))) + 4;
@@ -1110,9 +1115,9 @@ function neLoadView() {
 function neCountryAt(lon, lat) { if (!PA.ready || !PA.M.GEO.neLoaded || !PA.M.GEO.neLoaded.size) return null; const G = PA.M.GEO, U = G.U, r = lat * Math.PI / 180, x = (lon + 180) / 360 * U, y = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * U, cx = PA.cx || (PA.cx = document.createElement('canvas').getContext('2d'));
   for (const c of G.countries) { const b = c.neBb; if (!b || x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue; if (cx.isPointInPath(c.nePath, x, y, 'evenodd')) return c.id; } return null; }
 // the selection (the field chips; the place file holds every open role of the public board) and its counts, colours and clusters
-function placeRecount() { if (!PA.ready) return; const fk = [...st.fields].sort().join(',') + '|' + (PA.detail ? 1 : 0) + '|' + PA.neGen; if (fk === PA.key) return; PA.key = fk;
+function placeRecount() { if (!PA.ready) return; const fk = [...st.fields].sort().join(',') + '|' + (PA.detail ? 1 : 0) + '|' + PA.neGen + '|' + (PA.onlyGen || 0); if (fk === PA.key) return; PA.key = fk;
   const D = PA.D, ff = st.fields.size ? [...st.fields].map((f) => ix.fields.indexOf(f)).filter((q) => q >= 0) : null;
-  for (let i = 0; i < D.N; i++) { if (!ff) { D.sel[i] = 1; continue; } const j = idIndex.get(D.ids[i]); D.sel[i] = j !== undefined && ff.some((q) => ix.attrs[j][4] >> q & 1) ? 1 : 0; }
+  for (let i = 0; i < D.N; i++) { let s = 1; if (ff) { const j = idIndex.get(D.ids[i]); s = j !== undefined && ff.some((q) => ix.attrs[j][4] >> q & 1) ? 1 : 0; } if (s && PA.only && !PA.only.has(D.ids[i])) s = 0; D.sel[i] = s; }   // PA.only: a site module's set of role ids (a company group), the rest leaves the counts
   const G = PA.M.GEO; PA.M.PlaceData.recount(D, G); PA.n = new Map();
   for (const [lv, list] of [['country', G.countries], ['state', G.states], ['county', G.counties], ['region', G.regions || []]]) for (const x of list) PA.n.set(lv + ':' + x.id, x);
   PA.sc = null; PA.inView = null; geo.lays.forEach((Lg) => { Lg.pkey = ''; }); }
@@ -1792,7 +1797,7 @@ function draw() {
   const strip = $('atlas-strip'); if (strip) { strip.hidden = !P.geo || !geoUni(); if (P.geo && geoUni() && !geo.morph) strip.innerHTML = paStrip(); }
   if (P.geo && !mount.classList.contains('geo-ready')) mount.classList.add('geo-ready');
   pillsTick(!!P.geo);
-  if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); riverNames(); } return; }
+  if (P.geo) { if (!geo.morph) { geoScopeSync(); syncPills(); $('atlas-status').innerHTML = geoStatus(res, P); riverNames(); } emit('geodraw', { mode: st.mode }); return; }   // geodraw: a site module's own marks on the geography follow the view
   const fr = P.fresh, legend = P.roles && fr.t + fr.w + fr.m ?`  ✦ ${L('new', 'neu')}: ${L('today', 'heute')} ${fr.t} · ${L('last 7 days', 'letzte 7 Tage')} ${fr.w} · ${L('last 30 days', 'letzte 30 Tage')} ${fr.m}` : '';
   emit('draw', { mode: st.mode });
   if (P.roles && !iact) warmRR(P.Ly);
@@ -2724,7 +2729,7 @@ if (['companies', 'geo'].includes(mount.dataset.mode) && mount.dataset.mode !== 
 else updateModeHeader();
 // the first paint is done: now the vectors (role and company), then the views that use them are drawn again
 // ---- the hook for a site module (config atlas_links.module, imported after the first paint next to this file, with its version): events
-// 'draw' (after every frame, also the frames of a change of view), 'tap' (a point, or id null for the empty map), 'escape', 'data' (late files in);
+// 'draw' (after every frame, also the frames of a change of view; the geography emits 'geodraw' instead), 'tap' (a point, or id null for the empty map), 'escape', 'data' (late files in);
 // setFilter(fn of a role's board index | null) narrows the roles like a field filter; setMask(Set of entity ids | null) lights those and dims the rest
 // (as a link does); setLabels(true) leaves the area names to the module; own(true) gives the taps to the module (no card)
 globalThis.__atlasFit = () => { const Ly = lay(); let a = 1e9, b = 1e9, c = -1e9, d = -1e9, n = 0; Ly.ents.forEach((e, k) => { if (e.place || !vis[k]) return; const x = sx(e.x), y = sy(e.y); n++; a = Math.min(a, x); c = Math.max(c, x); b = Math.min(b, y); d = Math.max(d, y); }); return { n, l: +(a / W).toFixed(3), r: +(1 - c / W).toFixed(3), t: +(b / H).toFixed(3), b: +(1 - d / H).toFixed(3), z: +st.z.s.toFixed(2) }; };   // the margins of the fitted points as shares of the canvas (page check)
@@ -2733,9 +2738,14 @@ const hook = { areaBoxes: null, handOff: (e, act) => handOff(e, act), tapAt: 0, 
  
   ready: () => rowsReady, st: () => ({ mode: st.mode, scope: st.scope, fields: [...st.fields], z: { ...st.z }, fitS: st.fitS, W, H, BW, BH }), layer: () => lay(), vis: () => vis, coN: () => coN,
   toScreen: (x, y) => [sx(x), sy(y)], toMap: (px, py) => [ux(px), uy(py)], visibleRoles: (e) => visibleRoles(e), coRow: (slug) => coRows[slug] || null, coLogo,
-  setFilter: (fn) => { hk.filter = fn || null; if (lnk) linkBuild(lnk); }, setMask: (ids) => { hk.mask = ids || null; }, setLabels: (on) => { hk.ownLabels = !!on; }, own: (on) => { hk.own = !!on; },
+  setFilter: (fn) => { hk.filter = fn || null; if (lnk) linkBuild(lnk); }, setMask: (ids) => { hk.mask = ids || null; }, setStrong: (o) => { hk.strong = o || null; }, setLabels: (on) => { hk.ownLabels = !!on; }, own: (on) => { hk.own = !!on; },
   colorBy: () => COLORBY.v, domOf: (e) => domOf(e), setFocusFam: (q) => { if (q !== focusFam) { focusFam = q; draw(); } }, redraw: () => resample(), paint: () => draw(), fit: () => { fitOrWhole(); }, setZoom: (z, anim = true) => { const f = () => { st.z = { s: Math.max(1, Math.min(maxZoom(), z.s)), cx: z.cx, cy: z.cy }; resample(); }; if (anim) viewChange(f); else f(); },
   change: (fn) => viewChange(() => { fn(); resample(); }), setScope: (k) => { st.scope = k; $('atlas-scope').value = String(k); layers.roles = roleMapFor(k); if (lnk) linkBuild(lnk); },
+  // the geography for a site module: geoOnly(Set of role ids | null) keeps only those roles in the counts, areas, pills and clusters; geoPlace()
+  // resolves to the place data (PA: D.ids, D.lon, D.lat, D.cat 1 = a located role, D.sel) once it is in; geoProject/geoFly/geoView as the pills use them
+  geoOnly: (ids) => { PA.only = ids || null; PA.onlyGen = (PA.onlyGen || 0) + 1; placeRecount(); if (st.mode === 'geo') draw(); },
+  geoPlace: () => new Promise((ok) => { let n = 0; const go = () => { if (PA.ready) return ok(PA); if (PA.loading) return PA.loading.then(() => ok(PA.ready ? PA : null)); if (++n > 120) return ok(null); setTimeout(go, 250); }; go(); }),
+  geoProject: (lon, lat, cc) => geoProject(lon, lat, cc), geoFly: (lon, lat, deg, instant) => pillsApi().fly(lon, lat, deg, instant), geoView: (v) => geoSetView(v), geoDeg: () => geoDeg(),
   card: (id) => { const Ly = lay(), k = Ly.ents.findIndex((e) => e.id === id); if (k < 0) { hidePop(); return; } showPop(k); draw(); }, closeCard: () => { hidePop(); draw(); } };
 if (cfg.atlas_links && cfg.atlas_links.module) {   // the module's address: next to this file, with this file's version and the data's build
   const u = new URL(cfg.atlas_links.module, import.meta.url); u.search = new URL(import.meta.url).search; if (cfg.atlas_links.v) u.searchParams.set('b', cfg.atlas_links.v);
