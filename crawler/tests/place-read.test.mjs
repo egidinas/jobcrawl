@@ -1,0 +1,229 @@
+import { fileURLToPath } from 'node:url';
+// Place ladder rungs 1 and 2 (crawler/place-read.mjs, the readers' place fields, crawler/place-backfill.mjs): saved real pages and feeds,
+// no network.   Run: node --test crawler/tests/place-read.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { placeList, placeJoin, addressText, pagePlacesOf, workdayPlacesOf, lacksPlace, labelledPlaces } from '../place-read.mjs';
+import { pagePlaces, placeReaders, providers } from '../providers.mjs';
+import { planPlaces, readPlaces, resolvePlacement } from '../place-backfill.mjs';
+
+const text = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const fixture = (name) => JSON.parse(text(name));
+
+// Run a provider's fetch against a captured answer: the one network call (global fetch) returns it.
+async function withFetch(answers, fn) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const hit = answers.find(([re]) => re.test(String(url)));
+    if (!hit) throw new Error(`unexpected request ${url}`);
+    const body = typeof hit[1] === 'string' ? hit[1] : JSON.stringify(hit[1]);
+    return new Response(body, { status: 200, headers: { 'content-type': typeof hit[1] === 'string' ? 'text/xml' : 'application/json' } });
+  };
+  try { return await fn(); } finally { globalThis.fetch = real; }
+}
+
+test('placeList keeps every raw string once, first place first, empties dropped', () => {
+  assert.deepEqual(placeList('Berlin', ['Berlin ', 'München'], null, '', 'MÜNCHEN'), ['Berlin', 'München']);
+  assert.equal(placeJoin('Remote', ['Evendale', 'Remote']), 'Remote | Evendale');
+  assert.equal(placeJoin(), '');
+});
+
+test('addressText: PostalAddress object, list and string', () => {
+  assert.equal(addressText({ addressLocality: 'Amsterdam', addressCountry: 'Netherlands' }), 'Amsterdam, Netherlands');
+  assert.equal(addressText([{ addressLocality: 'Berlin', addressCountry: 'DE' }, 'Hamburg']), 'Berlin, DE | Hamburg');
+  assert.equal(addressText({ addressCountry: { name: 'Germany' } }), 'Germany');
+});
+
+test('lacksPlace: the cheap pre-filter for texts that name no place', () => {
+  for (const t of ['', '?', 'Location not stated', '3 Locations', 'Multiple Locations', 'Remote', 'unspecified']) assert.equal(lacksPlace(t), true, t);
+  for (const t of ['Munich', 'Remote - USA PA', 'Evendale']) assert.equal(lacksPlace(t), false, t);
+});
+
+test('page: Softgarden JobPosting JSON-LD jobLocation (captured 2026-12-10, alloheim)', () => {
+  const r = pagePlacesOf(text('place-softgarden-jsonld.html'));
+  assert.deepEqual(r, { places: ['Rüsselsheim am Main, Hessen, Deutschland'], remote: false, source: 'jsonld' });
+});
+
+test('page: Wolt JSON-LD with address as a list and the city in addressCountry', () => {
+  assert.deepEqual(pagePlacesOf(text('place-wolt-jsonld.html')).places, ['Warsaw, Poland']);
+});
+
+test('page: labelled text "Location: Chennai, TN, 600 117 IN" (Vestas, SuccessFactors RMK page without JSON-LD)', () => {
+  const r = pagePlacesOf(text('place-vestas-label.html'));
+  assert.equal(r.source, 'text');
+  assert.deepEqual(r.places, ['Chennai, TN, 600 117, IN']);
+});
+
+test('page: a title "<role> Job in <City> | Company"', () => {
+  assert.deepEqual(labelledPlaces(text('place-title-in.html')), ['Bielefeld']);
+});
+
+test('page: JobPosting microdata and remote-only JSON-LD', () => {
+  const micro = `<div itemscope itemtype="https://schema.org/JobPosting">
+    <meta property="job:location" content="Wrong">
+    <span itemprop="addressLocality">Unscoped</span>
+    <div itemprop="hiringOrganization" itemscope itemtype="https://schema.org/Organization">
+      <div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="addressLocality">HQ</span></div>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/Place">
+      <div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
+        <span itemprop="addressLocality">Taufkirchen</span>, <span itemprop="addressRegion">Bavaria</span>
+        <meta content="DE" itemprop="addressCountry">
+      </div>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/PostalAddress">
+      <span itemprop="addressLocality">Amsterdam</span>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/PostalAddress">
+      <span itemprop="addressLocality">Paris</span><meta itemprop="addressCountry" content="FR">
+    </div>
+  </div><footer itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="addressLocality">Footer</span></footer>`;
+  assert.deepEqual(pagePlacesOf(micro), { places: ['Taufkirchen, Bavaria, DE', 'Amsterdam', 'Paris, FR'], remote: false, source: 'microdata' });
+  assert.equal(pagePlacesOf('<div itemscope itemtype="https://schema.org/JobPosting"><span itemprop="addressLocality">Unscoped</span></div>').source, '');
+  const remote = '<script type="application/ld+json">{"@type":"JobPosting","jobLocationType":"TELECOMMUTE"}</script>';
+  assert.deepEqual(pagePlacesOf(remote), { places: [], remote: true, source: 'jsonld' });
+  assert.deepEqual(pagePlacesOf('<html><body>nothing</body></html>').places, []);
+});
+
+test('Workday detail record: location, every additional location, the country (captured 2026-12-10, Leidos and Valeo)', () => {
+  const leidos = {
+    location: '6314 Remote/Teleworker US', additionalLocations: ['7667 Cranberry Township PA Home Office', 'Harrisburg, PA', 'Columbus, OH'],
+    country: { descriptor: 'United States of America' },
+  };
+  assert.deepEqual(workdayPlacesOf(leidos), ['6314 Remote/Teleworker US, United States of America', '7667 Cranberry Township PA Home Office, United States of America',
+    'Harrisburg, PA, United States of America', 'Columbus, OH, United States of America']);
+  assert.deepEqual(workdayPlacesOf({ location: 'Zebrak', additionalLocations: null, country: { descriptor: 'Czechia' } }), ['Zebrak, Czechia']);
+  assert.deepEqual(workdayPlacesOf(null), []);
+});
+
+test('the Workday place reader reads the detail endpoint', async () => {
+  const detail = { jobPostingInfo: { location: 'Zebrak', additionalLocations: null, country: { descriptor: 'Czechia' } } };
+  const r = await withFetch([[/wday\/cxs\/valeo\/valeo_jobs\/job\/Zebrak\//, detail]],
+    () => placeReaders.workday({ url: 'https://valeo.wd3.myworkdayjobs.com/valeo_jobs/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887', externalPath: '/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887' }, 'valeo|wd3|valeo_jobs'));
+  assert.deepEqual(r, { places: ['Zebrak, Czechia'], source: 'detail' });
+});
+
+test('greenhouse: the board place first, then every office (offices were kept only in meta)', async () => {
+  const jobs = await withFetch([[/boards-api\.greenhouse\.io/, fixture('place-greenhouse.json')]], () => providers.greenhouse.fetch('grafanalabs'));
+  assert.equal(jobs[0].location, 'Germany (Remote) | Ireland (Remote) | Spain (Remote) | Sweden (Remote) | UK (Remote)');
+  assert.equal(jobs[1].location.split(' | ')[0], 'Republic of Ireland (Remote)', 'the first place named stays first');
+});
+
+test('ashby: location, address and every secondary address (captured 2026-12-10)', async () => {
+  const jobs = await withFetch([[/api\.ashbyhq\.com/, fixture('place-ashby.json')]], () => providers.ashby.fetch('ashby'));
+  const parts = jobs[0].location.split(' | ');
+  assert.equal(parts[0], 'Remote - European Union');
+  assert.ok(parts.includes('Amsterdam, Netherlands') && parts.includes('Berlin, Germany'), parts.join(' | '));
+  const berlin = parts.indexOf('Berlin, Germany');
+  assert.equal(parts[berlin - 1], 'Berlin');
+});
+
+test('lever: location then allLocations then country', async () => {
+  const jobs = await withFetch([[/api\.lever\.co/, fixture('place-lever.json')]], () => providers.lever.fetch('leverdemo'));
+  assert.equal(jobs[0].location, 'Atlanta, Georgia | US');
+});
+
+test('personio: the office, then every additional office (XML shape of the workzag feed)', async () => {
+  const xml = '<workzag-jobs><position><id>1</id><office>Munich</office><additionalOffices><office>Berlin</office><office>Hamburg</office></additionalOffices>'
+    + '<name>Engineer</name><department>R&amp;D</department><createdAt>2026-12-01T10:00:00+00:00</createdAt></position></workzag-jobs>';
+  const jobs = await withFetch([[/\.jobs\.personio\.de\/xml/, xml]], () => providers.personio.fetch('acme', {}));
+  assert.equal(jobs[0].location, 'Munich | Berlin | Hamburg');
+});
+
+test('planPlaces: roles without a place first, newest first, finished and waiting ones skipped', () => {
+  const row = (url, location, first_seen, status = 'open') => [url, { url, company: 'X', title: 't', location, first_seen, status }];
+  const history = new Map([row('a', 'Munich', '2026-12-01'), row('b', 'Location not stated', '2026-11-01'), row('c', 'Evendale', '2026-12-05'), row('d', '', '2026-12-08'),
+    row('e', '3 Locations', '2026-12-02'), row('f', '', '2026-12-09'), row('g', '', '2026-12-09', 'gone'), row('h', '', '2026-12-09')]);
+  const now = Date.parse('2026-12-10');
+  const state = { f: { ok: true, places: ['Ulm'], t: now - 1000 }, h: { ok: false, next: now + 1e6, t: now - 1000 } };
+  // "Evendale" is text the geocoder did not place: the known-places callback says so
+  const plan = planPlaces({ history, state, now, placed: (t) => !lacksPlace(t) && t !== 'Evendale' });
+  assert.deepEqual(plan.queue.map((q) => q.row.url), ['d', 'e', 'b', 'c']);
+  assert.deepEqual(plan.queue.map((q) => q.priority), [0, 0, 0, 1]);
+  assert.equal(plan.skipped.done, 1);
+  assert.equal(plan.skipped.waiting, 1);
+  assert.equal(plan.skipped['has-place'], 1);
+  assert.equal(plan.skipped.status, 1);
+});
+
+test('readPlaces: the provider detail reader first, the page reader as the fallback', async () => {
+  const fake = { workday: async () => ({ places: ['Zebrak, Czechia'], source: 'detail' }) };
+  assert.deepEqual(await readPlaces({ url: 'u' }, { provider: 'workday', slug: 's' }, fake), { places: ['Zebrak, Czechia'], source: 'detail' });
+  const page = text('place-softgarden-jsonld.html');
+  const r = await withFetch([[/8\.8\.8\.8/, page]], () => readPlaces({ url: 'https://8.8.8.8/job/1' }, { provider: 'none', slug: 's' }, fake));
+  assert.equal(r.source, 'jsonld');
+});
+
+test('place reads require public egress even without an installed guard', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.redirect('http://127.0.0.1/'));
+  await assert.rejects(pagePlaces({ url: 'http://127.0.0.1/' }), /non-public address/);
+  assert.equal(fetch.mock.callCount(), 0);
+  await assert.rejects(pagePlaces({ url: 'https://8.8.8.8/' }), /non-public address/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
+});
+
+test('planning resolves new location texts before deciding which roles need a page', () => {
+  const history = new Map(['Paris', 'Evendale', 'Munich', ''].map((location) => [
+    location, { url: location, status: 'open', location },
+  ]));
+  const placed = resolvePlacement(history, { Munich: { places: [['Munich', 'Bavaria', 'DE']] } });
+  assert.deepEqual(planPlaces({ history, placed }).queue.map(({ row }) => row.location), ['', 'Evendale']);
+});
+
+test('place-backfill help works without a valid profile', () => {
+  const script = new URL('../place-backfill.mjs', import.meta.url);
+  const r = spawnSync(process.execPath, [fileURLToPath(script), '--help', '--profile', '/missing-profile'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Usage:.*place-backfill/);
+});
+
+test('the EURES lane keeps EURES URLs out of the page queue, including jobs without a board mapping', () => {
+  const urls = [
+    'https://europa.eu/eures/portal/jv-se/jv-details/example',
+    'https://example.com/eures-role',
+    'https://example.com/ordinary-role',
+  ];
+  const history = new Map(urls.map((url, i) => [url, { url, location: '', status: 'open', company: String(i) }]));
+  const boards = new Map([['1', { provider: 'eures' }]]);
+  assert.deepEqual(planPlaces({ history, boards, euresLane: true }).queue.map(({ row }) => row.url), urls.slice(2));
+  assert.equal(planPlaces({ history, boards }).queue.length, 3);
+});
+
+test('placeholder labelled locations fall through to metadata, but unknown names remain usable', () => {
+  const html = (location) => `<meta name="job:location" content="Munich"><p>Location: ${location}</p>`;
+  assert.deepEqual(pagePlacesOf(html('Not stated')).places, ['Munich']);
+  assert.deepEqual(pagePlacesOf(html('Evendale')).places, ['Evendale']);
+  const r = pagePlacesOf(html('Remote'));
+  assert.deepEqual(r.places, ['Munich']);
+  assert.equal(r.remote, true, 'the remote label is kept as a signal beside the stated place');
+});
+
+test('labelled locations keep break continuations without including the next field', () => {
+  const html = '<p>Location:<br>Chennai, TN, 600 117<br>\nIN<br>Department: Engineering</p><p>Location: Munich</p>';
+  assert.deepEqual(labelledPlaces(html), ['Chennai, TN, 600 117, IN', 'Munich']);
+});
+
+test('SmartRecruiters prefers fullLocation when only a country is supplied separately', async () => {
+  const response = { totalFound: 3, content: [
+    { id: '1', location: { country: 'de', fullLocation: 'Munich, Bavaria, Germany' } },
+    { id: '2', location: { region: 'Bavaria', country: 'de', fullLocation: 'Germany' } },
+    { id: '3', location: { country: 'de' } },
+  ] };
+  const jobs = await withFetch([[/api\.smartrecruiters\.com/, response]], () => providers.smartrecruiters.fetch('Example'));
+  assert.deepEqual(jobs.map((j) => j.location), ['Munich, Bavaria, Germany', 'Bavaria, DE', 'DE']);
+});
+
+test('a remote signal does not hide a later stated place; employer names and head text are not places', () => {
+  const ld = '<script type="application/ld+json">{"@type":"JobPosting","jobLocationType":"TELECOMMUTE"}</script>';
+  const r = pagePlacesOf(`${ld}<meta name="job:location" content="Berlin, Germany">`);
+  assert.deepEqual(r.places, ['Berlin, Germany']);
+  assert.equal(r.remote, true);
+  assert.deepEqual(pagePlacesOf(ld).places, []);
+  assert.equal(pagePlacesOf(ld).remote, true);
+  const t = pagePlacesOf('<html><head><title>Engineer Job at Berlin Brands Group | Careers</title><meta name="job:location" content="Munich"></head><body></body></html>');
+  assert.deepEqual(t.places, ['Munich']);
+  assert.deepEqual(labelledPlaces('<head><title>Engineer</title></head><body><p>Location: Munich</p></body>'), ['Munich']);
+});

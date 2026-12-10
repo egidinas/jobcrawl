@@ -35,8 +35,10 @@ class Scopes(unittest.TestCase):
         self.assertEqual(self.ids('Unspecified'), ['worldwide'])
         self.assertEqual(self.ids('Remote'), ['worldwide'])
 
-    def test_several_places_take_the_narrowest(self):
-        self.assertEqual(self.ids('Tokyo / Munich'), ['bavaria', 'germany', 'europe', 'worldwide'])
+    def test_several_places_count_for_the_first_named(self):
+        # owner 2026-12-10: "If several places, count for the first place named"; the others are additional places
+        self.assertEqual(self.ids('Tokyo / Munich'), ['worldwide'])
+        self.assertEqual(self.ids('Munich / Tokyo'), ['bavaria', 'germany', 'europe', 'worldwide'])
 
     def test_region_label(self):
         g = geo.resolve('Berlin, Germany')['places']

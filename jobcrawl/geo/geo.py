@@ -809,8 +809,17 @@ def _context_of(kinds):
 
 def _fits(place, ctx):
     """A context piece continues `place` when it does not contradict it."""
-    return ((not ctx['country'] or not place['country'] or ctx['country'] == place['country'])
+    continent = COUNTRY[ctx['country']]['continent'] if ctx['country'] else 'EU' if ctx['continent'] else ''
+    return ((not continent or not place['continent'] or continent == place['continent'])
+            and (not ctx['country'] or not place['country'] or ctx['country'] == place['country'])
             and (not ctx['state'] or not place['state'] or ctx['state'] == place['state']))
+
+
+def _context_place(ctx):
+    p = _place('', ctx['state'], ctx['country'])
+    if ctx['continent'] and not ctx['country']:
+        p['continent'] = 'EU'
+    return p
 
 
 def _comma_groups(piece):
@@ -873,6 +882,13 @@ def _resolve_cached(text, fallback_text=''):
             continue
         if all(k[0] in ('state', 'country', 'continent') for k in kinds):
             ctx = _context_of(kinds)
+            if lead:
+                if _fits(_context_place(lead), ctx):
+                    ctx = {k: lead[k] or ctx[k] for k in ctx}
+                    lead = None
+                else:
+                    places.append(_context_place(lead))
+                    lead = None
             if pending:   # "Seefeld / Inning / Bavaria / Germany": the names collected so far get this context
                 for name in pending:
                     places.append(_place(name, ctx['state'], ctx['country']))
@@ -881,31 +897,27 @@ def _resolve_cached(text, fallback_text=''):
                 last = places[-1]
                 last['country'] = last['country'] or ctx['country']
                 last['state'] = last['state'] or ctx['state']
-            elif places and ctx['continent'] and not ctx['country']:
+                last['continent'] = last['continent'] or _context_place(ctx)['continent']
+            elif places and (places[-1]['city'] or places[-1]['area']) and ctx['continent'] and not ctx['country']:
                 pass   # "... / Europe" after real places adds nothing
             elif not places and lead is None:
                 lead = ctx
             else:
-                places.append(_place('', ctx['state'], ctx['country']))
-                if ctx['continent'] and not ctx['country']:
-                    places[-1]['continent'] = 'EU'
+                places.append(_context_place(ctx))
             continue
         pl = _assemble(piece, '')
         if not pl:
             continue
         if lead:   # "USA - San Francisco", "Japan; Tokyo"
-            if (not lead['country'] or not pl['country'] or lead['country'] == pl['country']) and (not lead['state'] or not pl['state'] or lead['state'] == pl['state']):
+            if _fits(pl, lead) and (not lead['continent'] or pl['continent'] == 'EU'):
                 pl['country'] = pl['country'] or lead['country']
                 pl['state'] = pl['state'] or lead['state']
-            elif lead['country'] or lead['state']:
-                places.append(_place('', lead['state'], lead['country']))
+            else:
+                places.append(_context_place(lead))
             lead = None
         places.append(pl)
-    if lead and (lead['country'] or lead['state'] or lead['continent']):
-        pl = _place('', lead['state'], lead['country'])
-        if lead['continent'] and not lead['country']:
-            pl['continent'] = 'EU'
-        places.append(pl)
+    if lead:
+        places.append(_context_place(lead))
     uniq = []
     for pl in places:
         if pl['country'] in COUNTRY:
@@ -918,8 +930,6 @@ def _resolve_cached(text, fallback_text=''):
         if not any((p['city'], p['state'], p['country'], p['area'] if not p['city'] else '') == (pl['city'], pl['state'], pl['country'], pl['area'] if not pl['city'] else '') for p in uniq):
             uniq.append(pl)
     places = uniq
-    if any(p['country'] or p['city'] for p in places):
-        places = [p for p in places if p['country'] or p['city']]
     inferred = False
     if not places and fallback_text:
         fb = resolve(fallback_text)
@@ -959,12 +969,13 @@ def display(g):
 
 
 def scopes_of(geo):
-    """The board's search scopes: bavaria < germany < europe < worldwide. A role listed in several places is in the union of their scopes.
-    A place inferred from the employer's headquarters does not count: only what the posting itself says."""
+    """The board's search scopes: bavaria < germany < europe < worldwide. A role counts for the FIRST place it names (owner 2026-12-10: "If several
+    places, count for the first place named"); the others are additional places and widen nothing. A place inferred from the employer's
+    headquarters does not count: only what the posting itself says."""
     if geo.get('inferred'):
         return ['worldwide']
     out = {'worldwide'}
-    for p in geo.get('places', []):
+    for p in geo.get('places', [])[:1]:
         if p['country'] == 'DE':
             out |= {'germany', 'europe'}
             if p['state'] == 'Bavaria':
@@ -979,19 +990,19 @@ _MIDDLE_EAST = {'AE', 'SA', 'QA', 'IL', 'JO'}
 
 
 def region_of(geo):
-    """One of the board's regions, or '' when the posting names no place. Policy (coordinator 2026-12-01; the board is focused on Bavaria):
-    a posting with ANY real place in Bavaria is in Munich & Bavaria (a role you can take in Munich belongs in that view); else with any
-    place in Germany it is in Germany (Other); otherwise the FIRST-named place decides (further places abroad never move it: "Paris |
-    Tokyo" is Europe). Sites of a place are no places (resolve: "Penang, Malaysia - Grande" is Penang only), so they cannot pull a
-    posting into a German region."""
+    """One of the board's regions, or '' when the posting names no place. Policy (owner 2026-12-10, replacing the coordinator's 1 Dec "any place in
+    Bavaria" rule): the FIRST-named place decides; further places are additional places and never move the role ("Munich | Berlin" is
+    Munich & Bavaria, "Berlin | Munich" is Germany (Other), "Paris | Tokyo" is Europe). Sites of a place are no places (resolve: "Penang,
+    Malaysia - Grande" is Penang only), so they cannot pull a posting into a German region."""
     if geo.get('inferred'):
         return 'Remote' if geo.get('remote') else ''
     every = geo.get('places', [])
-    if any(p['country'] == 'DE' and p['state'] == 'Bavaria' for p in every):
-        return 'Munich & Bavaria'
-    if any(p['country'] == 'DE' for p in every):
-        return 'Germany (Other)'
     places = every[:1]
+    if any(p['country'] == 'DE' and p['state'] == 'Bavaria' for p in places):
+        return 'Munich & Bavaria'
+    if any(p['country'] == 'DE' for p in places):
+        return 'Germany (Other)'
+
     if any(p['continent'] == 'EU' for p in places):
         return 'Europe'
     for p in places:
@@ -1036,20 +1047,32 @@ def common_level(places):
 
 
 def compact(geo):
-    """Short form for the feed. p: every place as [city, area, state, country code, continent code]; l: the lowest level they all share
-    (city, area, state, country, continent or world); r: remote; i: inferred from the employer's headquarters (no place in the posting);
-    b: how the place was found when not from the location field ('url': the posting's own address, see from_url)."""
+    """Short form for the feed. p: the place the role counts for, the FIRST one named, as [[city, area, state, country code, continent code]]
+    (owner 2026-12-10: "If several places, count for the first place named"); a: the other places it names, same shape, never counted
+    (area filters, regions, scopes, statistics read p only); l: the level of the counted place (city, area, state, country, continent);
+    r: remote; i: inferred (no place in the posting: the employer's headquarters, or the dominant site of its siblings); b: how the place
+    was found when not from the location field ('url', 'nuts', 'detail'); s: the ladder rung that gave it (field, page, text, model,
+    inferred); u: raw place strings the geocoder does not know (kept, never dropped); pr: 1 when the place is only probable."""
     places = geo.get('places', [])
     out = {}
     if places:
-        out['p'] = [[x['city'], x['area'], x['state'], x['country'], x['continent']] for x in places[:6]]
-        out['l'] = common_level(places)[0]
+        out['p'] = [[x['city'], x['area'], x['state'], x['country'], x['continent']] for x in places[:1]]
+        out['l'] = common_level(places[:1])[0]
+        more = list(geo.get('additional_places', [])) + places[1:]
+        if more:
+            out['a'] = [[x['city'], x['area'], x['state'], x['country'], x['continent']] for x in more[:5]]
     if geo.get('remote'):
         out['r'] = 1
     if geo.get('inferred'):
         out['i'] = 1
     if places and geo.get('basis'):
         out['b'] = geo['basis']
+    if geo.get('place_source'):
+        out['s'] = geo['place_source']
+    if geo.get('unresolved'):
+        out['u'] = list(geo['unresolved'])[:6]
+    if geo.get('probable'):
+        out['pr'] = 1
     return out
 
 

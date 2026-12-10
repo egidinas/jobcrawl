@@ -20,7 +20,10 @@ import { UA } from './useragent.mjs';
 import { requireMarkup } from './parse-guard.mjs';
 import { PolicyError, retryAfterSeconds, MAX_COOLDOWN_WAIT_MS } from './policy.mjs';
 import { entryTimeoutMs } from './profile.mjs';
+import { makeGuardedFetch } from '../core/fetch/guard.mjs';
+import { SsrfError } from '../core/fetch/ssrf.mjs';
 import { currentSignal } from '../core/fetch/context.mjs';
+import { placeJoin, placeList, addressText, pagePlacesOf, workdayPlacesOf } from './place-read.mjs';
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
@@ -40,15 +43,15 @@ const sleep = (ms) => new Promise((ok, no) => {
  * early (the crawl policy's guard keeps the host on a cooldown for every later request). Other 4xx fail at once, and so do refusals of
  * the crawl policy (policy.mjs). Pattern from career-ops-hq/career-ops providers/_http.mjs (MIT), reduced to what public feeds need.
  */
-async function request(url, init = {}, { timeoutMs = 20000, retries = 2 } = {}) {
+async function request(url, init = {}, { timeoutMs = 20000, retries = 2, fetchImpl = globalThis.fetch } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
     currentSignal()?.throwIfAborted();
     try {
-      res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) return res;
     } catch (err) {
-      if (err instanceof PolicyError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
+      if (err instanceof PolicyError || err instanceof SsrfError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
     }
     const transient = !res || res.status === 429 || res.status >= 500;
     if (!transient || attempt >= retries) throw new Error(`HTTP ${res?.status} ${url}`);
@@ -67,8 +70,8 @@ export function joinPageProps(html) {
   return null;
 }
 
-async function get(url, { json = true, timeoutMs = 20000 } = {}) {
-  const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs });
+async function get(url, { json = true, timeoutMs = 20000, fetchImpl } = {}) {
+  const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs, fetchImpl });
   if (json) return res.json();
   // A sitemap served as a raw gzip file (jobs.b-ite.com/sitemap.xml.gz) has no Content-Encoding, so fetch does not inflate it.
   if (/\.gz(?:[?#]|$)/i.test(url)) {
@@ -100,6 +103,20 @@ const isoDate = (raw = '') => {
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw;
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
+
+function workdayDetail(job, slug) {
+  const [tenant, wd, site] = slug.split('|');
+  const path = job.externalPath ?? new URL(job.url).pathname.replace(new RegExp(`^/${site}`), '');
+  return get(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${path}`);
+}
+
+// Place backfill extensions live separately from the frozen Source interface.
+export const placeReaders = {
+  async workday(job, slug) {
+    const d = await workdayDetail(job, slug);
+    return { places: workdayPlacesOf(d.jobPostingInfo), source: 'detail' };
+  },
 };
 
 // Workday's list gives only a relative label: "Posted Today", "Posted Yesterday", "Posted 5 Days Ago", "Posted 30+ Days Ago".
@@ -144,6 +161,14 @@ export async function pageDescription(job) {
   } catch {
     return '';
   }
+}
+
+/**
+ * Place ladder rung 2, the generic reader: the places the job's own page states (schema.org JobPosting jobLocation, microdata, meta tags;
+ * see place-read.mjs). { places: [], source: '' } for a page that states none; a failed fetch throws (the caller counts a try).
+ */
+export async function pagePlaces(job) {
+  return pagePlacesOf(await get(job.url, { json: false, timeoutMs: 15000, fetchImpl: makeGuardedFetch() }));
 }
 
 /**
@@ -527,7 +552,7 @@ export const providers = {
       return d.jobs.map((j) => ({
         title: j.title,
         url: j.absolute_url,
-        location: j.location?.name ?? '',
+        location: placeJoin(j.location?.name, (j.offices ?? []).map((x) => x.location || x.name)),   // the board's place first, then every office (place ladder rung 1)
         postedAt: j.first_published || '',   // the original publish date (updated_at moves on every edit)
         description: plain(j.content),
         meta: metaOf({ departments: (j.departments ?? []).map((x) => x.name), offices: (j.offices ?? []).map((x) => x.name), language: j.language, req: j.requisition_id, updated: j.updated_at, custom: (j.metadata ?? []).map((m) => [m.name, m.value]) }),
@@ -544,7 +569,7 @@ export const providers = {
         .map((j) => ({
           title: j.title,
           url: j.jobUrl,
-          location: [j.location, ...(j.secondaryLocations ?? []).map((l) => l.location)].filter(Boolean).join(' | '),
+          location: placeJoin(j.location, addressText(j.address?.postalAddress), (j.secondaryLocations ?? []).map((l) => [l.location, addressText(l.address?.postalAddress)])),   // place ladder rung 1: the board's place, its address, every secondary place
           department: j.department ?? j.team ?? '',
           postedAt: j.publishedAt,
           description: j.descriptionPlain ?? plain(j.descriptionHtml),
@@ -562,7 +587,7 @@ export const providers = {
       return d.map((j) => ({
         title: j.text,
         url: j.hostedUrl,
-        location: j.categories?.location ?? '',
+        location: placeJoin(j.categories?.location, j.categories?.allLocations, j.country),
         department: j.categories?.team ?? '',
         postedAt: j.createdAt ? new Date(j.createdAt).toISOString() : '',
         description: [j.descriptionPlain, ...(j.lists ?? []).map((l) => l.text + '\n' + plain(l.content)), j.additionalPlain].filter(Boolean).join('\n\n'),
@@ -592,7 +617,7 @@ export const providers = {
       return [...xml.matchAll(/<position>([\s\S]*?)<\/position>/g)].map(([, b]) => ({
         title: tag(b, 'name'),
         url: `${base}/job/${tag(b, 'id')}`,
-        location: tag(b, 'office'),
+        location: placeJoin(tag(b, 'office'), [...b.matchAll(/<additionalOffices>([\s\S]*?)<\/additionalOffices>/g)].flatMap(([, a]) => [...a.matchAll(/<office>([\s\S]*?)<\/office>/g)].map((m) => decode(m[1])))),
         department: tag(b, 'department'),
         postedAt: isoDate(tag(b, 'createdAt')),
         meta: metaOf({ departments: [tag(b, 'department')], category: tag(b, 'recruitingCategory'), employment: tag(b, 'employmentType'), schedule: tag(b, 'schedule'), level: tag(b, 'seniority'), experience: tag(b, 'yearsOfExperience'), keywords: tag(b, 'keywords'), occupation: tag(b, 'occupationCategory') }),
@@ -618,11 +643,13 @@ export const providers = {
         const d = await get(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100&offset=${offset}`);
         total = Number.isFinite(Number(d.totalFound)) ? Number(d.totalFound) : total;
         for (const j of d.content) {
+          const locality = j.location?.city || j.location?.region;
+          const country = j.location?.country?.toUpperCase();
           out.push({
             id: j.id,
             title: j.name,
             url: `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
-            location: [j.location?.city, j.location?.country?.toUpperCase()].filter(Boolean).join(', '),
+            location: locality ? [locality, country].filter(Boolean).join(', ') : placeJoin(j.location?.fullLocation) || country || '',
             department: j.department?.label ?? '',
             postedAt: isoDate(j.releasedDate),
             meta: metaOf({ departments: [j.department?.label], function: j.function?.label, industry: j.industry?.label, employment: j.typeOfEmployment?.label, level: j.experienceLevel?.label, remote: j.location?.remote, hybrid: j.location?.hybrid, ref: j.refNumber }),
@@ -690,7 +717,7 @@ export const providers = {
       return (data.offers ?? []).filter((o) => o.status === undefined || o.status === 'published').map((o) => ({
         title: o.title ?? '',
         url: o.careers_url ?? `${origin}/o/${o.slug}`,
-        location: o.location || [o.city, o.country].filter(Boolean).join(', '),
+        location: placeJoin(o.location || [o.city, o.country].filter(Boolean).join(', '), (o.locations ?? []).map((l) => [l?.city || l?.name, l?.state_name || l?.state, l?.country || l?.country_code].filter(Boolean).join(', '))),
         department: o.department ?? '',
         postedAt: isoDate(o.published_at || o.created_at),
         description: plain(`${o.description ?? ''} ${o.requirements ?? ''}`),
@@ -745,9 +772,9 @@ export const providers = {
           await new Promise((r) => setTimeout(r, 150));
         }
       }));
-      const live = new Set(urls.map((u) => u.url));
-      for (const k of Object.keys(cache)) if (!live.has(k)) delete cache[k];
-      saveSitemapCache(slug, cache);
+      // Keep the cache in sitemap order regardless of which parallel request finished first.
+      const live = urls.filter(({ url }) => Object.hasOwn(cache, url)).map(({ url }) => [url, cache[url]]);
+      saveSitemapCache(slug, Object.fromEntries(live));
       // entry.org_filter (regex, case-insensitive): on a sitemap shared by many employers (jobs.b-ite.com lists every BITE tenant's
       // postings under /jobposting/<hash>, no tenant in the URL) keep only the postings whose JSON-LD hiringOrganization matches.
       const orgPat = entry.org_filter ? new RegExp(entry.org_filter, 'i') : null;
@@ -940,7 +967,7 @@ export const providers = {
       return (data.jobs ?? []).map((j) => ({
         title: j.title ?? '',
         url: j.url ?? j.application_url ?? `https://apply.workable.com/${slug}/j/${j.shortcode}/`,
-        location: [j.city, j.state, j.country].filter(Boolean).join(', '),
+        location: placeJoin([j.city, j.state, j.country].filter(Boolean).join(', '), (j.locations ?? []).map((l) => [l?.city, l?.region ?? l?.state, l?.country].filter(Boolean).join(', '))),
         department: j.department ?? '',
         postedAt: isoDate(j.published_on || j.created_at),
         description: plain(j.description ?? ''),
@@ -1039,9 +1066,7 @@ export const providers = {
       return list;
     },
     async fetchDescription(job, slug) {
-      const [tenant, wd, site] = slug.split('|');
-      const path = job.externalPath ?? new URL(job.url).pathname.replace(new RegExp(`^/${site}`), '');
-      const d = await get(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${path}`);
+      const d = await workdayDetail(job, slug);
       return plain(d.jobPostingInfo?.jobDescription ?? '');
     },
   },

@@ -1,0 +1,154 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/grafanalabs/jobs/6285000004",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": false,
+     "requires_processing_consent": false,
+     "requires_retention_consent": false,
+     "retention_period": null,
+     "demographic_data_consent_applies": false
+    }
+   ],
+   "internal_job_id": 5248280004,
+   "location": {
+    "name": "Germany (Remote)"
+   },
+   "metadata": null,
+   "id": 6285000004,
+   "updated_at": "2026-12-09T06:28:29-05:00",
+   "requisition_id": "27200",
+   "title": "AI Staff Application Security Engineer | Germany | Remote",
+   "company_name": "Grafana Labs",
+   "first_published": "2026-12-09T06:28:29-05:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "(trimmed)",
+   "departments": [
+    {
+     "id": 4044023004,
+     "name": "R&D: Security",
+     "child_ids": [],
+     "parent_id": 4044019004
+    }
+   ],
+   "offices": [
+    {
+     "id": 4087973004,
+     "name": "Germany (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087979004,
+     "name": "Ireland (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087978004,
+     "name": "Spain (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087975004,
+     "name": "Sweden (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087972004,
+     "name": "UK (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    }
+   ],
+   "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+   "include_ai_disclaimer": false,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6285000004/ai_opt_out"
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/grafanalabs/jobs/6284998004",
+   "data_compliance": [
+    {
+     "type": "gdpr",
+     "requires_consent": false,
+     "requires_processing_consent": false,
+     "requires_retention_consent": false,
+     "retention_period": null,
+     "demographic_data_consent_applies": false
+    }
+   ],
+   "internal_job_id": 5248280004,
+   "location": {
+    "name": "Republic of Ireland (Remote)"
+   },
+   "metadata": null,
+   "id": 6284998004,
+   "updated_at": "2026-12-09T06:18:56-05:00",
+   "requisition_id": "27200",
+   "title": "AI Staff Application Security Engineer | Ireland | Remote",
+   "company_name": "Grafana Labs",
+   "first_published": "2026-12-09T06:17:18-05:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "(trimmed)",
+   "departments": [
+    {
+     "id": 4044023004,
+     "name": "R&D: Security",
+     "child_ids": [],
+     "parent_id": 4044019004
+    }
+   ],
+   "offices": [
+    {
+     "id": 4087973004,
+     "name": "Germany (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087979004,
+     "name": "Ireland (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087978004,
+     "name": "Spain (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087975004,
+     "name": "Sweden (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    },
+    {
+     "id": 4087972004,
+     "name": "UK (Remote)",
+     "location": null,
+     "child_ids": [],
+     "parent_id": 4087971004
+    }
+   ],
+   "ai_disclaimer": "<p>We use Greenhouse's AI-powered Talent Match tool to compare your application against our job requirements.</p>",
+   "include_ai_disclaimer": false,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6284998004/ai_opt_out"
+  }
+ ]
+}

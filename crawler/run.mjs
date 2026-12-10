@@ -5,6 +5,9 @@
 //
 //   --jd, --refresh-only   passed to crawl.mjs (--jd saves descriptions, --refresh-only never adds new roles)
 //   --geo                  run the python geo step (jobcrawl.geo.sanitize) before the catalog
+//   --places               the place ladder (docs/PLACES.md): read the job pages of roles without a place (place-backfill.mjs, a per-cycle budget with the
+//                          unfinished remainder carried over), then rungs 1 to 5 over every open role (jobcrawl.geo.ladder -> <data>/places-ladder.json);
+//                          never fails the cycle
 //   --build                run the python board build (`python -m jobcrawl build`) after the catalog; skipped when its inputs
 //                          are unchanged since the last build, --rebuild forces it
 //   PYTHON                 environment variable: the python interpreter for the optional steps (default python3)
@@ -22,7 +25,7 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 
 if (flag('help')) {
-  console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--build] [--rebuild]');
+  console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--places] [--build] [--rebuild]');
   process.exit(0);
 }
 let PROFILE;
@@ -53,6 +56,13 @@ const steps = [
   ...(flag('geo') ? [['geo', () => {
     // Canonical places for every open position and a place on each new one (GeoNames gazetteer, no network).
     return spawnSync(PY, ['-m', 'jobcrawl.geo.sanitize', '--data', DATA], { stdio: 'inherit', cwd: REPO });
+  }]] : []),
+  ...(flag('places') ? [['places', () => {
+    const pb = node('place-backfill.mjs', ['--budget', '300', '--minutes', '4']);
+    if (pb.status !== 0) console.error(`[run] place-backfill exit ${pb.status}; the ladder runs on what is stored`);
+    const ld = spawnSync(PY, ['-m', 'jobcrawl.geo.ladder', '--data', DATA, '--out', resolve(DATA, 'places-ladder.json')], { stdio: 'inherit', cwd: REPO });
+    if (ld.status !== 0) console.error(`[run] place ladder exit ${ld.status}; the cycle goes on`);
+    return { status: 0 };
   }]] : []),
   ['catalog', () => node('catalog.mjs')],
   ...(flag('build') ? [['board', () => {
