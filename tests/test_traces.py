@@ -287,6 +287,17 @@ class TracesTests(unittest.TestCase):
         self.assertIn('germany', scopes)                                              # re-derived from the location, Berlin
         self.assertEqual(tr2['t'][p], 'Propulsion engineer')
 
+    def test_new_scope_classifier_rederives_off_board_roles_without_changing_dates(self):
+        profile = load_profile(PROFILE)
+        rid = 'a1a1a1a1'
+        with mock.patch.object(traces, 'SCOPE_CLASSIFIER_VERSION', 0):
+            old, _ = self.run_on([role(rid, 'Engineer', '2026-10-01', ['germany', 'europe', 'worldwide'],
+                                       l='Paris | Munich')], '2026-10-07', None, None, profile)
+        new, _ = self.run_on([], '2026-10-28', None, None, profile)
+        self.assertEqual(new['conv'], old['conv'])
+        self.assertEqual((new['fa'], new['la']), (old['fa'], old['la']))
+        self.assertEqual(traces._names(new['sc'][0], new['conv']['scopes']), ['europe', 'worldwide'])
+
     def test_name_shards_align_with_the_records(self):
         with mock.patch.object(traces, 'NAMES_SHARD', 2):
             self.run_on(RUN1, '2026-10-07', VECS1, LAYOUT1)

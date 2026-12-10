@@ -83,7 +83,7 @@ def read_field(location):
 
 
 def _has_place(g):
-    return bool(g and g['places'] and any(p['city'] or p['area'] or p['state'] or p['country'] for p in g['places']))
+    return _first_place(g) is not None
 
 
 _SEG_WORDS = re.compile(r'[^\W_]+', re.U)
@@ -117,11 +117,11 @@ def url_place(url, known=None):
 
 def read_page(places, url='', known=None):
     """Rung 2: the geo of what the job's own page states (a list of raw strings from crawler/place-backfill.mjs) or, failing that, its address."""
-    if places:
-        g = geo.resolve(' | '.join(places))
-        if _has_place(g):
-            return dict(g, basis='page')
-    return url_place(url, known) or {'places': [], 'primary': None, 'remote': False, 'inferred': False, 'level': 'none'}
+    g = geo.resolve(' | '.join(places))
+    if _has_place(g):
+        return dict(g, basis='page')
+    fallback = url_place(url, known)
+    return dict(fallback, remote=g['remote'] or fallback['remote']) if fallback else g
 
 
 # ---------------------------------------------------------------------------------------------------- rung 3
@@ -217,11 +217,11 @@ def _first_place(g):
     if not g or not g['places']:
         return None
     p = g['places'][0]
-    return p if (p['city'] or p['area'] or p['state'] or p['country']) else None
+    return p if any(_pkey(p)) else None
 
 
 def _pkey(p):
-    return (p['city'], p['area'], p['state'], p['country'])
+    return (p['city'], p['area'], p['state'], p['country'], p['continent'])
 
 
 def _resolve_phrase(ph, cache={}):
@@ -303,32 +303,41 @@ def read_text(title, desc, index, sites=None):
 
 
 # ---------------------------------------------------------------------------------------------------- rung 5
+def _dominant_site(counts):
+    n = sum(counts.values())
+    if n < INFER_MIN_ROLES:
+        return None
+    (top, tn), *rest = counts.most_common(2)
+    second = rest[0][1] if rest else 0
+    if top[0] and tn / n >= INFER_MIN_SHARE and (not second or tn / second >= INFER_MIN_LEAD):
+        return top, tn / n, n
+    return None
+
+
 def infer_sites(rows, key=lambda r: r.get('unit') or r['company']):
-    """{unit key: (place, share, n)} for every unit whose stated roles sit at one dominant site. rows: dicts with company, optional unit, and
-    'place' (the counted place of a role whose place was stated by rungs 1 to 3). Thresholds: INFER_MIN_ROLES placed roles, the top site at
-    INFER_MIN_SHARE of them and INFER_MIN_LEAD times the runner-up; only city-level sites count."""
+    """{unit: (city place, share, n)}. All stated primary places count toward the minimum,
+    denominator and runner-up, including places stated only at a broader level."""
     by = collections.defaultdict(collections.Counter)
     place_of = {}
     for r in rows:
         p = r.get('place')
-        if not p or not p['city']:
+        if not p or not any(_pkey(p)):
             continue
         k = _pkey(p)
         by[key(r)][k] += 1
         place_of[k] = p
     out = {}
     for u, c in by.items():
-        n = sum(c.values())
-        (top, tn), *rest = c.most_common()
-        second = rest[0][1] if rest else 0
-        if n >= INFER_MIN_ROLES and tn / n >= INFER_MIN_SHARE and (not second or tn / second >= INFER_MIN_LEAD):
-            out[u] = (place_of[top], tn / n, n)
+        site = _dominant_site(c)
+        if site:
+            top, share, n = site
+            out[u] = (place_of[top], share, n)
     return out
 
 
 # ---------------------------------------------------------------------------------------------------- one role
 def place_role(row, index, details=None, sites=None, known=None):
-    """The place of one role by rungs 1 to 3. row: {url, company, title, location, description}; details: {url: [raw page places]};
+    """The place of one role by rungs 1 to 3. row: {url, company, title, location, description}; details: {url: {places, remote}} (also accepts raw place lists);
     sites: {company: {phrase: place}}. Returns {'geo', 'place_source', 'additional_places', 'unresolved', 'raw', 'probable'}; place_source is None
     when no rung found a place (the caller may run rung 5, infer_sites)."""
     loc = row.get('location') or ''
@@ -342,32 +351,44 @@ def place_role(row, index, details=None, sites=None, known=None):
         if fp['city'] or fp['area']:
             return _done(res, g1, 'field')
         coarse = g1
-    g2 = read_page((details or {}).get(row.get('url'), []), row.get('url', ''), known)
+    detail = (details or {}).get(row.get('url'), [])
+    page_places = detail.get('places', []) if isinstance(detail, dict) else detail
+    un.extend(p for text in page_places for p in unresolved_of(text))
+    res['unresolved'] = list(dict.fromkeys(un))
+    g2 = read_page(page_places, row.get('url', ''), known)
+    remote = g1['remote'] or g2['remote'] or (isinstance(detail, dict) and detail.get('remote') is True)
     if _has_place(g2) and _refines(g2, coarse):
-        return _done(res, g2, 'page')
+        return _done(res, dict(g2, remote=remote), 'page', coarse)
     g3 = read_text(row.get('title', ''), row.get('description', ''), index, (sites or {}).get(row.get('company')))
     if g3 and _refines(g3, coarse):
-        return _done(res, g3, 'text')
+        return _done(res, dict(g3, remote=remote or g3['remote']), 'text', coarse)
     if coarse:
-        return _done(res, coarse, 'field')
-    res['geo'] = g1 if g1.get('remote') else None
+        return _done(res, dict(coarse, remote=remote), 'field')
+    res['geo'] = dict(g1, remote=True) if remote else None
     return res
 
 
 def _refines(g, coarse):
-    """A finer place from a later rung is taken when the field named none, or named only a state or country that the finer place lies in."""
+    """A finer place from a later rung is taken when the field named none, or named only a state, country or continent that the finer place lies in."""
     if not coarse:
         return True
     a, b = _first_place(coarse), _first_place(g)
     if not b or not (b['city'] or b['area']):
         return False
-    return (not a['country'] or a['country'] == b['country']) and (not a['state'] or not b['state'] or a['state'] == b['state'])
+    return ((not a['continent'] or a['continent'] == b['continent'])
+            and (not a['country'] or a['country'] == b['country'])
+            and (not a['state'] or not b['state'] or a['state'] == b['state']))
 
 
-def _done(res, g, source):
-    res['geo'] = dict(g, place_source=source, additional_places=g['places'][1:5], places=g['places'][:1], inferred=False)
+def _done(res, g, source, coarse=None):
+    places = {}
+    for p in g['places'][:1] + (coarse['places'][1:] if coarse else []) + g['places'][1:]:
+        places.setdefault(_pkey(p), p)
+    primary, *additional = places.values()
+    additional = additional[:4]
+    res['geo'] = dict(g, primary=primary, place_source=source, additional_places=additional, places=[primary], inferred=False)
     res['place_source'] = source
-    res['additional_places'] = g['places'][1:5]
+    res['additional_places'] = additional
     return res
 
 
@@ -415,23 +436,23 @@ def measure_infer(data, say=print):
     thresholds above) is compared with the truth: how many roles get an inferred place, and how often its city and its country are right."""
     rows = load_history(Path(data))
     cnt = collections.defaultdict(collections.Counter)
-    pl, truth = {}, []
+    truth = []
     for r in rows:
         p = _first_place(read_field(r.get('location', '')))
-        if p and p['city']:
+        if p:
             cnt[r['company']][_pkey(p)] += 1
-            pl[_pkey(p)] = p
-            truth.append((r['company'], _pkey(p)))
+            if p['city']:
+                truth.append((r['company'], _pkey(p)))
     got = ok_city = ok_cc = 0
     for co, k in truth:
         c = cnt[co]
         c[k] -= 1
-        n = sum(c.values())
-        top = c.most_common(2)
-        if n >= INFER_MIN_ROLES and top and top[0][1] / n >= INFER_MIN_SHARE and (len(top) < 2 or not top[1][1] or top[0][1] / top[1][1] >= INFER_MIN_LEAD):
+        site = _dominant_site(c)
+        if site:
+            top, _, _ = site
             got += 1
-            ok_city += top[0][0] == k
-            ok_cc += top[0][0][3] == k[3]
+            ok_city += top[0] == k[0] and top[3] == k[3]
+            ok_cc += top[3] == k[3]
         c[k] += 1
     say(f"measure[infer]: {len(truth)} roles with a stated city; inferred for {got} ({100 * got / max(1, len(truth)):.1f} %), city right {100 * ok_city / max(1, got):.1f} %, "
         f"country right {100 * ok_cc / max(1, got):.1f} %")
@@ -464,7 +485,7 @@ def measure_text(data, sample=20000, say=print):
                 if first['country'] == truth['country']:
                     c['country_ok'] += 1
                     c['country_ok_' + kind] += 1
-                if (first['city'] == truth['city'] or not first['city']) and first['country'] == truth['country']:   # a country-level hit is judged on the country
+                if first['city'] == truth['city'] and first['country'] == truth['country']:
                     c['city_ok'] += 1
                     c['city_ok_' + kind] += 1
     for mode, c in res.items():
@@ -498,7 +519,7 @@ def run(data, limit=0, details_path=None, jd_dir=None, say=print):
     det = {}
     dp = Path(details_path) if details_path else data / 'place-detail.json'
     if dp.exists():
-        det = {u: v.get('places', []) for u, v in json.loads(dp.read_text(encoding='utf-8')).items() if v.get('ok')}
+        det = {u: v for u, v in json.loads(dp.read_text(encoding='utf-8')).items() if v.get('ok')}
     say(f'ladder: {len(rows)} open roles, {len(det)} page reads, building the text index')
     index = TextIndex()
     jd = Path(jd_dir) if jd_dir else data / 'jd'
@@ -530,7 +551,8 @@ def run(data, limit=0, details_path=None, jd_dir=None, say=print):
     for url, res in out.items():
         if res['place_source'] is None and comp[url] in units:
             pl, share, n = units[comp[url]]
-            res['geo'], res['place_source'], res['probable'] = inferred_geo(pl, share, n), 'inferred', True
+            remote = bool((res['geo'] or {}).get('remote'))
+            res['geo'], res['place_source'], res['probable'] = dict(inferred_geo(pl, share, n), remote=remote), 'inferred', True
     for url, res in out.items():
         c = stats[provider_of(url)]
         c['total'] += 1

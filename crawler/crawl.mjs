@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
-import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation,
+import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation, massReadFailure, readCounts,
   useRelevance, INDUSTRY_AGGREGATOR_PROVIDERS, INDUSTRY_VIA, PROBATION_VERDICT } from './relevance.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters, entryTimeoutMs } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
@@ -592,6 +592,11 @@ async function scan() {
   const results = await pool(companies, async (entry) => {
     try { return await crawlOne(entry); } finally { if (++boardsDone % 50 === 0 || boardsDone === companies.length) console.log(`[crawl] ${boardsDone}/${companies.length} boards done, ${((Date.now() - crawlStarted) / 60000).toFixed(1)} min`); }
   });
+  // Mass read failure (relevance.mjs massReadFailure): a cycle in which many boards failed to read changes no probation state.
+  // Breaker-skipped boards were not read, so exclude them from both counts.
+  const { attempted, failed } = readCounts(results);
+  const massFail = massReadFailure(attempted, failed);
+  if (massFail) console.log(`[crawl] mass read failure (${failed} of ${attempted} boards failed): probation state is left unchanged this cycle`);
   // Strangler fig (core/route/shadow-hook.mjs): only when JOBCRAWL_SHADOW is set, the cycle's answers are kept for the shadow hook, which
   // runs after every legacy output of the cycle is written (below, after scan()).
   async function crawlOne(entry) {
@@ -697,7 +702,7 @@ async function scan() {
         compiledFilters, titleRel, releasedAt, probation, isProtected, trustedSg, guardState, crawlState, nowMs, stagger, date, at: () => new Date(), postedDate,
         noteHealth, noteDrop, problems, filling, stats, metaSeen, boardLabels, boardNames, employerHasAts, openByBoard, openIndex, findOriginal, fpOf, loadApplyKeys,
         simHashCache, saveJd, jdExists: (u) => existsSync(jdFile(u)), needLazyJd, fresh, triageRows, flags: { all: flag('all'), jd: flag('jd'), refreshOnly: flag('refresh-only') },
-        dryRun: flag('dry-run'), junkGate: PROFILE.junkGate, decisions: { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 },
+        dryRun: flag('dry-run'), massFail, junkGate: PROFILE.junkGate, decisions: { closed_by_new: 0, kept_by_new: 0, legacy_rule: 0 },
         counts: { gatedSg: 0, gatedProbation: 0 }, dirty: { labels: false, simHash: false, probation: false } };
       ownProc = makeBoardProcessor(ownCtx);
     } catch (e) { console.error(`[own] processor unavailable, the legacy step applies this cycle: ${e?.message ?? e}`); ownProc = null; ownCtx = null; }
@@ -903,7 +908,7 @@ async function scan() {
       fresh.push({ ...row, seniority: compiledFilters.seniorityMatcher(normTitle) });
     }
     trow.kept = boardKept;
-    if (isProb && !flag('dry-run')) {
+    if (isProb && !flag('dry-run') && !massFail) {
       const employerMismatch = companies[i].employer_mismatch ? String(companies[i].employer_mismatch) : '';
       // junk gate (junkgate.mjs, crawl.junk_gate): a not-yet-promoted board whose list does not look like a job list is recorded
       // ("report", the default) or kept from promotion ("hold")

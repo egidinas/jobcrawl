@@ -35,7 +35,7 @@ import struct
 
 from jobcrawl.classify.fields import field_matchers, field_tags
 from jobcrawl.classify.levels import compile_levels, level_of
-from jobcrawl.classify.scopes import scope_ids
+from jobcrawl.classify.scopes import SCOPE_CLASSIFIER_VERSION, scope_ids
 from jobcrawl.geo import geo
 from jobcrawl.index.match_index import level_codes_of
 from jobcrawl.site import read_site
@@ -290,7 +290,7 @@ def build(site, vectors, date=None, profile=None, log=print, traces=None):
     """Extends the traces in VECTORS with the board of SITE as of the run time DATE (UTC: YYYY-MM-DD or YYYY-MM-DDTHH:MM; default now)
     and writes role-traces.json, role-traces.bin, role-trends.json, role-timeline.json/.bin and the name shards there.
     profile (optional) gives the order of the scopes, fields and levels; without it they follow the board. When the lists differ from
-    the last run's (profile given), the roles not on the board are re-derived from their raw facts. traces: another folder for the
+    the last run's or the scope classifier version changes (profile given), the roles not on the board are re-derived from their raw facts. traces: another folder for the
     traces, trends and timeline (default VECTORS), e.g. one kept out of version control. Returns {'traced', 'board', 'new'}."""
     import numpy as np
     if date is None:
@@ -325,7 +325,8 @@ def build(site, vectors, date=None, profile=None, log=print, traces=None):
     fields = _extend(p_fields if profile else pc.get('fields', []), sorted({x for b in board for x in b['tg']}))
     levels = _extend(p_levels if profile else pc.get('levels', ['']), sorted({b['lv'] for b in board if b['lv']}))
     changed = prev is not None and (scopes, fields, levels) != (pc.get('scopes'), pc.get('fields'), pc.get('levels'))
-    rederive = changed and profile is not None
+    scope_version = prev.get('scope_classifier_version', 0) if prev else 0
+    rederive = prev is not None and profile is not None and (changed or scope_version != SCOPE_CLASSIFIER_VERSION)
     sbit = {x: k for k, x in enumerate(scopes)}
     fbit = {x: k for k, x in enumerate(fields)}
     lcode = {x: k for k, x in enumerate(levels)}
@@ -340,7 +341,7 @@ def build(site, vectors, date=None, profile=None, log=print, traces=None):
         if not B[k].any() and rec['ids'][k] in vec:
             B[k] = vec[rec['ids'][k]]
     board_ids = {b['id'] for b in board}
-    if rederive:                                    # the lists changed: the roles off the board get their bits from their raw facts
+    if rederive:                                    # the roles off the board get their bits from their raw facts
         cache = _classifiers(profile)
         for k, rid in enumerate(rec['ids']):
             if rid in board_ids:
@@ -413,6 +414,8 @@ def build(site, vectors, date=None, profile=None, log=print, traces=None):
 
     out = {'version': VERSION, 'dim': DIM, 'run': run_s, 'layout': lhash, 'regions': R,
            'conv': {'scopes': scopes, 'fields': fields, 'levels': levels}}
+    if profile is not None or scope_version:
+        out['scope_classifier_version'] = SCOPE_CLASSIFIER_VERSION if profile is not None else scope_version
     out.update(rec)
     bin_path, json_path = os.path.join(tdir, TRACES_BIN), os.path.join(tdir, TRACES_JSON)
     with open(bin_path, 'wb') as fh:

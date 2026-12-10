@@ -298,6 +298,8 @@ export class SqliteStore {
 
   /** The highest event_id compacted away (0 = the log is complete). A bookmark below it cannot be replayed: resync from a snapshot. */
   eventsFloor() { return this._meta('events_floor', 0); }
+  /** Monotonic revision of text removed by retention, also readable by the MCP's read-only store. */
+  textGeneration() { return this._meta('text_generation', 0); }
   _meta(k, d = null) {
     try { const r = this.db.prepare('SELECT v FROM store_meta WHERE k = ?').get(k); return r ? JSON.parse(r.v) : d; } catch { return d; }   // an older store has no store_meta
   }

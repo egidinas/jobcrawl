@@ -13,12 +13,15 @@ import { genericProviders } from './providers-generic.mjs';
 import { fwNordicAProviders } from './providers-fw-nordic-a.mjs';
 import { fwNordicBProviders } from './providers-fw-nordic-b.mjs';
 import { fwNordicCProviders } from './providers-fw-nordic-c.mjs';
+import { adoptAProviders } from './providers-adopt-a.mjs';
 import { usajobsDetect, usajobsFetch } from './providers-usajobs.mjs';
 import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
 import { requireMarkup } from './parse-guard.mjs';
 import { PolicyError, retryAfterSeconds, MAX_COOLDOWN_WAIT_MS } from './policy.mjs';
 import { entryTimeoutMs } from './profile.mjs';
+import { makeGuardedFetch } from '../core/fetch/guard.mjs';
+import { SsrfError } from '../core/fetch/ssrf.mjs';
 import { currentSignal } from '../core/fetch/context.mjs';
 import { placeJoin, placeList, addressText, pagePlacesOf, workdayPlacesOf } from './place-read.mjs';
 
@@ -40,15 +43,15 @@ const sleep = (ms) => new Promise((ok, no) => {
  * early (the crawl policy's guard keeps the host on a cooldown for every later request). Other 4xx fail at once, and so do refusals of
  * the crawl policy (policy.mjs). Pattern from career-ops-hq/career-ops providers/_http.mjs (MIT), reduced to what public feeds need.
  */
-async function request(url, init = {}, { timeoutMs = 20000, retries = 2 } = {}) {
+async function request(url, init = {}, { timeoutMs = 20000, retries = 2, fetchImpl = globalThis.fetch } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
     currentSignal()?.throwIfAborted();
     try {
-      res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       if (res.ok) return res;
     } catch (err) {
-      if (err instanceof PolicyError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
+      if (err instanceof PolicyError || err instanceof SsrfError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
     }
     const transient = !res || res.status === 429 || res.status >= 500;
     if (!transient || attempt >= retries) throw new Error(`HTTP ${res?.status} ${url}`);
@@ -67,8 +70,8 @@ export function joinPageProps(html) {
   return null;
 }
 
-async function get(url, { json = true, timeoutMs = 20000 } = {}) {
-  const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs });
+async function get(url, { json = true, timeoutMs = 20000, fetchImpl } = {}) {
+  const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs, fetchImpl });
   if (json) return res.json();
   // A sitemap served as a raw gzip file (jobs.b-ite.com/sitemap.xml.gz) has no Content-Encoding, so fetch does not inflate it.
   if (/\.gz(?:[?#]|$)/i.test(url)) {
@@ -100,6 +103,20 @@ const isoDate = (raw = '') => {
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw;
   const d = new Date(raw);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
+
+function workdayDetail(job, slug) {
+  const [tenant, wd, site] = slug.split('|');
+  const path = job.externalPath ?? new URL(job.url).pathname.replace(new RegExp(`^/${site}`), '');
+  return get(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${path}`);
+}
+
+// Place backfill extensions live separately from the frozen Source interface.
+export const placeReaders = {
+  async workday(job, slug) {
+    const d = await workdayDetail(job, slug);
+    return { places: workdayPlacesOf(d.jobPostingInfo), source: 'detail' };
+  },
 };
 
 // Workday's list gives only a relative label: "Posted Today", "Posted Yesterday", "Posted 5 Days Ago", "Posted 30+ Days Ago".
@@ -151,7 +168,7 @@ export async function pageDescription(job) {
  * see place-read.mjs). { places: [], source: '' } for a page that states none; a failed fetch throws (the caller counts a try).
  */
 export async function pagePlaces(job) {
-  return pagePlacesOf(await get(job.url, { json: false, timeoutMs: 15000 }));
+  return pagePlacesOf(await get(job.url, { json: false, timeoutMs: 15000, fetchImpl: makeGuardedFetch() }));
 }
 
 /**
@@ -552,7 +569,7 @@ export const providers = {
         .map((j) => ({
           title: j.title,
           url: j.jobUrl,
-          location: placeJoin(j.location, addressText(j.address?.postalAddress), (j.secondaryLocations ?? []).map((l) => addressText(l.address?.postalAddress) || l.location)),   // place ladder rung 1: the board's place, its address, every secondary place
+          location: placeJoin(j.location, addressText(j.address?.postalAddress), (j.secondaryLocations ?? []).map((l) => [l.location, addressText(l.address?.postalAddress)])),   // place ladder rung 1: the board's place, its address, every secondary place
           department: j.department ?? j.team ?? '',
           postedAt: j.publishedAt,
           description: j.descriptionPlain ?? plain(j.descriptionHtml),
@@ -753,9 +770,9 @@ export const providers = {
           await new Promise((r) => setTimeout(r, 150));
         }
       }));
-      const live = new Set(urls.map((u) => u.url));
-      for (const k of Object.keys(cache)) if (!live.has(k)) delete cache[k];
-      saveSitemapCache(slug, cache);
+      // Keep the cache in sitemap order regardless of which parallel request finished first.
+      const live = urls.filter(({ url }) => Object.hasOwn(cache, url)).map(({ url }) => [url, cache[url]]);
+      saveSitemapCache(slug, Object.fromEntries(live));
       // entry.org_filter (regex, case-insensitive): on a sitemap shared by many employers (jobs.b-ite.com lists every BITE tenant's
       // postings under /jobposting/<hash>, no tenant in the URL) keep only the postings whose JSON-LD hiringOrganization matches.
       const orgPat = entry.org_filter ? new RegExp(entry.org_filter, 'i') : null;
@@ -1047,17 +1064,8 @@ export const providers = {
       return list;
     },
     async fetchDescription(job, slug) {
-      const [tenant, wd, site] = slug.split('|');
-      const path = job.externalPath ?? new URL(job.url).pathname.replace(new RegExp(`^/${site}`), '');
-      const d = await get(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${path}`);
+      const d = await workdayDetail(job, slug);
       return plain(d.jobPostingInfo?.jobDescription ?? '');
-    },
-    // Place ladder rung 2: the detail record names the location, every additional location and the country ("3 Locations" in the list)
-    async fetchPlaces(job, slug) {
-      const [tenant, wd, site] = slug.split('|');
-      const path = job.externalPath ?? new URL(job.url).pathname.replace(new RegExp(`^/${site}`), '');
-      const d = await get(`https://${tenant}.${wd}.myworkdayjobs.com/wday/cxs/${tenant}/${site}${path}`);
-      return { places: workdayPlacesOf(d.jobPostingInfo), source: 'detail' };
     },
   },
 
@@ -3326,7 +3334,7 @@ for (const [id, p] of Object.entries(researchProviders)) if (!(id in providers))
 for (const [id, p] of Object.entries(genericProviders)) if (!(id in providers)) providers[id] = p;
 // Nordic and embed-widget systems found in the [P12] discovery rounds (2026-12-08): hrmanager, talentech (providers-fw-nordic-a.mjs),
 // talentlink, dover_slug, jobylon_embed (-b), recman, yobber, verismo, ripplehire (-c). Same rule: appended, never overriding.
-for (const src of [fwNordicAProviders, fwNordicBProviders, fwNordicCProviders]) for (const [id, p] of Object.entries(src)) if (!(id in providers)) providers[id] = p;
+for (const src of [fwNordicAProviders, fwNordicBProviders, fwNordicCProviders, adoptAProviders]) for (const [id, p] of Object.entries(src)) if (!(id in providers)) providers[id] = p;
 // USAJOBS Search API (providers-usajobs.mjs; key from the environment). Registered from its hoisted functions, not its `usajobs` object:
 // that module imports plain() and metaOf() from here, and function declarations exist before either module runs, so the cycle is safe.
 providers.usajobs = { detect: usajobsDetect, fetch: usajobsFetch };

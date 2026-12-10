@@ -56,12 +56,16 @@ About 100 further readers (`providers-*.mjs`) were not audited one by one; the g
 A name the geocoder does not know ("Evendale", "Zebrak") is never dropped: `ladder.unresolved_of` returns it, it travels as `u`, and it
 stays in `location`. "Location not stated", "3 Locations", "Multiple Locations", "Unspecified" are treated as no place.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:52f5a664840f70b49b13d11a9615aa7081eb8ec9d252a8047fd05f96665238ad -->
+
 ## Rung 2: the job's own page
 
 `crawler/place-backfill.mjs` (also `run.mjs --places`): for open roles whose location text names no place (or names one the geocoder
-does not know), ask the provider's detail reader (`provider.fetchPlaces(job, slug)`; Workday: location, `additionalLocations`, country),
+does not know), ask the provider's detail reader (`placeReaders[provider](job, slug)`; Workday: location, `additionalLocations`, country),
 else read the page (`pagePlaces`): schema.org JobPosting `jobLocation` JSON-LD (every location, remote type), JobPosting microdata,
-labelled text (`Location: ...`, `Standort: ...`, `Arbeitsort: ...`, a title "<role> Job in <City>"), meta tags. The raw strings are stored in
+labelled text (`Location: ...`, `Standort: ...`, `Arbeitsort: ...`, a title "<role> Job in <City>"), meta tags. The raw strings and remote flag are stored in
 `<data>/place-detail.json`; `jobcrawl.geo.ladder` reads them. The posting's own address is a page signal too (Workday
 `/job/<location>/`, SuccessFactors leading town, `/job/<town>/` and `/job/<City-Region-CC>/`).
 
@@ -69,6 +73,8 @@ Pacing: the crawl policy of `policy.mjs` (per-host cooldown, Crawl-delay floor, 
 plus `--host-delay` between requests to one host. Budget: `--budget` requests per run (`--minutes`), queue order roles without any place
 first, then roles whose text is unresolved, newest first. Every role's state is kept per URL, so the unfinished remainder is simply the
 next run's queue. A failed URL retries after 1, 7, 30, then 90 days; a page that states no place is asked again after 30 days.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Rung 3: text search
 
@@ -100,9 +106,17 @@ Feed roles without a place: 7,895 (of 101,189). After rungs 2, 3, 5 (page reads 
   text; the model can recover the share of them whose description names the place in a way the label rules miss, and it is not worth building
   unless that share is large. Train nothing and call no paid or quota-limited API until the owner decides.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:87ff38bc86da7d91ce1ad182174f20106f0ad1d436001d49c43857da9c6c41dd -->
+
 ## Rung 5: inferred, last resort
 
 `ladder.infer_sites`: from roles whose place was stated (rungs 1 to 3), per employer (or unit: department or subsidiary, when the rows carry one),
 the dominant city-level site. Thresholds: at least **5** placed roles, the top site at least **60 %** of them, and at least **2x** the runner-up.
+All stated primary places count toward these thresholds. A place stated only at a broader level can be the runner-up,
+but only a city can be the inferred site.
 The role gets that place with `place_source: inferred`, `probable: true`, `inferred: true`: scopes and regions read it as no stated place
 (`geo.scopes_of`, `geo.region_of`), and city statistics must not count it as stated.
+
+<!-- /coderabbit-ai-generated:v1 -->

@@ -9,6 +9,10 @@ A role with no place at all belongs to the scopes with the "any" rule.
 from jobcrawl.geo import geo
 
 
+# Bump when the scope rules change so stored traces can recalculate their scope bits.
+SCOPE_CLASSIFIER_VERSION = 1
+
+
 def place_matches(place, rule):
     if rule.get('any'):
         return True

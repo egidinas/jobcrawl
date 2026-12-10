@@ -1,5 +1,7 @@
 """The place ladder (jobcrawl/geo/ladder.py): rung by rung, the first-place rule, raw unknown names, the inferred threshold."""
+import tempfile
 import unittest
+from pathlib import Path
 
 from jobcrawl.geo import geo, ladder
 
@@ -72,6 +74,45 @@ class PageRungTest(unittest.TestCase):
         self.assertEqual((r['place_source'], r['geo']['places'][0]['country']), ('field', 'FR'))
 
 
+    def test_continent_is_stated_and_limits_refinement(self):
+        row = role(location='Europe')
+        self.assertEqual(ladder.record(ladder.place_role(row, INDEX))['p'][0][-1], 'EU')
+        for text, expected in [('Boston, USA', ('', '')), ('Berlin, Germany', ('Berlin', 'DE'))]:
+            self.assertEqual(city(ladder.place_role(row, INDEX, {row['url']: [text]})), expected)
+
+    def test_refinement_keeps_remote_additional_places_and_unresolved_page_text(self):
+        row = role(location='Germany (Remote) | Tokyo')
+        both = {'places': ['Berlin, Germany', 'Tokyo', 'Evendale']}
+        from_page = ladder.place_role(row, INDEX, {row['url']: both})
+        from_text = ladder.place_role(dict(row, title='Engineer - Berlin'), INDEX, {row['url']: ['Evendale']})
+        for source, result in [('page', from_page), ('text', from_text)]:
+            rec = ladder.record(result)
+            self.assertEqual((rec['s'], rec['r'], rec['u']), (source, 1, ['Evendale']))
+            self.assertEqual((rec['p'][0][0], [p[0] for p in rec['a']]), ('Berlin', ['Tokyo']))
+
+    def test_remote_only_page_read_survives_inference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            url = 'https://example.com/remote'
+            hist = 'url\tstatus\tcompany\ttitle\tlocation\n' + ''.join(
+                f'https://example.com/{i}\topen\tAcme\tEngineer\tBerlin\n' for i in range(5))
+            (path / 'scan-history.tsv').write_text(hist + f'{url}\topen\tAcme\tEngineer\t\n')
+            (path / 'place-detail.json').write_text('{"https://example.com/remote":{"ok":true,"remote":true,"places":["Evendale"]}}')
+            records, _ = ladder.run(path, say=lambda _: None)
+        self.assertEqual((records[url]['s'], records[url]['r'], records[url]['u']), ('inferred', 1, ['Evendale']))
+
+    def test_country_only_text_hit_does_not_count_as_city_right(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            url = 'https://example.com/job/1'
+            (path / 'scan-history.tsv').write_text('url\tstatus\tcompany\ttitle\tlocation\n'
+                                                   f'{url}\topen\tAcme\tEngineer Germany\tBerlin\n')
+            (path / 'jd').mkdir()
+            (path / 'jd' / ladder.jd_name(url)).write_text('')
+            scores = ladder.measure_text(path, say=lambda _: None)['no sites']
+        self.assertEqual((scores['country_ok_title'], scores['city_ok_title']), (1, 0))
+
+
 class TextRungTest(unittest.TestCase):
     def test_a_city_in_the_title(self):
         r = ladder.place_role(role(title='Test Engineer (m/f/d) Gilching'), INDEX)
@@ -124,6 +165,13 @@ class InferTest(unittest.TestCase):
         self.assertEqual(ladder.infer_sites(self.rows(5, 4)), {})      # no clear lead
         self.assertEqual(ladder.infer_sites(self.rows(6, 5)), {})      # share under 60 % of 11 and lead under 2x
 
+    def test_broader_stated_places_count_in_all_thresholds(self):
+        germany = dict(company='Acme', place=geo.resolve('Germany')['primary'])
+        bavaria = dict(company='Acme', place=geo.resolve('Bavaria')['primary'])
+        self.assertEqual(ladder.infer_sites(self.rows(3, 0) + [germany, bavaria])['Acme'][1:], (0.6, 5))
+        self.assertEqual(ladder.infer_sites(self.rows(3, 0) + [germany, germany]), {})
+        self.assertEqual(ladder.infer_sites([germany] * 5), {})
+
     def test_an_inferred_place_is_never_stated(self):
         g = ladder.inferred_geo(geo.resolve('Ulm, Germany')['places'][0], 0.8, 10)
         c = geo.compact(g)
@@ -133,6 +181,10 @@ class InferTest(unittest.TestCase):
 
 
 class CompactTest(unittest.TestCase):
+    def test_country_only_places_stay_in_source_order_and_can_refine(self):
+        self.assertEqual([p['country'] for p in geo.resolve('Germany | France | USA')['places']], ['DE', 'FR', 'US'])
+        self.assertEqual(geo.resolve('USA - San Francisco')['primary']['city'], 'San Francisco')
+
     def test_compact_counts_the_first_place_only(self):
         g = geo.resolve('Paris | Tokyo | Munich')
         c = geo.compact(g)

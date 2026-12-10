@@ -174,6 +174,13 @@
     }
    }
   },
+  "clearcompany": {
+   "board": {
+    "name": "1A Auto",
+    "slug": "1aautoinc",
+    "provider": "clearcompany"
+   }
+  },
   "comeet": {
    "board": {
     "name": "Gett",
@@ -424,11 +431,25 @@
     "provider": "hirehive"
    }
   },
+  "hireology": {
+   "board": {
+    "name": "1st Honda",
+    "slug": "1sthonda",
+    "provider": "hireology"
+   }
+  },
   "hiringthing": {
    "board": {
     "name": "Simplex",
     "careers_url": "https://simplex.hiringthing.com/",
     "provider": "hiringthing"
+   }
+  },
+  "homerun": {
+   "board": {
+    "name": "Dopper",
+    "slug": "dopper",
+    "provider": "homerun"
    }
   },
   "hps": {
@@ -509,6 +530,13 @@
   },
   "intervieweb": {
    "exempt": "no public board with postings found (the career page lists no postings; checked 2026-11-29)"
+  },
+  "isolvedhire": {
+   "board": {
+    "name": "andpizza",
+    "slug": "andpizza",
+    "provider": "isolvedhire"
+   }
   },
   "jazzhr": {
    "board": {
@@ -593,6 +621,13 @@
      "expected_min": 1,
      "expected_max": 22
     }
+   }
+  },
+  "keka": {
+   "board": {
+    "name": "7EDGE",
+    "slug": "7edge.keka.com",
+    "provider": "keka"
    }
   },
   "lever": {

@@ -1,0 +1,188 @@
+{
+ "data": [
+  {
+   "id": 170046,
+   "name": "Honda Writer/Advisor",
+   "created_at": "2018-01-15T23:30:24.079Z",
+   "status": "Open",
+   "employment_status": "Full Time - commission only",
+   "job_description": "<p style=\"margin: 0in 0in 8pt; line-height: 115%; font-size: 12pt; font-family: Aptos, sans-serif;\">Join a professional, family-owned dealership where you're more than just an employee &ndash; you're ",
+   "locations": [
+    {
+     "city": "Simi Valley",
+     "state": "CA",
+     "zip_code": "93065"
+    }
+   ],
+   "remote": false,
+   "hybrid": false,
+   "blind_posted": false,
+   "job_family": {
+    "id": 9,
+    "name": "General",
+    "shorten": true,
+    "arrange": 15,
+    "global_id": "da25d3da-3c22-410b-8a0f-964e6bcbe3a4"
+   },
+   "careersite_order": null,
+   "career_site_url": "https://careers.hireology.com/1sthonda/170046/description",
+   "application_path": "/careers/170046/application",
+   "career_site_path": "/1sthonda/170046/description",
+   "organization": {
+    "id": 9738,
+    "name": "1st Honda",
+    "type": "Location"
+   },
+   "seo_keywords": "1st Honda, 1st Honda jobs, careers at 1st Honda, Auto jobs, careers in Auto, Simi Valley jobs, California jobs, General jobs, Honda Writer/Advisor",
+   "seo_page_title": "Honda Writer/Advisor | Simi Valley, CA | 1st Honda",
+   "application_basic": true,
+   "compensation": {
+    "is_comp_range": true,
+    "comp_single_amount": "0.0",
+    "comp_range_min": "57600.0",
+    "comp_range_max": "80000.0",
+    "comp_period": "year",
+    "comp_frequency": ""
+   }
+  },
+  {
+   "id": 170266,
+   "name": "Express Service Technician",
+   "created_at": "2018-01-16T18:59:28.484Z",
+   "status": "Open",
+   "employment_status": "Full Time - hourly",
+   "job_description": "<p style=\"margin: 0in 0in 8pt; line-height: 115%; font-size: 12pt; font-family: Aptos, sans-serif;\"><strong>Join First Automotive Group &ndash; Where Your Career Drives Forward!</strong></p>\n<p style=",
+   "locations": [
+    {
+     "city": "Simi Valley",
+     "state": "CA",
+     "zip_code": "93065"
+    }
+   ],
+   "remote": false,
+   "hybrid": false,
+   "blind_posted": false,
+   "job_family": {
+    "id": 9,
+    "name": "General",
+    "shorten": true,
+    "arrange": 15,
+    "global_id": "da25d3da-3c22-410b-8a0f-964e6bcbe3a4"
+   },
+   "careersite_order": null,
+   "career_site_url": "https://careers.hireology.com/1sthonda/170266/description",
+   "application_path": "/careers/170266/application",
+   "career_site_path": "/1sthonda/170266/description",
+   "organization": {
+    "id": 9738,
+    "name": "1st Honda",
+    "type": "Location"
+   },
+   "seo_keywords": "1st Honda, 1st Honda jobs, careers at 1st Honda, Auto jobs, careers in Auto, Simi Valley jobs, California jobs, General jobs, Express Service Technician",
+   "seo_page_title": "Express Service Technician | Simi Valley, CA | 1st Honda",
+   "application_basic": true,
+   "compensation": {
+    "is_comp_range": true,
+    "comp_single_amount": "16.9",
+    "comp_range_min": "16.9",
+    "comp_range_max": "24.0",
+    "comp_period": "hour",
+    "comp_frequency": ""
+   }
+  },
+  {
+   "id": 359636,
+   "name": "Automotive Sales Representative",
+   "created_at": "2019-12-19T22:14:10.575Z",
+   "status": "Open",
+   "employment_status": "Full Time - salary",
+   "job_description": "<p>As a family-owned business with over 30 years of service to our community, we know that the key to total customer satisfaction is simple:&nbsp;quality products and quality people. That&rsquo;s why ",
+   "locations": [
+    {
+     "city": "Simi Valley",
+     "state": "CA",
+     "zip_code": "93065",
+     "address": "2283 First St"
+    }
+   ],
+   "remote": false,
+   "hybrid": false,
+   "blind_posted": false,
+   "job_family": {
+    "id": 9,
+    "name": "General",
+    "shorten": true,
+    "arrange": 15,
+    "global_id": "da25d3da-3c22-410b-8a0f-964e6bcbe3a4"
+   },
+   "careersite_order": null,
+   "career_site_url": "https://careers.hireology.com/1sthonda/359636/description",
+   "application_path": "/careers/359636/application",
+   "career_site_path": "/1sthonda/359636/description",
+   "organization": {
+    "id": 9738,
+    "name": "1st Honda",
+    "type": "Location"
+   },
+   "seo_keywords": "1st Honda, 1st Honda jobs, careers at 1st Honda, Auto jobs, careers in Auto, Simi Valley jobs, California jobs, General jobs, Automotive Sales Representative",
+   "seo_page_title": "Automotive Sales Representative | Simi Valley, CA | 1st Honda",
+   "application_basic": false,
+   "compensation": {
+    "is_comp_range": true,
+    "comp_single_amount": "0.0",
+    "comp_range_min": "40000.0",
+    "comp_range_max": "150000.0",
+    "comp_period": "year",
+    "comp_frequency": ""
+   }
+  },
+  {
+   "id": 2838771,
+   "name": "Honda Master / Main Line Technician",
+   "created_at": "2021-03-05T21:53:50.844Z",
+   "status": "Open",
+   "employment_status": "Full Time - salary",
+   "job_description": "<p style=\"margin: 0in 0in 8pt; line-height: 115%; font-size: 12pt; font-family: Aptos, sans-serif;\"><strong>Join First Automotive Group &ndash; Where Your Career Drives Forward!</strong></p>\n<p style=",
+   "locations": [
+    {
+     "city": "Simi Valley",
+     "state": "CA",
+     "zip_code": "93065"
+    }
+   ],
+   "remote": false,
+   "hybrid": false,
+   "blind_posted": false,
+   "job_family": {
+    "id": 9,
+    "name": "General",
+    "shorten": true,
+    "arrange": 15,
+    "global_id": "da25d3da-3c22-410b-8a0f-964e6bcbe3a4"
+   },
+   "careersite_order": null,
+   "career_site_url": "https://careers.hireology.com/1sthonda/2838771/description",
+   "application_path": "/careers/2838771/application",
+   "career_site_path": "/1sthonda/2838771/description",
+   "organization": {
+    "id": 9738,
+    "name": "1st Honda",
+    "type": "Location"
+   },
+   "seo_keywords": "1st Honda, 1st Honda jobs, careers at 1st Honda, Auto jobs, careers in Auto, Simi Valley jobs, California jobs, General jobs, Honda Master / Main Line Technician",
+   "seo_page_title": "Honda Master / Main Line Technician | Simi Valley, CA | 1st Honda",
+   "application_basic": false,
+   "compensation": {
+    "is_comp_range": true,
+    "comp_single_amount": "0.0",
+    "comp_range_min": "70304.0",
+    "comp_range_max": "125000.0",
+    "comp_period": "year",
+    "comp_frequency": ""
+   }
+  }
+ ],
+ "count": 4,
+ "page": 1,
+ "page_size": 10
+}

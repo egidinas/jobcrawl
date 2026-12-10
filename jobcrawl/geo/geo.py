@@ -813,6 +813,13 @@ def _fits(place, ctx):
             and (not ctx['state'] or not place['state'] or ctx['state'] == place['state']))
 
 
+def _context_place(ctx):
+    p = _place('', ctx['state'], ctx['country'])
+    if ctx['continent'] and not ctx['country']:
+        p['continent'] = 'EU'
+    return p
+
+
 def _comma_groups(piece):
     """"Karlsruhe, Baden-Württemberg, Germany, München, Bavaria, Germany" -> two groups, each city taking the state/country that follows it."""
     groups, cur, has_city = [], [], False
@@ -873,6 +880,16 @@ def _resolve_cached(text, fallback_text=''):
             continue
         if all(k[0] in ('state', 'country', 'continent') for k in kinds):
             ctx = _context_of(kinds)
+            if lead:
+                if _fits(_context_place(lead), ctx) and not (
+                    (lead['continent'] and ctx['country'] and COUNTRY[ctx['country']]['continent'] != 'EU')
+                    or (ctx['continent'] and lead['country'] and COUNTRY[lead['country']]['continent'] != 'EU')
+                ):
+                    ctx = {k: lead[k] or ctx[k] for k in ctx}
+                    lead = None
+                else:
+                    places.append(_context_place(lead))
+                    lead = None
             if pending:   # "Seefeld / Inning / Bavaria / Germany": the names collected so far get this context
                 for name in pending:
                     places.append(_place(name, ctx['state'], ctx['country']))
@@ -886,26 +903,21 @@ def _resolve_cached(text, fallback_text=''):
             elif not places and lead is None:
                 lead = ctx
             else:
-                places.append(_place('', ctx['state'], ctx['country']))
-                if ctx['continent'] and not ctx['country']:
-                    places[-1]['continent'] = 'EU'
+                places.append(_context_place(ctx))
             continue
         pl = _assemble(piece, '')
         if not pl:
             continue
         if lead:   # "USA - San Francisco", "Japan; Tokyo"
-            if (not lead['country'] or not pl['country'] or lead['country'] == pl['country']) and (not lead['state'] or not pl['state'] or lead['state'] == pl['state']):
+            if _fits(pl, lead) and (not lead['continent'] or pl['continent'] == 'EU'):
                 pl['country'] = pl['country'] or lead['country']
                 pl['state'] = pl['state'] or lead['state']
-            elif lead['country'] or lead['state']:
-                places.append(_place('', lead['state'], lead['country']))
+            else:
+                places.append(_context_place(lead))
             lead = None
         places.append(pl)
-    if lead and (lead['country'] or lead['state'] or lead['continent']):
-        pl = _place('', lead['state'], lead['country'])
-        if lead['continent'] and not lead['country']:
-            pl['continent'] = 'EU'
-        places.append(pl)
+    if lead:
+        places.append(_context_place(lead))
     uniq = []
     for pl in places:
         if pl['country'] in COUNTRY:
@@ -918,8 +930,6 @@ def _resolve_cached(text, fallback_text=''):
         if not any((p['city'], p['state'], p['country'], p['area'] if not p['city'] else '') == (pl['city'], pl['state'], pl['country'], pl['area'] if not pl['city'] else '') for p in uniq):
             uniq.append(pl)
     places = uniq
-    if any(p['country'] or p['city'] for p in places):
-        places = [p for p in places if p['country'] or p['city']]
     inferred = False
     if not places and fallback_text:
         fb = resolve(fallback_text)

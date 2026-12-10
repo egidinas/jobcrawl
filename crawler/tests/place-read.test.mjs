@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { placeList, placeJoin, addressText, pagePlacesOf, workdayPlacesOf, lacksPlace, labelledPlaces } from '../place-read.mjs';
-import { providers } from '../providers.mjs';
-import { planPlaces, readPlaces } from '../place-backfill.mjs';
+import { pagePlaces, placeReaders, providers } from '../providers.mjs';
+import { planPlaces, readPlaces, resolvePlacement } from '../place-backfill.mjs';
 
 const text = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const fixture = (name) => JSON.parse(text(name));
@@ -59,8 +59,27 @@ test('page: a title "<role> Job in <City> | Company"', () => {
 });
 
 test('page: JobPosting microdata and remote-only JSON-LD', () => {
-  const micro = '<div itemscope itemtype="https://schema.org/JobPosting"><span itemprop="addressLocality">Taufkirchen</span>, <span itemprop="addressRegion">Bavaria</span> <meta itemprop="addressCountry" content="DE"></div>';
-  assert.deepEqual(pagePlacesOf(micro), { places: ['Taufkirchen, Bavaria, DE'], remote: false, source: 'microdata' });
+  const micro = `<div itemscope itemtype="https://schema.org/JobPosting">
+    <meta property="job:location" content="Wrong">
+    <span itemprop="addressLocality">Unscoped</span>
+    <div itemprop="hiringOrganization" itemscope itemtype="https://schema.org/Organization">
+      <div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="addressLocality">HQ</span></div>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/Place">
+      <div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress">
+        <span itemprop="addressLocality">Taufkirchen</span>, <span itemprop="addressRegion">Bavaria</span>
+        <meta content="DE" itemprop="addressCountry">
+      </div>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/PostalAddress">
+      <span itemprop="addressLocality">Amsterdam</span>
+    </div>
+    <div itemprop="jobLocation" itemscope itemtype="https://schema.org/PostalAddress">
+      <span itemprop="addressLocality">Paris</span><meta itemprop="addressCountry" content="FR">
+    </div>
+  </div><footer itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="addressLocality">Footer</span></footer>`;
+  assert.deepEqual(pagePlacesOf(micro), { places: ['Taufkirchen, Bavaria, DE', 'Amsterdam', 'Paris, FR'], remote: false, source: 'microdata' });
+  assert.equal(pagePlacesOf('<div itemscope itemtype="https://schema.org/JobPosting"><span itemprop="addressLocality">Unscoped</span></div>').source, '');
   const remote = '<script type="application/ld+json">{"@type":"JobPosting","jobLocationType":"TELECOMMUTE"}</script>';
   assert.deepEqual(pagePlacesOf(remote), { places: [], remote: true, source: 'jsonld' });
   assert.deepEqual(pagePlacesOf('<html><body>nothing</body></html>').places, []);
@@ -77,10 +96,10 @@ test('Workday detail record: location, every additional location, the country (c
   assert.deepEqual(workdayPlacesOf(null), []);
 });
 
-test('workday.fetchPlaces reads the detail endpoint', async () => {
+test('the Workday place reader reads the detail endpoint', async () => {
   const detail = { jobPostingInfo: { location: 'Zebrak', additionalLocations: null, country: { descriptor: 'Czechia' } } };
   const r = await withFetch([[/wday\/cxs\/valeo\/valeo_jobs\/job\/Zebrak\//, detail]],
-    () => providers.workday.fetchPlaces({ url: 'https://valeo.wd3.myworkdayjobs.com/valeo_jobs/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887', externalPath: '/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887' }, 'valeo|wd3|valeo_jobs'));
+    () => placeReaders.workday({ url: 'https://valeo.wd3.myworkdayjobs.com/valeo_jobs/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887', externalPath: '/job/Zebrak/Mechanical-Design-Engineer_REQ2026082887' }, 'valeo|wd3|valeo_jobs'));
   assert.deepEqual(r, { places: ['Zebrak, Czechia'], source: 'detail' });
 });
 
@@ -95,6 +114,8 @@ test('ashby: location, address and every secondary address (captured 2026-12-10)
   const parts = jobs[0].location.split(' | ');
   assert.equal(parts[0], 'Remote - European Union');
   assert.ok(parts.includes('Amsterdam, Netherlands') && parts.includes('Berlin, Germany'), parts.join(' | '));
+  const berlin = parts.indexOf('Berlin, Germany');
+  assert.equal(parts[berlin - 1], 'Berlin');
 });
 
 test('lever: location then allLocations then country', async () => {
@@ -126,9 +147,26 @@ test('planPlaces: roles without a place first, newest first, finished and waitin
 });
 
 test('readPlaces: the provider detail reader first, the page reader as the fallback', async () => {
-  const fake = { workday: { fetchPlaces: async () => ({ places: ['Zebrak, Czechia'], source: 'detail' }) }, none: {} };
+  const fake = { workday: async () => ({ places: ['Zebrak, Czechia'], source: 'detail' }) };
   assert.deepEqual(await readPlaces({ url: 'u' }, { provider: 'workday', slug: 's' }, fake), { places: ['Zebrak, Czechia'], source: 'detail' });
   const page = text('place-softgarden-jsonld.html');
-  const r = await withFetch([[/softgarden/, page]], () => readPlaces({ url: 'https://alloheim.softgarden.io/job/1' }, { provider: 'none', slug: 's' }, fake));
+  const r = await withFetch([[/8\.8\.8\.8/, page]], () => readPlaces({ url: 'https://8.8.8.8/job/1' }, { provider: 'none', slug: 's' }, fake));
   assert.equal(r.source, 'jsonld');
+});
+
+test('place reads require public egress even without an installed guard', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.redirect('http://127.0.0.1/'));
+  await assert.rejects(pagePlaces({ url: 'http://127.0.0.1/' }), /non-public address/);
+  assert.equal(fetch.mock.callCount(), 0);
+  await assert.rejects(pagePlaces({ url: 'https://8.8.8.8/' }), /non-public address/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
+});
+
+test('planning resolves new location texts before deciding which roles need a page', () => {
+  const history = new Map(['Paris', 'Evendale', 'Munich', ''].map((location) => [
+    location, { url: location, status: 'open', location },
+  ]));
+  const placed = resolvePlacement(history, { Munich: { places: [['Munich', 'Bavaria', 'DE']] } });
+  assert.deepEqual(planPlaces({ history, placed }).queue.map(({ row }) => row.location), ['', 'Evendale']);
 });

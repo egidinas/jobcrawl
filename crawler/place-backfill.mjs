@@ -2,15 +2,14 @@
 // Place backfill (place ladder rung 2): the place of every open role whose list or feed names none, read from the job's own page.
 //
 // For each open role in <data>/scan-history.tsv whose location text names no place, the provider's own detail reader is asked first
-// (provider.fetchPlaces(job, slug): e.g. Workday's detail record with additionalLocations and country), else the job page's
+// (placeReaders[provider](job, slug): e.g. Workday's detail record with additionalLocations and country), else the job page's
 // schema.org JobPosting jobLocation / microdata / meta tags (pagePlaces). What the page states is stored raw in
 // <data>/place-detail.json; the geocoder (jobcrawl/geo/ladder.py) reads it as rung 2 and decides what the strings mean.
 //
 //   node crawler/place-backfill.mjs --profile <dir> --data <dir> [--budget 300] [--minutes 0] [--host-delay 1500] [--concurrency 4]
 //                                   [--host-fail-limit 5] [--dry-run] [--retry-failed]
 //
-// "Names no place" is decided by <data>/places.json (jobcrawl.geo.sanitize: location text -> resolved places) when it exists, else by the
-// cheap text test lacksPlace(). A role whose raw text is unknown to the geocoder (stored raw, "unresolved") is also read: the page may
+// "Names no place" is decided by <data>/places.json (jobcrawl.geo.sanitize: location text -> resolved places) with cache misses resolved locally. A role whose raw text is unknown to the geocoder (stored raw, "unresolved") is also read: the page may
 // carry a spelling the geocoder knows.
 //
 // Pacing: the crawl policy of policy.mjs sits around every request (robots.txt advisory or strict per the profile's crawl.robots,
@@ -19,10 +18,11 @@
 // unresolved; newest first within a class. The unfinished remainder is simply the next run's queue (state is kept per URL), so the
 // run rides the 20-minute cycle. A failed URL retries after 1, 7, 30, then 90 days; a page that states no place is final for 30 days.
 // Log (stdout): a start line with the plan, a progress line every 50 requests, a result line with per-source counts and the queue left.
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { resolve as pathResolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { providers, resolve, setCacheDir, pagePlaces } from './providers.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { placeReaders, resolve, setCacheDir, pagePlaces } from './providers.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { configurePolicy, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
@@ -57,17 +57,31 @@ export function planPlaces({ history, boards = new Map(), state = {}, placed = (
   return { queue, skipped };
 }
 
-/** One role's places: the provider's detail reader when it has one, else the page reader. -> { places, source } */
-export async function readPlaces(job, board, prov = providers) {
-  const p = board ? prov[board.provider] : null;
-  if (p?.fetchPlaces) {
-    const r = await p.fetchPlaces(job, board.slug);
-    if (r?.places?.length) return r;
+/** One role's places: the provider's detail reader when it has one, else the page reader. -> { places, source, remote? } */
+export async function readPlaces(job, board, readers = placeReaders) {
+  if (board && Object.hasOwn(readers, board.provider)) {
+    const r = await readers[board.provider](job, board.slug);
+    if (r?.places?.length || r?.remote) return r;
   }
   return pagePlaces(job);
 }
 
 function readJson(file, dflt) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return dflt; } }
+
+/** Resolve cache misses in one local Python batch using the same geocoder as the cache producer. */
+export function resolvePlacement(history, known) {
+  const missing = [...new Set([...history.values()].filter((r) => r.status === 'open' && !lacksPlace(r.location)
+    && !Object.hasOwn(known, r.location)).map((r) => r.location))];
+  const resolved = new Set();
+  if (missing.length) {
+    const r = spawnSync(process.env.PYTHON ?? 'python3', ['-c',
+      'import json, sys; from jobcrawl.geo.sanitize import entry; print(json.dumps([i for i, t in enumerate(json.load(sys.stdin)) if entry(t)["places"]]))'],
+    { cwd: fileURLToPath(new URL('..', import.meta.url)), input: JSON.stringify(missing), encoding: 'utf8' });
+    if (r.error || r.status !== 0) throw new Error(`could not resolve missing places: ${r.error ?? r.stderr}`);
+    for (const i of JSON.parse(r.stdout)) resolved.add(missing[i]);
+  }
+  return (t) => !lacksPlace(t) && (Object.hasOwn(known, t) ? known[t].places.length > 0 : resolved.has(t));
+}
 
 async function main() {
   const args = process.argv.slice(2);
@@ -87,7 +101,7 @@ async function main() {
   const release = () => { try { unlinkSync(lockFile); } catch { /* already gone */ } };
   process.on('exit', release);
   configurePolicy(policyFromProfile(PROFILE, dataDir));
-  installGuard();
+  installGuard({ egress: true });
   if (PROFILE.euresLane) setEuresLane(pathResolve(dataDir, 'eures-lane'));
   try { await run({ flag, opt, t0, say, PROFILE, dataDir }); } finally { release(); }
 }
@@ -100,8 +114,8 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
   const stateFile = pathResolve(dataDir, 'place-detail.json');
   const state = readJson(stateFile, {});
   const saveState = () => { writeFileSync(`${stateFile}.tmp`, JSON.stringify(state)); renameSync(`${stateFile}.tmp`, stateFile); };
-  const known = readJson(pathResolve(dataDir, 'places.json'), null);   // location text -> {places: [...]} from jobcrawl.geo.sanitize
-  const placed = known ? (t) => !lacksPlace(t) && (known[t] ? known[t].places.length > 0 : true) : undefined;
+  const known = readJson(pathResolve(dataDir, 'places.json'), {}) ?? {};
+  const placed = resolvePlacement(history, known);
   const budget = Number(opt('budget', 300)), hostDelay = Number(opt('host-delay', 1500)), concurrency = Number(opt('concurrency', 4));
   const maxMs = Number(opt('minutes', 0)) * 60000, hostFailLimit = Number(opt('host-fail-limit', 5));
   const plan = planPlaces({ history, boards, state, placed, retryFailed: flag('retry-failed') });
@@ -114,13 +128,13 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
   const bump = (k, f) => { const c = (counts[k] ??= { read: 0, found: 0, fail: 0 }); c[f]++; };
   const fetchOne = async ({ row, board }) => {
     const r = await readPlaces({ url: row.url, title: row.title, company: row.company }, board);
-    return { ok: true, places: r?.places ?? [], source: r?.source ?? '' };
+    return { ok: true, places: r?.places ?? [], source: r?.source ?? '', remote: r?.remote === true };
   };
   const onDone = ({ row, board }, res, i) => {
     const key = board?.provider ?? 'page';
     const st = state[row.url] ?? { tries: 0 };
     st.tries++; st.t = Date.now();
-    if (res.ok) { st.ok = true; st.places = res.places; st.source = res.source; delete st.next; ok++; bump(key, 'read'); if (res.places.length) { found++; bump(key, 'found'); } }
+    if (res.ok) { st.ok = true; st.places = res.places; st.source = res.source; st.remote = res.remote; delete st.next; ok++; bump(key, 'read'); if (res.places.length) { found++; bump(key, 'found'); } }
     else { st.ok = false; if (res.error) st.error = String(res.error).slice(0, 120); st.next = nextRetry(st.tries); fail++; bump(key, 'fail'); say(`FAILED ${row.url}: ${st.error ?? 'error'}`); }
     state[row.url] = st;
     if (i % 50 === 0) {

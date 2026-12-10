@@ -48,6 +48,58 @@ const metaContent = (html, re) => {
   return '';
 };
 
+// Track microdata ownership separately from HTML nesting: an unrelated itemscope
+// stops properties from belonging to its ancestor (e.g. hiringOrganization).
+function microdataPlaces(html) {
+  const stack = [], addresses = [];
+  const voidTag = /^(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/;
+  const locality = /^(?:addressLocality|addressRegion|addressCountry)$/;
+  const tokens = /<!--[^]*?(?:-->|$)|<(script|style)\b[^>]*>[^]*?<\/\1\s*>|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>|[^<]+/gi;
+  for (const [token, skipped] of html.matchAll(tokens)) {
+    if (skipped || token.startsWith('<!--')) continue;
+    const tag = /^<(\/?)([\w:-]+)/.exec(token);
+    const parent = stack.at(-1);
+    if (!tag) {
+      if (parent?.field) parent.field.parts.push(token);
+      continue;
+    }
+    const name = tag[2].toLowerCase();
+    if (tag[1]) {
+      const i = stack.findLastIndex((e) => e.name === name);
+      if (i >= 0) stack.length = i;
+      continue;
+    }
+    const attrs = new Map([...token.slice(tag[0].length).matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)]
+      .map(([, k, a, b, c]) => [k.toLowerCase(), a ?? b ?? c ?? '']));
+    const props = (attrs.get('itemprop') ?? '').split(/\s+/);
+    const types = (attrs.get('itemtype') ?? '').split(/\s+/);
+    const scoped = attrs.has('itemscope');
+    const posting = scoped && types.some((t) => /^https?:\/\/schema\.org\/JobPosting$/i.test(t));
+    const postal = scoped && types.some((t) => /^https?:\/\/schema\.org\/PostalAddress$/i.test(t));
+    const inLocation = parent?.inLocation || (parent?.posting && props.includes('jobLocation'));
+    let address = scoped ? null : parent?.address;
+    let field = scoped ? null : parent?.field;
+    if (postal && inLocation) {
+      address = new Map();
+      addresses.push(address);
+    } else if (address) {
+      const prop = props.find((x) => locality.test(x));
+      if (prop && !address.has(prop)) {
+        field = { parts: [attrs.get('content') ?? ''] };
+        address.set(prop, field);
+      }
+    }
+    if (!voidTag.test(name) && !token.endsWith('/>')) {
+      // A nested item under jobLocation owns its own properties. Only the location
+      // itself and ordinary wrappers can pass location ownership to an address.
+      stack.push({ name, posting: posting || (!scoped && parent?.posting && !inLocation),
+        inLocation: inLocation && (!scoped || props.includes('jobLocation')), address, field });
+    }
+  }
+  return placeList(addresses.map((a) => placeList(...['addressLocality', 'addressRegion', 'addressCountry']
+    .map((k) => a.get(k)?.parts.join(''))).join(', ')));
+}
+
 /**
  * The places a job page states about itself, in the order of trust: schema.org JobPosting jobLocation (JSON-LD, every location),
  * JobPosting microdata (itemprop addressLocality/addressRegion/addressCountry), meta tags (geo.placename, geo.region, place:location).
@@ -61,15 +113,8 @@ export function pagePlacesOf(html) {
     if (locs.length) return { places: placeList(locs), remote, source: 'jsonld' };
     if (remote) return { places: [], remote, source: 'jsonld' };
   }
-  const prop = (name) => [...html.matchAll(new RegExp(`itemprop=["']${name}["'][^>]*?(?:content=["']([^"']*)["']|>([^<]*)<)`, 'gi'))].map((m) => clean(m[1] ?? m[2] ?? '')).filter(Boolean);
-  if (/itemtype=["']https?:\/\/schema\.org\/JobPosting["']/i.test(html) || /itemtype=["']https?:\/\/schema\.org\/PostalAddress["']/i.test(html)) {
-    const [city, region, country] = [prop('addressLocality'), prop('addressRegion'), prop('addressCountry')];
-    const n = Math.max(city.length, region.length, country.length);
-    const rows = [];
-    for (let i = 0; i < n; i++) rows.push(placeList(city[i] ?? (n === 1 ? city[0] : ''), region[i] ?? '', country[i] ?? (country.length === 1 ? country[0] : '')).join(', '));
-    const places = placeList(rows);
-    if (places.length) return { places, remote: false, source: 'microdata' };
-  }
+  const places = microdataPlaces(html);
+  if (places.length) return { places, remote: false, source: 'microdata' };
   const text = labelledPlaces(html);
   if (text.length) return { places: text, remote: false, source: 'text' };
   const meta = placeList(
