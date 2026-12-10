@@ -202,3 +202,9 @@ class CompactTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_state_anchor_not_replaced_by_unknown_state():
+    coarse = ladder.read_field('Bavaria')
+    fine = {'places': [{'city': 'Kreuzberg', 'area': '', 'state': '', 'country': 'DE', 'continent': 'EU'}]}
+    assert not ladder._refines(fine, coarse)

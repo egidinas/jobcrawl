@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 // Place ladder rungs 1 and 2 (crawler/place-read.mjs, the readers' place fields, crawler/place-backfill.mjs): saved real pages and feeds,
 // no network.   Run: node --test crawler/tests/place-read.test.mjs
 import test from 'node:test';
@@ -174,7 +175,7 @@ test('planning resolves new location texts before deciding which roles need a pa
 
 test('place-backfill help works without a valid profile', () => {
   const script = new URL('../place-backfill.mjs', import.meta.url);
-  const r = spawnSync(process.execPath, [script.pathname, '--help', '--profile', '/missing-profile'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [fileURLToPath(script), '--help', '--profile', '/missing-profile'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Usage:.*place-backfill/);
 });
@@ -195,7 +196,9 @@ test('placeholder labelled locations fall through to metadata, but unknown names
   const html = (location) => `<meta name="job:location" content="Munich"><p>Location: ${location}</p>`;
   assert.deepEqual(pagePlacesOf(html('Not stated')).places, ['Munich']);
   assert.deepEqual(pagePlacesOf(html('Evendale')).places, ['Evendale']);
-  assert.deepEqual(pagePlacesOf(html('Remote')).places, ['Remote']);
+  const r = pagePlacesOf(html('Remote'));
+  assert.deepEqual(r.places, ['Munich']);
+  assert.equal(r.remote, true, 'the remote label is kept as a signal beside the stated place');
 });
 
 test('labelled locations keep break continuations without including the next field', () => {
@@ -211,4 +214,16 @@ test('SmartRecruiters prefers fullLocation when only a country is supplied separ
   ] };
   const jobs = await withFetch([[/api\.smartrecruiters\.com/, response]], () => providers.smartrecruiters.fetch('Example'));
   assert.deepEqual(jobs.map((j) => j.location), ['Munich, Bavaria, Germany', 'Bavaria, DE', 'DE']);
+});
+
+test('a remote signal does not hide a later stated place; employer names and head text are not places', () => {
+  const ld = '<script type="application/ld+json">{"@type":"JobPosting","jobLocationType":"TELECOMMUTE"}</script>';
+  const r = pagePlacesOf(`${ld}<meta name="job:location" content="Berlin, Germany">`);
+  assert.deepEqual(r.places, ['Berlin, Germany']);
+  assert.equal(r.remote, true);
+  assert.deepEqual(pagePlacesOf(ld).places, []);
+  assert.equal(pagePlacesOf(ld).remote, true);
+  const t = pagePlacesOf('<html><head><title>Engineer Job at Berlin Brands Group | Careers</title><meta name="job:location" content="Munich"></head><body></body></html>');
+  assert.deepEqual(t.places, ['Munich']);
+  assert.deepEqual(labelledPlaces('<head><title>Engineer</title></head><body><p>Location: Munich</p></body>'), ['Munich']);
 });

@@ -241,7 +241,7 @@ def text_places(title, desc, index, sites=None, head=2500, window=8000):
         for m in rx.finditer(desc):
             g = geo.resolve(re.sub(r'\s*\((?:[^)]*)\)\s*$', '', m.group(1)).strip(' ,.-'))
             p = _first_place(g)
-            if p and (p['city'] or p['area']):
+            if p and (p['city'] or p['area'] or p['state'] or p['country']):
                 hits.extend(('anchor', m.start(), place) for place in g['places'])
     t = _ROLE_NOISE.sub(' ', title or '')
     # a title names a place with the hand table and the country and state names anywhere; a gazetteer town only as a whole segment after a
@@ -377,7 +377,7 @@ def _refines(g, coarse):
         return False
     return ((not a['continent'] or a['continent'] == b['continent'])
             and (not a['country'] or a['country'] == b['country'])
-            and (not a['state'] or not b['state'] or a['state'] == b['state']))
+            and (not a['state'] or a['state'] == b['state']))   # an unknown state proves nothing: the stated one stays
 
 
 def _done(res, g, source, coarse=None):
@@ -468,13 +468,17 @@ def measure_text(data, sample=20000, say=print):
     ok = [r for r in rows if field[r['url']][1] and field[r['url']][1]['city'] and (data / 'jd' / jd_name(r['url'])).exists()]
     random.Random(7).shuffle(ok)
     ok = ok[:sample]
-    sites = learn_sites(rows, field)
+    by_co = collections.defaultdict(list)
+    for r in rows:
+        by_co[r['company']].append(r)
     index = TextIndex()
     res = collections.defaultdict(collections.Counter)
     for r in ok:
         truth = field[r['url']][1]
         desc = (data / 'jd' / jd_name(r['url'])).read_text(encoding='utf-8', errors='replace')[:12000]
-        for mode, st in (('no sites', None), ('with sites', sites.get(r['company']))):
+        # the employer's sites from its OTHER roles only: the evaluated role's own (hidden) place must not help find itself
+        others = learn_sites([o for o in by_co[r['company']] if o['url'] != r['url']], field)
+        for mode, st in (('no sites', None), ('with sites', others.get(r['company']))):
             got = pick_text(text_places(r['title'], desc, index, st))
             c = res[mode]
             c['roles'] += 1

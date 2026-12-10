@@ -107,25 +107,29 @@ function microdataPlaces(html) {
  */
 export function pagePlacesOf(html) {
   html = String(html ?? '');
+  let remoteOnly = false;   // a remote signal is kept while the later sources are read; it is returned alone only when they name no place
   for (const n of jsonLdNodes(html).filter(isJobPosting)) {
     const locs = [].concat(n.jobLocation ?? []).map((l) => (typeof l === 'string' ? l : addressText(l?.address ?? l))).flatMap((t) => t.split(' | ')).filter(Boolean);
     const remote = /TELECOMMUTE/i.test([].concat(n.jobLocationType ?? []).join(' '));
     if (locs.length) return { places: placeList(locs), remote, source: 'jsonld' };
-    if (remote) return { places: [], remote, source: 'jsonld' };
+    if (remote) remoteOnly = true;
   }
   const places = microdataPlaces(html);
-  if (places.length) return { places, remote: false, source: 'microdata' };
-  const text = labelledPlaces(html).filter((p) => !isPlacePlaceholder(p));
-  if (text.length) return { places: text, remote: false, source: 'text' };
+  if (places.length) return { places, remote: remoteOnly, source: 'microdata' };
+  const labelled = labelledPlaces(html).filter((p) => !isPlacePlaceholder(p));
+  const isRemoteWord = (p) => /^(remote|remote job|hybrid|home ?office)$/i.test(p.trim());
+  const text = labelled.filter((p) => !isRemoteWord(p));
+  if (labelled.length > text.length) remoteOnly = true;
+  if (text.length) return { places: text, remote: remoteOnly, source: 'text' };
   const meta = placeList(
     metaContent(html, /\b(?:name|property)=["'](?:geo\.placename|place:location|og:locality)["']/i),
     metaContent(html, /\b(?:name|property)=["'](?:job:location|jobLocation|location)["']/i),
   );
   if (meta.length) {
     const region = metaContent(html, /\b(?:name|property)=["']geo\.region["']/i);
-    return { places: meta.length === 1 && region && !/-/.test(region) ? [`${meta[0]}, ${region}`] : meta, remote: false, source: 'meta' };
+    return { places: meta.length === 1 && region && !/-/.test(region) ? [`${meta[0]}, ${region}`] : meta, remote: remoteOnly, source: 'meta' };
   }
-  return { places: [], remote: false, source: '' };
+  return remoteOnly ? { places: [], remote: true, source: 'jsonld' } : { places: [], remote: false, source: '' };
 }
 
 /** Workday's detail record (/wday/cxs/<tenant>/<site>/job/<path>, .jobPostingInfo): the location, every additional location, the country. */
@@ -147,7 +151,7 @@ export function lacksPlace(text) {
 }
 
 const LABELS = /^(?:job\s+)?(?:locations?|standorte?|arbeitsorte?|einsatzorte?|dienstorte?|tätigkeitsorte?|work\s*(?:place|location)|place of work|lieu de travail|arbetsort|sijainti|sted|city|ort)\s*[:：]\s*(.{2,90})$/i;
-const TITLE_IN = /(?:[Jj]obs?|[Ss]telle|[Ss]tellenangebot|[Vv]acancy|[Pp]osition)\s+(?:in|bei|at)\s+([A-ZÄÖÜ][\p{L}.' -]{2,40}?)(?:\s*[|\-–(]|$)/u;
+const TITLE_IN = /(?:[Jj]obs?|[Ss]telle|[Ss]tellenangebot|[Vv]acancy|[Pp]osition)\s+in\s+([A-ZÄÖÜ][\p{L}.' -]{2,40}?)(?:\s*[|\-–(]|$)/u;
 
 /**
  * Labelled place text of a page that has no structured JobPosting: "Location: Chennai, TN, 600 117 | IN" (a label and its value on one
@@ -155,7 +159,7 @@ const TITLE_IN = /(?:[Jj]obs?|[Ss]telle|[Ss]tellenangebot|[Vv]acancy|[Pp]osition
  */
 export function labelledPlaces(html) {
   html = String(html ?? '');
-  const body = html.replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi, ' ');
+  const body = html.replace(/<(script|style|noscript|svg|nav|footer|header|head)\b[\s\S]*?<\/\1>/gi, ' ');
   const bareLabel = /^(?:job\s+)?(?:locations?|standorte?|arbeitsorte?|einsatzorte?|work location)\s*[:：]?$/i;
   const groups = body.replace(/<br\b[^>]*>[^\S\v]*/gi, '\v').replace(/<\/(?:p|li|h\d|div|tr|dt|dd|span|td|th)\s*>/gi, '\n').replace(/<[^>]+>/g, ' ')
     .split('\n').map((group) => group.split('\v').map((part) => clean(part.replace(/&nbsp;|[ �]/g, ' '))).filter(Boolean)).filter((parts) => parts.length);
