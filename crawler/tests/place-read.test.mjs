@@ -2,6 +2,7 @@
 // no network.   Run: node --test crawler/tests/place-read.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { placeList, placeJoin, addressText, pagePlacesOf, workdayPlacesOf, lacksPlace, labelledPlaces } from '../place-read.mjs';
 import { pagePlaces, placeReaders, providers } from '../providers.mjs';
@@ -51,7 +52,7 @@ test('page: Wolt JSON-LD with address as a list and the city in addressCountry',
 test('page: labelled text "Location: Chennai, TN, 600 117 IN" (Vestas, SuccessFactors RMK page without JSON-LD)', () => {
   const r = pagePlacesOf(text('place-vestas-label.html'));
   assert.equal(r.source, 'text');
-  assert.match(r.places[0], /^Chennai, TN, 600 117/);
+  assert.deepEqual(r.places, ['Chennai, TN, 600 117, IN']);
 });
 
 test('page: a title "<role> Job in <City> | Company"', () => {
@@ -169,4 +170,45 @@ test('planning resolves new location texts before deciding which roles need a pa
   ]));
   const placed = resolvePlacement(history, { Munich: { places: [['Munich', 'Bavaria', 'DE']] } });
   assert.deepEqual(planPlaces({ history, placed }).queue.map(({ row }) => row.location), ['', 'Evendale']);
+});
+
+test('place-backfill help works without a valid profile', () => {
+  const script = new URL('../place-backfill.mjs', import.meta.url);
+  const r = spawnSync(process.execPath, [script.pathname, '--help', '--profile', '/missing-profile'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Usage:.*place-backfill/);
+});
+
+test('the EURES lane keeps EURES URLs out of the page queue, including jobs without a board mapping', () => {
+  const urls = [
+    'https://europa.eu/eures/portal/jv-se/jv-details/example',
+    'https://example.com/eures-role',
+    'https://example.com/ordinary-role',
+  ];
+  const history = new Map(urls.map((url, i) => [url, { url, location: '', status: 'open', company: String(i) }]));
+  const boards = new Map([['1', { provider: 'eures' }]]);
+  assert.deepEqual(planPlaces({ history, boards, euresLane: true }).queue.map(({ row }) => row.url), urls.slice(2));
+  assert.equal(planPlaces({ history, boards }).queue.length, 3);
+});
+
+test('placeholder labelled locations fall through to metadata, but unknown names remain usable', () => {
+  const html = (location) => `<meta name="job:location" content="Munich"><p>Location: ${location}</p>`;
+  assert.deepEqual(pagePlacesOf(html('Not stated')).places, ['Munich']);
+  assert.deepEqual(pagePlacesOf(html('Evendale')).places, ['Evendale']);
+  assert.deepEqual(pagePlacesOf(html('Remote')).places, ['Remote']);
+});
+
+test('labelled locations keep break continuations without including the next field', () => {
+  const html = '<p>Location:<br>Chennai, TN, 600 117<br>\nIN<br>Department: Engineering</p><p>Location: Munich</p>';
+  assert.deepEqual(labelledPlaces(html), ['Chennai, TN, 600 117, IN', 'Munich']);
+});
+
+test('SmartRecruiters prefers fullLocation when only a country is supplied separately', async () => {
+  const response = { totalFound: 3, content: [
+    { id: '1', location: { country: 'de', fullLocation: 'Munich, Bavaria, Germany' } },
+    { id: '2', location: { region: 'Bavaria', country: 'de', fullLocation: 'Germany' } },
+    { id: '3', location: { country: 'de' } },
+  ] };
+  const jobs = await withFetch([[/api\.smartrecruiters\.com/, response]], () => providers.smartrecruiters.fetch('Example'));
+  assert.deepEqual(jobs.map((j) => j.location), ['Munich, Bavaria, Germany', 'Bavaria, DE', 'DE']);
 });

@@ -196,7 +196,7 @@ class TextIndex:
         return out
 
 
-_ANCHOR_LABEL = re.compile(r'(?:standorte?|arbeitsorte?|einsatzorte?|dienstorte?|t[aä]tigkeitsorte?|ort|locations?|work\s*location|job\s*location|place\s+of\s+work|'
+_ANCHOR_LABEL = re.compile(r'\b(?:standorte?|arbeitsorte?|einsatzorte?|dienstorte?|t[aä]tigkeitsorte?|ort|locations?|work\s*location|job\s*location|place\s+of\s+work|'
                            r'office\s*location|lieu\s+de\s+travail|arbetsort|arbeitsplatz|einsatzgebiet|dein\s+arbeitsort|ihr\s+arbeitsort)\s*[:：]\s*([^\n|•·;]{2,70})', re.I)
 _ANCHOR_PHRASE = re.compile(r'(?:based\s+in|located\s+in|standort\s+(?:ist\s+)?in|arbeitsort\s+ist|your\s+place\s+of\s+work\s+is\s+in|office\s+in|am\s+standort|'
                             r'am\s+standort\s+in|in\s+unserem\s+(?:b[uü]ro|werk)\s+in)\s+([A-ZÄÖÜ][^\n|•·;,.]{2,40})')
@@ -242,7 +242,7 @@ def text_places(title, desc, index, sites=None, head=2500, window=8000):
             g = geo.resolve(re.sub(r'\s*\((?:[^)]*)\)\s*$', '', m.group(1)).strip(' ,.-'))
             p = _first_place(g)
             if p and (p['city'] or p['area']):
-                hits.append(('anchor', m.start(), p))
+                hits.extend(('anchor', m.start(), place) for place in g['places'])
     t = _ROLE_NOISE.sub(' ', title or '')
     # a title names a place with the hand table and the country and state names anywhere; a gazetteer town only as a whole segment after a
     # separator ("Engineer - Toulouse", "Technician | Évry"), since a gazetteer word such as "Engineer" (a village in Kenya) is also a role word
@@ -285,7 +285,7 @@ def pick_text(hits):
     more = []
     for kind, pos, p in sorted(hits, key=lambda h: h[1]):
         k = _pkey(p)
-        if kind == 'body' or k in seen or (p['country'] == best[2]['country'] and not p['city'] and not p['area']):
+        if kind == 'body' or k in seen or (kind != 'anchor' and p['country'] == best[2]['country'] and not p['city'] and not p['area']):
             continue
         seen.add(k)
         more.append(p)

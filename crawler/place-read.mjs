@@ -115,7 +115,7 @@ export function pagePlacesOf(html) {
   }
   const places = microdataPlaces(html);
   if (places.length) return { places, remote: false, source: 'microdata' };
-  const text = labelledPlaces(html);
+  const text = labelledPlaces(html).filter((p) => !isPlacePlaceholder(p));
   if (text.length) return { places: text, remote: false, source: 'text' };
   const meta = placeList(
     metaContent(html, /\b(?:name|property)=["'](?:geo\.placename|place:location|og:locality)["']/i),
@@ -136,10 +136,14 @@ export function workdayPlacesOf(info) {
   return placeList([info.location, ...(Array.isArray(info.additionalLocations) ? info.additionalLocations : [])].map(withCountry));
 }
 
-/** Is a stored location text one that names no place yet (empty, "?", "Location not stated", "3 Locations", "Remote" alone)? A cheap pre-filter: the geocoder decides. */
-export function lacksPlace(text) {
+function isPlacePlaceholder(text) {
   const t = String(text ?? '').trim().toLowerCase();
-  return !t || t === '?' || /^(unspecified|not stated|location not stated|n\/a|tbd|multiple locations?|various|remote|remote job|hybrid|home ?office|\d+ (?:locations?|standorte?))$/.test(t);
+  return !t || t === '?' || /^(unspecified|not stated|location not stated|n\/a|tbd|multiple locations?|various|\d+ (?:locations?|standorte?))$/.test(t);
+}
+
+/** Is a stored location text one that names no place yet? Work arrangements alone still need a geographic signal. */
+export function lacksPlace(text) {
+  return isPlacePlaceholder(text) || /^(remote|remote job|hybrid|home ?office)$/i.test(String(text ?? '').trim());
 }
 
 const LABELS = /^(?:job\s+)?(?:locations?|standorte?|arbeitsorte?|einsatzorte?|dienstorte?|tätigkeitsorte?|work\s*(?:place|location)|place of work|lieu de travail|arbetsort|sijainti|sted|city|ort)\s*[:：]\s*(.{2,90})$/i;
@@ -152,8 +156,22 @@ const TITLE_IN = /(?:[Jj]obs?|[Ss]telle|[Ss]tellenangebot|[Vv]acancy|[Pp]osition
 export function labelledPlaces(html) {
   html = String(html ?? '');
   const body = html.replace(/<(script|style|noscript|svg|nav|footer|header)\b[\s\S]*?<\/\1>/gi, ' ');
-  const lines = body.replace(/<(?:br|\/p|\/li|\/h\d|\/div|\/tr|\/dt|\/dd|\/span|\/td|\/th)\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
-    .split('\n').map((l) => clean(l.replace(/&nbsp;|[ �]/g, ' '))).filter(Boolean);
+  const bareLabel = /^(?:job\s+)?(?:locations?|standorte?|arbeitsorte?|einsatzorte?|work location)\s*[:：]?$/i;
+  const groups = body.replace(/<br\b[^>]*>[^\S\v]*/gi, '\v').replace(/<\/(?:p|li|h\d|div|tr|dt|dd|span|td|th)\s*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .split('\n').map((group) => group.split('\v').map((part) => clean(part.replace(/&nbsp;|[ �]/g, ' '))).filter(Boolean)).filter((parts) => parts.length);
+  const lines = [];
+  for (const parts of groups) {
+    let value = bareLabel.test(lines.at(-1) ?? '');
+    for (const [i, part] of parts.entries()) {
+      if (i && value && !bareLabel.test(lines.at(-1)) && !/[:：]/.test(part)) {
+        lines[lines.length - 1] += `, ${part}`;
+      } else {
+        value = LABELS.test(part) || (value && !/[:：]/.test(part));
+        lines.push(part);
+      }
+      if (bareLabel.test(part)) value = true;
+    }
+  }
   const out = [];
   for (let i = 0; i < lines.length && out.length < 6; i++) {
     const m = lines[i].match(LABELS);

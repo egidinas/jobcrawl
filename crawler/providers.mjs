@@ -643,11 +643,13 @@ export const providers = {
         const d = await get(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=100&offset=${offset}`);
         total = Number.isFinite(Number(d.totalFound)) ? Number(d.totalFound) : total;
         for (const j of d.content) {
+          const locality = j.location?.city || j.location?.region;
+          const country = j.location?.country?.toUpperCase();
           out.push({
             id: j.id,
             title: j.name,
             url: `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
-            location: [j.location?.city || j.location?.region, j.location?.country?.toUpperCase()].filter(Boolean).join(', ') || placeJoin(j.location?.fullLocation),
+            location: locality ? [locality, country].filter(Boolean).join(', ') : placeJoin(j.location?.fullLocation) || country || '',
             department: j.department?.label ?? '',
             postedAt: isoDate(j.releasedDate),
             meta: metaOf({ departments: [j.department?.label], function: j.function?.label, industry: j.industry?.label, employment: j.typeOfEmployment?.label, level: j.experienceLevel?.label, remote: j.location?.remote, hybrid: j.location?.hybrid, ref: j.refNumber }),

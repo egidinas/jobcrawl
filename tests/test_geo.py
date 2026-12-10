@@ -55,6 +55,15 @@ def check():
 
 
 class GeoGoldenTest(unittest.TestCase):
+    def test_country_and_continent_need_compatible_context(self):
+        for value, expected in (
+            ('Europe | USA', [('', 'EU'), ('US', 'NA')]),
+            ('USA | Europe', [('US', 'NA'), ('', 'EU')]),
+            ('Europe | Germany', [('DE', 'EU')]),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual([(p['country'], p['continent']) for p in geo.resolve(value)['places']], expected)
+
     def test_golden_cases(self):
         bad = check()
         self.assertEqual(bad, [], '\n'.join(bad))

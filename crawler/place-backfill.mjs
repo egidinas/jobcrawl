@@ -26,7 +26,6 @@ import { placeReaders, resolve, setCacheDir, pagePlaces } from './providers.mjs'
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { configurePolicy, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
-import { setEuresLane } from './providers-eures.mjs';
 import { runQueue, nextRetry, lockIsActive, loadHistory } from './detail-backfill.mjs';
 import { lacksPlace } from './place-read.mjs';
 
@@ -40,18 +39,23 @@ const hostOf = (url) => { try { return new URL(url).host; } catch { return url; 
  * Class 0: the text is empty or a non-place ("Location not stated", "3 Locations", "Remote"); class 1: the text is unresolved (named
  * something the geocoder does not know). Newest first within a class.
  */
-export function planPlaces({ history, boards = new Map(), state = {}, placed = (t) => !lacksPlace(t), now = Date.now(), retryFailed = false, statuses = ['open'] }) {
+export function planPlaces({ history, boards = new Map(), state = {}, placed = (t) => !lacksPlace(t), now = Date.now(), retryFailed = false, euresLane = false, statuses = ['open'] }) {
   const want = new Set(statuses);
-  const skipped = { status: 0, 'has-place': 0, 'no-scrape': 0, done: 0, waiting: 0 };
+  const skipped = { status: 0, 'has-place': 0, 'no-scrape': 0, 'eures-lane': 0, done: 0, waiting: 0 };
   const queue = [];
   for (const row of history.values()) {
     if (!want.has(row.status)) { skipped.status++; continue; }
     if (placed(row.location)) { skipped['has-place']++; continue; }
     if (NO_SCRAPE.test(row.url)) { skipped['no-scrape']++; continue; }
+    const board = boards.get(row.company) ?? null;
+    if (euresLane && (board?.provider === 'eures' || /^https?:\/\/(?:(?:www\.)?europa\.eu\/eures\/|eures\.europa\.eu\/)/i.test(row.url))) {
+      skipped['eures-lane']++;
+      continue;
+    }
     const st = state[row.url];
     if (st?.ok && (st.places?.length || now - st.t < EMPTY_RECHECK_MS)) { skipped.done++; continue; }
     if (st && !st.ok && st.next > now && !retryFailed) { skipped.waiting++; continue; }
-    queue.push({ row, board: boards.get(row.company) ?? null, priority: lacksPlace(row.location) ? 0 : 1, host: hostOf(row.url) });
+    queue.push({ row, board, priority: lacksPlace(row.location) ? 0 : 1, host: hostOf(row.url) });
   }
   queue.sort((a, b) => a.priority - b.priority || String(b.row.first_seen ?? '').localeCompare(String(a.row.first_seen ?? '')));
   return { queue, skipped };
@@ -87,6 +91,10 @@ async function main() {
   const args = process.argv.slice(2);
   const flag = (n) => args.includes(`--${n}`);
   const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
+  if (flag('help') || args.includes('-h')) {
+    console.log('Usage: node crawler/place-backfill.mjs [--profile <dir>] [--data <dir>] [--budget N] [--minutes N] [--host-delay MS] [--concurrency N] [--host-fail-limit N] [--dry-run] [--retry-failed]');
+    return;
+  }
   const t0 = Date.now();
   const say = (m) => console.log(`place-backfill: ${m}`);
   let PROFILE;
@@ -102,7 +110,6 @@ async function main() {
   process.on('exit', release);
   configurePolicy(policyFromProfile(PROFILE, dataDir));
   installGuard({ egress: true });
-  if (PROFILE.euresLane) setEuresLane(pathResolve(dataDir, 'eures-lane'));
   try { await run({ flag, opt, t0, say, PROFILE, dataDir }); } finally { release(); }
 }
 
@@ -118,7 +125,7 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
   const placed = resolvePlacement(history, known);
   const budget = Number(opt('budget', 300)), hostDelay = Number(opt('host-delay', 1500)), concurrency = Number(opt('concurrency', 4));
   const maxMs = Number(opt('minutes', 0)) * 60000, hostFailLimit = Number(opt('host-fail-limit', 5));
-  const plan = planPlaces({ history, boards, state, placed, retryFailed: flag('retry-failed') });
+  const plan = planPlaces({ history, boards, state, placed, euresLane: PROFILE.euresLane, retryFailed: flag('retry-failed') });
   const c0 = plan.queue.filter((q) => q.priority === 0).length;
   say(`start: ${history.size} history rows, ${boards.size} boards; ${plan.queue.length} roles without a place (empty text ${c0}, unresolved ${plan.queue.length - c0}); `
     + `skipped ${JSON.stringify(plan.skipped)}; budget ${budget}${maxMs ? ` or ${maxMs / 60000} min` : ''}, host delay ${hostDelay} ms, ${concurrency} hosts at a time`);

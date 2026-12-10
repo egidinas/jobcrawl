@@ -125,6 +125,13 @@ class TextRungTest(unittest.TestCase):
         r = ladder.place_role(role(title='Member of Product Staff, Engineer'), INDEX)
         self.assertIsNone(r['place_source'])
 
+    def test_labels_match_whole_words_and_keep_alternatives(self):
+        self.assertIsNone(ladder.place_role(role(description='Support: Munich'), INDEX)['place_source'])
+        for label in ('Location', 'Ort'):
+            r = ladder.place_role(role(description=f'{label}: Munich / Berlin'), INDEX)
+            self.assertEqual(city(r), ('Munich', 'DE'))
+            self.assertEqual([p['city'] for p in r['additional_places']], ['Berlin'])
+
     def test_a_label_in_the_description(self):
         d = 'About us\nStandort: Taufkirchen bei München\nYour tasks'
         r = ladder.place_role(role(description=d), INDEX)

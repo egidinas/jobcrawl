@@ -809,7 +809,9 @@ def _context_of(kinds):
 
 def _fits(place, ctx):
     """A context piece continues `place` when it does not contradict it."""
-    return ((not ctx['country'] or not place['country'] or ctx['country'] == place['country'])
+    continent = COUNTRY[ctx['country']]['continent'] if ctx['country'] else 'EU' if ctx['continent'] else ''
+    return ((not continent or not place['continent'] or continent == place['continent'])
+            and (not ctx['country'] or not place['country'] or ctx['country'] == place['country'])
             and (not ctx['state'] or not place['state'] or ctx['state'] == place['state']))
 
 
@@ -881,10 +883,7 @@ def _resolve_cached(text, fallback_text=''):
         if all(k[0] in ('state', 'country', 'continent') for k in kinds):
             ctx = _context_of(kinds)
             if lead:
-                if _fits(_context_place(lead), ctx) and not (
-                    (lead['continent'] and ctx['country'] and COUNTRY[ctx['country']]['continent'] != 'EU')
-                    or (ctx['continent'] and lead['country'] and COUNTRY[lead['country']]['continent'] != 'EU')
-                ):
+                if _fits(_context_place(lead), ctx):
                     ctx = {k: lead[k] or ctx[k] for k in ctx}
                     lead = None
                 else:
@@ -898,7 +897,8 @@ def _resolve_cached(text, fallback_text=''):
                 last = places[-1]
                 last['country'] = last['country'] or ctx['country']
                 last['state'] = last['state'] or ctx['state']
-            elif places and ctx['continent'] and not ctx['country']:
+                last['continent'] = last['continent'] or _context_place(ctx)['continent']
+            elif places and (places[-1]['city'] or places[-1]['area']) and ctx['continent'] and not ctx['country']:
                 pass   # "... / Europe" after real places adds nothing
             elif not places and lead is None:
                 lead = ctx
