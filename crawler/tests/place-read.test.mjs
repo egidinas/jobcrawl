@@ -296,3 +296,26 @@ test('backfill pacing: Workday hosts get a longer gap, and a refusal is shared t
   configurePolicy({ dataDir: dir, shareCooldown: true });   // a backfill does
   assert.ok(cooldownLeftMs('ag.wd3.myworkdayjobs.com') > 50000);
 });
+
+test('text backfill: page failures are failures, the EURES lane is kept, the lock is exclusive, priority hosts go first', async () => {
+  const { providers: P } = await import('../providers.mjs');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('busy', { status: 500 });
+  try { await assert.rejects(() => readText({ url: 'https://example.com/job/1' }, null), /HTTP 5\d\d|500/); } finally { globalThis.fetch = real; }
+  const history = new Map([['https://europa.eu/eures/portal/jv-se/jv-details/x', { url: 'https://europa.eu/eures/portal/jv-se/jv-details/x', company: 'E', location: '', status: 'open' }]]);
+  assert.equal(planText({ history, groups: AIRBUS_GROUPS, euresLane: true }).queue.length, 0);
+  assert.equal(planText({ history, groups: AIRBUS_GROUPS }).queue.length, 1);
+  const { takeLock } = await import('../text-backfill.mjs');
+  const { mkdtempSync, writeFileSync: wf } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const f = `${mkdtempSync(`${tmpdir()}/lk-`)}/x.lock`;
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), true);
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), false);
+  wf(f, JSON.stringify({ pid: 99999999, started: '2020-01-01T00:00:00Z' }));
+  assert.equal(takeLock(f, JSON.stringify({ pid: process.pid, started: new Date().toISOString() })), true);
+  const { runQueue } = await import('../detail-backfill.mjs');
+  const order = [];
+  const q = [{ host: 'L', priority: 2, n: 1 }, { host: 'L', priority: 2, n: 2 }, { host: 'H', priority: 0, n: 3 }];
+  await runQueue(q, async (it) => { order.push(it.host); return { ok: true }; }, { hostDelay: 0, concurrency: 1 });
+  assert.equal(order[0], 'H');
+});

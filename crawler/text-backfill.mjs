@@ -24,7 +24,7 @@
 import { existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { resolve as pathResolve, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
+import { providers, resolve, setCacheDir, pageDescriptionStrict } from './providers.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { configurePolicy, refuseHost, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
@@ -74,14 +74,17 @@ export function excerptOf(text, max = EXCERPT) {
  * The work list. history: Map url -> row; boards: Map company -> {provider, slug}; groups: loadGroups(); state: the saved sidecar;
  * hasText(url) -> true when a description file with a body exists. Returns { queue, skipped }.
  */
-export function planText({ history, boards = new Map(), groups = [], state = {}, hasText = () => false, sites = DEFAULT_SITES, now = Date.now(), retryFailed = false, statuses = ['open', 'extra'] }) {
+export function planText({ history, boards = new Map(), groups = [], state = {}, hasText = () => false, sites = DEFAULT_SITES, now = Date.now(), retryFailed = false, euresLane = false, statuses = ['open', 'extra'] }) {
   const want = new Set(statuses);
   const siteRx = sites.length ? new RegExp(`\\b(?:${sites.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'i') : null;
-  const skipped = { status: 0, 'has-text': 0, 'no-scrape': 0, done: 0, waiting: 0 };
+  const skipped = { status: 0, 'has-text': 0, 'no-scrape': 0, 'eures-lane': 0, done: 0, waiting: 0 };
   const queue = [];
   for (const row of history.values()) {
     if (!want.has(row.status)) { skipped.status++; continue; }
     if (NO_SCRAPE.test(row.url)) { skipped['no-scrape']++; continue; }
+    const board = boards.get(row.company) ?? null;
+    // the EURES slow lane owns EURES roles: no direct europa.eu page reads from here, with or without a board entry
+    if (euresLane && (board?.provider === 'eures' || /^https?:\/\/(?:(?:www\.)?europa\.eu\/eures\/|eures\.europa\.eu\/)/i.test(row.url))) { skipped['eures-lane']++; continue; }
     const gid = groupOf(groups, row.company);
     // an 'extra' role has no description file by design; an open role has one when the crawl saved it
     if (row.status === 'open' && hasText(row.url)) { skipped['has-text']++; continue; }
@@ -90,7 +93,7 @@ export function planText({ history, boards = new Map(), groups = [], state = {},
     if (st?.ok && (st.x || now - st.t < EMPTY_RECHECK_MS)) { skipped.done++; continue; }
     if (st && !st.ok && st.next > now && !retryFailed) { skipped.waiting++; continue; }
     const priority = gid ? (siteRx && siteRx.test(row.location ?? '') ? 0 : 1) : 2;
-    queue.push({ row, board: boards.get(row.company) ?? null, priority, group: gid, host: hostOf(row.url) });
+    queue.push({ row, board, priority, group: gid, host: hostOf(row.url) });
   }
   queue.sort((a, b) => a.priority - b.priority || String(b.row.first_seen ?? '').localeCompare(String(a.row.first_seen ?? '')));
   return { queue, skipped };
@@ -103,8 +106,20 @@ export async function readText(job, board, provs = providers) {
     const text = await p.fetchDescription(job, board.slug);
     if (typeof text === 'string' && text.length >= MIN_TEXT) return { text, src: board.provider };
   }
-  const text = await pageDescription(job);
+  const text = await pageDescriptionStrict(job);
   return { text: typeof text === 'string' ? text : '', src: 'page' };
+}
+
+/** Exclusive lock creation: true when this process now holds the lock. A stale lock (dead pid or old) is replaced once. */
+export function takeLock(lockFile, content) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { writeFileSync(lockFile, content, { flag: 'wx' }); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let held = '';
+    try { held = readFileSync(lockFile, 'utf8'); } catch { continue; }   // released meanwhile: try again
+    if (lockIsActive(held)) return false;
+    try { unlinkSync(lockFile); } catch { /* another process replaced it first */ }
+  }
+  return false;
 }
 
 function readJson(file, dflt) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return dflt; } }
@@ -126,9 +141,9 @@ async function main() {
   const dataDir = resolveDataDir(opt('data'), PROFILE);
   setCacheDir(dataDir);
   const lockFile = pathResolve(dataDir, 'text-backfill.lock');
-  if (existsSync(lockFile) && lockIsActive(readFileSync(lockFile, 'utf8'))) { say('another run is active, skipping'); return; }
-  writeFileSync(lockFile, JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
-  const release = () => { try { unlinkSync(lockFile); } catch { /* already gone */ } };
+  const mine = JSON.stringify({ pid: process.pid, started: new Date().toISOString() });
+  if (!takeLock(lockFile, mine)) { say('another run is active, skipping'); return; }
+  const release = () => { try { if (readFileSync(lockFile, 'utf8') === mine) unlinkSync(lockFile); } catch { /* already gone or not ours */ } };
   process.on('exit', release);
   configurePolicy({ ...policyFromProfile(PROFILE, dataDir), shareCooldown: true });
   installGuard({ egress: true });
@@ -150,7 +165,7 @@ async function run({ flag, opt, t0, say, PROFILE, dataDir }) {
   const sites = opt('sites') ? opt('sites').split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_SITES;
   const budget = Number(opt('budget', 300)), hostDelay = Number(opt('host-delay', 1500)), concurrency = Number(opt('concurrency', 4));
   const maxMs = Number(opt('minutes', 0)) * 60000, hostFailLimit = Number(opt('host-fail-limit', 5));
-  const plan = planText({ history, boards, groups, state, hasText, sites, retryFailed: flag('retry-failed') });
+  const plan = planText({ history, boards, groups, state, hasText, sites, retryFailed: flag('retry-failed'), euresLane: PROFILE.euresLane });
   const byClass = [0, 1, 2].map((p) => plan.queue.filter((q) => q.priority === p).length);
   say(`start: ${history.size} history rows, ${boards.size} boards, ${groups.length} groups; ${plan.queue.length} roles without text (group at priority sites ${byClass[0]}, `
     + `other group roles ${byClass[1]}, others ${byClass[2]}); skipped ${JSON.stringify(plan.skipped)}; budget ${budget}${maxMs ? ` or ${maxMs / 60000} min` : ''}, `

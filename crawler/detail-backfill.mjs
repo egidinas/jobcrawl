@@ -120,7 +120,9 @@ export async function runQueue(queue, fetchOne, { budget = 400, hostDelay = 1500
   const items = queue.slice(0, budget);
   const byHost = new Map();
   for (const it of items) { if (!byHost.has(it.host)) byHost.set(it.host, []); byHost.get(it.host).push(it); }
-  const hosts = [...byHost.values()].sort((a, b) => b.length - a.length);   // the longest host queues start first
+  // hosts holding the most urgent items start first (lowest `priority`; the queue is already sorted by it), then the longest queues
+  const urgency = (l) => Math.min(...l.map((it) => it.priority ?? 0));
+  const hosts = [...byHost.values()].sort((a, b) => urgency(a) - urgency(b) || b.length - a.length);
   const t0 = Date.now(), attempted = [], skipped = { time: 0, host_failing: 0, hosts: [] };
   let n = 0, next = 0;
   await Promise.all(Array.from({ length: Math.min(concurrency, hosts.length) }, async () => {

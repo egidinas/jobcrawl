@@ -163,6 +163,11 @@ export async function pageDescription(job) {
   }
 }
 
+/** pageDescription that lets a failed fetch throw (the caller counts a try), through the egress guard; '' only for a page that was read and has no text. */
+export async function pageDescriptionStrict(job) {
+  return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000, fetchImpl: makeGuardedFetch() }), job);
+}
+
 /**
  * Place ladder rung 2, the generic reader: the places the job's own page states (schema.org JobPosting jobLocation, microdata, meta tags;
  * see place-read.mjs). { places: [], source: '' } for a page that states none; a failed fetch throws (the caller counts a try).
