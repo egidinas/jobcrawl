@@ -273,3 +273,28 @@ test('PR28 retention: an id shared by two closed boards is selected when ANY row
   assert.ok(memberRecs(store).every((m) => !('ex' in m)), 'excerpt removed');
   store.close();
 });
+
+test('feed (delta): among open boards the latest event wins regardless of first board order', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Beta', T(20, 7), [item()]);
+  await readBoard(store, 'Acme', T(21), [item({ title: 'Updated Acme title' })]);
+  const r = readAfter(store, { from: 'delta', after: 0 });
+  assert.equal(r.records.length, 1);
+  assert.equal(r.records[0].title, 'Updated Acme title');
+  assert.equal(r.records[0].op, 'changed');
+  store.close();
+});
+
+test('feed (delta): a later readmission wins over purged records from another board', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Beta', T(20, 7), [item()]);
+  const id = store.snapshot()[1].jobcrawl.id;
+  store.purge({ id });
+  store.allowReadmit = true;
+  await readBoard(store, 'Acme', T(21), [item({ title: 'Readmitted on Acme' })]);
+  const r = readAfter(store, { from: 'delta', after: 0 });
+  assert.deepEqual(r.records.map((x) => [x.id, x.op, x.title]), [[id, 'added', 'Readmitted on Acme']]);
+  store.close();
+});
