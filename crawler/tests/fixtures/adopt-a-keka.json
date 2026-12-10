@@ -1,0 +1,31 @@
+[
+ {
+  "id": 122266,
+  "title": "Inside Sales Representative II",
+  "description": "<div style=\"text-align: center;\"><p>Inside Sales Representative: you will <b>qualify leads</b> and close deals.</p></div>",
+  "departmentIdentifier": "911630e5-1e64-4e85-a24c-75af9153aa72",
+  "departmentName": "Inside Sales",
+  "excerpt": "JOB DESCRIPTIONAre you a passionate and results-driven professional eager to ensure the highest qual",
+  "jobLocations": [
+   {
+    "id": 2975,
+    "name": "Bengaluru",
+    "city": "Bengaluru",
+    "state": "KA",
+    "countryCode": "IN",
+    "countryName": "India"
+   }
+  ],
+  "jobType": 2,
+  "experience": "3 - 5 years",
+  "salaryRange": {
+   "currency": "INR",
+   "salaryPeriod": 0,
+   "cultureInfo": "en-IN"
+  },
+  "salaryRangeFormat": "",
+  "publishedOn": "2026-09-16T09:31:37.707Z",
+  "publishedSinceDays": 84,
+  "skillNames": []
+ }
+]

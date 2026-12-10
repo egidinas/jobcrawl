@@ -187,7 +187,7 @@ export function makeBoardProcessor(ctx) {
       fresh.push({ ...row, seniority: compiledFilters.seniorityMatcher(normTitle), board: name });
     }
     trow.kept = boardKept;
-    if (isProb && !ctx.dryRun) {
+    if (isProb && !ctx.dryRun && !ctx.massFail) {
       const employerMismatch = companies[i].employer_mismatch ? String(companies[i].employer_mismatch) : '';
       let junkHold = '';
       const junkGate = ctx.junkGate ?? 'report';

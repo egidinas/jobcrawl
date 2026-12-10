@@ -13,6 +13,7 @@ import { genericProviders } from './providers-generic.mjs';
 import { fwNordicAProviders } from './providers-fw-nordic-a.mjs';
 import { fwNordicBProviders } from './providers-fw-nordic-b.mjs';
 import { fwNordicCProviders } from './providers-fw-nordic-c.mjs';
+import { adoptAProviders } from './providers-adopt-a.mjs';
 import { usajobsDetect, usajobsFetch } from './providers-usajobs.mjs';
 import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
@@ -3310,7 +3311,7 @@ for (const [id, p] of Object.entries(researchProviders)) if (!(id in providers))
 for (const [id, p] of Object.entries(genericProviders)) if (!(id in providers)) providers[id] = p;
 // Nordic and embed-widget systems found in the [P12] discovery rounds (2026-12-08): hrmanager, talentech (providers-fw-nordic-a.mjs),
 // talentlink, dover_slug, jobylon_embed (-b), recman, yobber, verismo, ripplehire (-c). Same rule: appended, never overriding.
-for (const src of [fwNordicAProviders, fwNordicBProviders, fwNordicCProviders]) for (const [id, p] of Object.entries(src)) if (!(id in providers)) providers[id] = p;
+for (const src of [fwNordicAProviders, fwNordicBProviders, fwNordicCProviders, adoptAProviders]) for (const [id, p] of Object.entries(src)) if (!(id in providers)) providers[id] = p;
 // USAJOBS Search API (providers-usajobs.mjs; key from the environment). Registered from its hoisted functions, not its `usajobs` object:
 // that module imports plain() and metaOf() from here, and function declarations exist before either module runs, so the cycle is safe.
 providers.usajobs = { detect: usajobsDetect, fetch: usajobsFetch };
