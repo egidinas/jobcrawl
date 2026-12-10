@@ -32,6 +32,27 @@ under the terms stated here. Where a licence text is shipped, it sits next to th
 |---|---|---|---|
 | career-ops, (c) 2026 Santiago Fernandez de Valderrama, https://github.com/career-ops-hq/career-ops | MIT | `crawler/providers-extra.mjs` (header) | the approaches of several applicant-tracking providers were re-implemented for this crawler's shape. No code was copied: the career-ops job type, HTTP layer and registry are not used |
 
+## Adapted from MIT-licensed projects
+
+The MIT licence of each project requires its copyright notice and permission notice to travel with substantial portions of the work. The files
+below were written afresh in JavaScript for this crawler's shape from the endpoints and field mappings of the named upstream files; each carries
+a header comment naming its source. The upstream licence text is reproduced under the table.
+
+| upstream | copyright notice | where | adapted from |
+|---|---|---|---|
+| kalil0321/ats-scrapers, https://github.com/kalil0321/ats-scrapers | Copyright (c) 2026 Kalil Bouzigues | `crawler/providers-adopt-a.mjs` (homerun, hireology, isolvedhire, clearcompany, keka) | `src/ats_scrapers/scrapers/{homerun,hireology,isolved_hire,clearcompany,keka}.py` |
+| strelov1/freehire, https://github.com/strelov1/freehire | Copyright (c) 2026 freehire contributors | `crawler/hostbackoff.mjs` (escalating per-host hold after HTTP 429/503) | `internal/ingest/sources/hostbackoff.go` |
+| colophon-group/jobseek, https://github.com/colophon-group/jobseek | Copyright (c) 2025 Viktor Shcherbakov | `crawler/relevance.mjs` `massReadFailure` (an idea: refuse a mass board disable on read errors; no code copied) | the board-disable check of `apps/crawler` |
+
+MIT License. Permission is hereby granted, free of charge, to any person obtaining a copy of the software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
+OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Data
 
 * The demo data (`demo/site/`) is built from public job postings: titles, employers, locations, posting links, excerpts of 300

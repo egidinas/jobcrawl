@@ -26,8 +26,16 @@ export function readAfter(store, { from = 'delta', after = 0, limit = 1000, addi
   if (from === 'delta') {
     raw = store.events({ after, limit });
     last = raw.length ? raw.at(-1).event_id : after;
+    // Latest event per (board, id) first, so a departure on one board cannot hide a listing that is still open on another (the id is
+    // shared by every board that lists the same URL). With `additions`, an open refresh keeps a pending addition of the same listing;
+    // a later departure still replaces it.
     const latest = new Map();
-    for (const e of raw) if (e.id) latest.set(e.id, e);
+    for (const e of raw) {
+      if (!e.id) continue;
+      const k = `${e.board ?? ''}\u0000${e.id}`, prev = latest.get(k);
+      if (additions && e.op === 'refreshed' && prev && FEED_OPS.has(prev.op)) continue;
+      latest.set(k, e);
+    }
     // A purge always passes: consumers must learn of a removal, even though it carries no content.
     recs = [...latest.values()].filter((e) => e.op === 'purged' ? e.id : e.posting && (!additions || FEED_OPS.has(e.op)))
       .map((e) => e.op === 'purged' ? purgedRecord(e) : fromPosting(e.posting, { op: e.op, cursor: e.event_id }));
@@ -39,7 +47,10 @@ export function readAfter(store, { from = 'delta', after = 0, limit = 1000, addi
     recs = [...latest.values()].filter((r) => r.title && (!additions || r.status === 'open')).map((r) => fromResolved(r, { op: r.op, cursor: r.seq }));
   }
   const byId = new Map();
-  for (const r of recs) byId.set(r.id, r);
+  for (const r of recs) {
+    const prev = byId.get(r.id);
+    if (!prev || r.cursor > prev.cursor) byId.set(r.id, r);
+  }
   return { records: [...byId.values()].sort((a, b) => a.cursor - b.cursor), last, read: raw.length };
 }
 

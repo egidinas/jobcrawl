@@ -180,3 +180,121 @@ test('retention removes resolver member excerpts as well as stored posting text'
   assert.ok(!JSON.stringify(readSnapshot(store, { from: 'resolved', status: 'all' })).includes(SECRET));
   store.close();
 });
+
+// ---- CodeRabbit review of PR #28 ---------------------------------------------------------------------------------------------------------
+const readBoard = (store, board, at, items) => runBoardOn(store, { name: board }, { read: { ok: true, items, complete: true, emptyOk: true }, now: () => at, storeText: true });
+
+test('PR28 feed (delta): a departure on board A does not hide the addition still pending on board B (same URL, same id)', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Beta', T(20, 7), [item()]);
+  for (let d = 21; d <= 26; d++) { await readBoard(store, 'Acme', T(d), []); await readBoard(store, 'Beta', T(d, 7), [item()]); }
+  const ev = store.events({ after: 0, limit: 100 });
+  assert.ok(ev.some((e) => e.board === 'Acme' && e.op === 'departed'), 'A departed');
+  assert.ok(!ev.some((e) => e.board === 'Beta' && e.op === 'departed'), 'B still lists it');
+  const r = readAfter(store, { from: 'delta', after: 0, additions: true });
+  assert.equal(r.records.length, 1, 'the job is open on B and must be fed');
+  assert.equal(r.records[0].op, 'added');
+  store.close();
+});
+
+test('PR28 feed (delta): an open refresh (description filled in later) keeps the pending addition; a later departure still suppresses it', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Acme', T(21), [item({ description: '<p>Now with a description text.</p>' })]);
+  const ops = store.events({ after: 0, limit: 100 }).map((e) => e.op);
+  assert.ok(ops.includes('refreshed'), ops.join());
+  const r = readAfter(store, { from: 'delta', after: 0, additions: true });
+  assert.deepEqual(r.records.map((x) => x.op), ['added'], 'the refresh must not erase the pending addition');
+  for (let d = 22; d <= 27; d++) await readBoard(store, 'Acme', T(d), []);
+  assert.deepEqual(readAfter(store, { from: 'delta', after: 0, additions: true }).records, [], 'a later departure suppresses it');
+  store.close();
+});
+
+async function closedWithResolver() {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(1), [item({ description: `<p>We need a ${SECRET} specialist.</p>` })]);
+  await resolve(store, T(2));
+  for (let d = 3; d <= 9; d++) await readBoard(store, 'Acme', T(d), []);
+  return store;
+}
+const memberRecs = (store) => store.readTransaction((db) => db.prepare('SELECT rec FROM resolver_members').all().map((r) => JSON.parse(r.rec)));
+
+test('PR28 retention: resolver member excerpts of closed postings whose text was compacted earlier are removed by a later compaction', async () => {
+  const store = await closedWithResolver();
+  await resolve(store, T(10));
+  store.withTransaction((db) => db.prepare('DELETE FROM posting_text').run());   // the text went in an earlier compaction that left the member excerpt behind
+  store.withTransaction((db) => { for (const r of db.prepare('SELECT board, id, rec FROM resolver_members').all()) db.prepare('UPDATE resolver_members SET rec = ? WHERE board = ? AND id = ?').run(JSON.stringify({ ...JSON.parse(r.rec), ex: `old ${SECRET}` }), r.board, r.id); });
+  assert.ok(memberRecs(store).every((m) => m.ex), 'fixture: members carry an excerpt');
+  store.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none' });
+  assert.ok(memberRecs(store).every((m) => !('ex' in m)), 'excerpts removed');
+  store.close();
+});
+
+test('PR28 resolver: a checkpoint built before a compaction does not write the removed excerpt back', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(1), [item({ description: `<p>We need a ${SECRET} specialist.</p>` })]);
+  await resolve(store, T(2));
+  assert.ok(memberRecs(store).some((m) => m.ex), 'fixture: the member holds the excerpt');
+  for (let d = 3; d <= 9; d++) await readBoard(store, 'Acme', T(d), []);
+  const events = store.events.bind(store);
+  let done = false;
+  store.events = (o) => { const r = events(o); if (!done && r.length) { done = true; store.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none' }); } return r; };   // compaction lands while the resolver holds its loaded state
+  await resolve(store, T(10));
+  assert.ok(done, 'compaction ran mid-resolve');
+  assert.ok(memberRecs(store).every((m) => !('ex' in m)), 'the checkpoint must not restore ex');
+  store.close();
+});
+
+test('PR28 retention: a posting that reopens after the keep set was read keeps its text and excerpt', async () => {
+  const store = await closedWithResolver();
+  await resolve(store, T(10));
+  const wt = store.withTransaction.bind(store);
+  store.withTransaction = (fn) => { store.db.prepare("UPDATE postings SET status = 'open'").run(); return wt(fn); };   // reopened between the keep read and the write
+  store.compact({ closedDays: 1, now: () => T(30).getTime(), vacuum: 'none' });
+  store.withTransaction = wt;
+  assert.ok(store.readTransaction((db) => db.prepare('SELECT COUNT(*) AS n FROM posting_text').get().n) >= 1, 'text kept');
+  assert.ok(memberRecs(store).some((m) => m.ex), 'excerpt kept');
+  store.close();
+});
+
+test('PR28 retention: an id shared by two closed boards is selected when ANY row is past the cutoff, whatever the row order', async () => {
+  const store = await closedWithResolver();
+  await resolve(store, T(10));
+  store.withTransaction((db) => {
+    db.prepare('DELETE FROM posting_text').run();
+    const a = db.prepare("SELECT id, rec FROM postings WHERE board = 'Acme'").get();
+    const rec = JSON.parse(a.rec);
+    db.prepare("UPDATE postings SET status = 'departed', rec = ? WHERE board = 'Acme'").run(JSON.stringify({ ...rec, status: 'departed', departed_at: T(29).toISOString() }));   // newer, not eligible, sorts first
+    db.prepare("INSERT INTO postings (board, id, status, rec) VALUES ('Beta', ?, 'departed', ?)").run(a.id, JSON.stringify({ ...rec, status: 'departed', departed_at: T(2).toISOString() }));   // older, eligible
+    for (const r of db.prepare('SELECT board, id, rec FROM resolver_members').all()) db.prepare('UPDATE resolver_members SET rec = ? WHERE board = ? AND id = ?').run(JSON.stringify({ ...JSON.parse(r.rec), ex: `old ${SECRET}` }), r.board, r.id);
+  });
+  store.compact({ closedDays: 5, now: () => T(30).getTime(), vacuum: 'none' });
+  assert.ok(memberRecs(store).every((m) => !('ex' in m)), 'excerpt removed');
+  store.close();
+});
+
+test('feed (delta): among open boards the latest event wins regardless of first board order', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Beta', T(20, 7), [item()]);
+  await readBoard(store, 'Acme', T(21), [item({ title: 'Updated Acme title' })]);
+  const r = readAfter(store, { from: 'delta', after: 0 });
+  assert.equal(r.records.length, 1);
+  assert.equal(r.records[0].title, 'Updated Acme title');
+  assert.equal(r.records[0].op, 'changed');
+  store.close();
+});
+
+test('feed (delta): a later readmission wins over purged records from another board', async () => {
+  const store = await openSqliteStore(tmp());
+  await readBoard(store, 'Acme', T(20), [item()]);
+  await readBoard(store, 'Beta', T(20, 7), [item()]);
+  const id = store.snapshot()[1].jobcrawl.id;
+  store.purge({ id });
+  store.allowReadmit = true;
+  await readBoard(store, 'Acme', T(21), [item({ title: 'Readmitted on Acme' })]);
+  const r = readAfter(store, { from: 'delta', after: 0 });
+  assert.deepEqual(r.records.map((x) => [x.id, x.op, x.title]), [[id, 'added', 'Readmitted on Acme']]);
+  store.close();
+});

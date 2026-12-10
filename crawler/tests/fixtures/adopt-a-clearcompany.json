@@ -1,0 +1,64 @@
+{
+ "results": [
+  {
+   "id": "4ae91071-ad37-4b52-e411-68c3470e5e9c",
+   "positionTitle": "Sr. Operations Manager-Warehouse",
+   "description": "<p><strong><span style=\"font-size: 10pt\">About 1A Auto</span></strong></p>\n\n<p><span style=\"font-size: 10.5pt\">1A Auto is a high growth e-commerce company, and we pride ourselves on employing the best",
+   "applyLink": "https://1aautoinc.clearcompany.com/careers/jobs/4ae91071-ad37-4b52-e411-68c3470e5e9c/apply",
+   "canSelfSchedule": false,
+   "location": "Jacksonville FL",
+   "departmentName": "Jacksonville Fullfillment Manager",
+   "locations": [
+    {
+     "city": "Jacksonville",
+     "subdivision": "FL",
+     "country": "US",
+     "isNationwide": false,
+     "isStatewide": false
+    }
+   ],
+   "customFieldAnswers": []
+  },
+  {
+   "id": "6a3b4b20-bdc1-9efe-62da-7d8393b13446",
+   "positionTitle": "Warehouse Operations Manager",
+   "description": "<p><strong>About 1A Auto</strong></p>\n\n<p>1A Auto is a high growth e-commerce company and we pride ourselves on employing the best talent.<br>\nEach team member brings a unique skill set to the table a",
+   "applyLink": "https://1aautoinc.clearcompany.com/careers/jobs/6a3b4b20-bdc1-9efe-62da-7d8393b13446/apply",
+   "canSelfSchedule": false,
+   "location": "Indianapolis IN",
+   "departmentName": "Indiana Fulfillment Manager",
+   "locations": [
+    {
+     "city": "Indianapolis",
+     "subdivision": "IN",
+     "country": "US",
+     "isNationwide": false,
+     "isStatewide": false
+    }
+   ],
+   "customFieldAnswers": []
+  },
+  {
+   "id": "75a7c06a-dd2a-55c1-ddef-16568e0590dd",
+   "positionTitle": "Warehouse Facilities Maintenance Technician",
+   "description": "<p>About 1A Auto<br>\n1A Auto is a high growth e-commerce company and we pride ourselves on employing the best talent. Each team member brings a unique skill set to the table and collectively have a tr",
+   "applyLink": "https://1aautoinc.clearcompany.com/careers/jobs/75a7c06a-dd2a-55c1-ddef-16568e0590dd/apply",
+   "canSelfSchedule": false,
+   "location": "Olathe KS",
+   "departmentName": "Kansas Fulfillment Center",
+   "locations": [
+    {
+     "city": "Olathe",
+     "subdivision": "KS",
+     "country": "US",
+     "isNationwide": false,
+     "isStatewide": false
+    }
+   ],
+   "customFieldAnswers": []
+  }
+ ],
+ "currentPageIndex": 0,
+ "totalCount": 11,
+ "currentPageCount": 11
+}
