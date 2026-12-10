@@ -1,4 +1,4 @@
-"""Scopes of a role from the places the posting names (jobcrawl.geo.geo.resolve).
+"""Scopes of a role from the places the posting names (jobcrawl.geo.geo.resolve); the FIRST place named decides, the others count for nothing.
 
 The profile lists its scopes from the narrowest to the widest (aerospace: bavaria, germany, europe, worldwide). A place matches
 a scope by its rule: {"any": true}, {"continent": "EU"}, {"country": "DE"} or {"country": "DE", "admin1": "Bavaria"} (admin1 is
@@ -25,6 +25,7 @@ def scope_ids(places, scopes):
     """Scope ids of a role, in profile order. places: the 'places' list of geo.resolve() (dicts with country, state, continent)."""
     if not places:
         return [s['id'] for s in scopes if s['match'].get('any')]
+    places = places[:1]   # a role counts for the first place it names (owner 2026-12-10); the others are additional places
     first = None
     for i, s in enumerate(scopes):
         if any(place_matches(p, s['match']) for p in places):

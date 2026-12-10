@@ -156,7 +156,7 @@ export function nextRetry(tries, now = Date.now()) {
   return now + RETRY_DAYS[Math.min(tries - 1, RETRY_DAYS.length - 1)] * 864e5;
 }
 
-function loadHistory(file) {
+export function loadHistory(file) {
   const map = new Map();
   if (!existsSync(file)) return map;
   const lines = readFileSync(file, 'utf8').split(/\r?\n/);

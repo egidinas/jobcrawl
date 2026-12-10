@@ -77,12 +77,14 @@ SITES = {
     'Manassas, VA -  Fab 6': ([('Manassas', 'Virginia', 'US')], 'Manassas, Virginia', 'United States'),
     # unchanged: two real places stay two places
     'Munich, Germany - Berlin': ([('Munich', 'Bavaria', 'DE'), ('Berlin', 'Berlin', 'DE')], 'Munich, Bavaria +1', 'Munich & Bavaria'),
-    # any real place in Bavaria -> Munich & Bavaria; else any in Germany -> Germany (Other); else the first-named place (policy 1 Dec)
-    'Penang, Malaysia; Munich, Germany': ([('Penang', '', 'MY'), ('Munich', 'Bavaria', 'DE')], 'Penang, Malaysia +1', 'Munich & Bavaria'),
+    # the FIRST-named place decides (owner 2026-12-10, replacing the 1 Dec "any place in Bavaria" rule); the others are additional places
+    'Penang, Malaysia; Munich, Germany': ([('Penang', '', 'MY'), ('Munich', 'Bavaria', 'DE')], 'Penang, Malaysia +1', 'Japan & Asia-Pacific'),
     'Berlin, Germany; Penang, Malaysia': ([('Berlin', 'Berlin', 'DE'), ('Penang', '', 'MY')], 'Berlin +1', 'Germany (Other)'),
-    'Köln, / München, / Berlin, / Hamburg, / Bonn': (None, None, 'Munich & Bavaria'),
-    'Paris | London | Munich | Stockholm HQ': (None, None, 'Munich & Bavaria'),
-    'Zürich | Berlin': (None, None, 'Germany (Other)'),
+    'Köln, / München, / Berlin, / Hamburg, / Bonn': (None, None, 'Germany (Other)'),
+    'Paris | London | Munich | Stockholm HQ': (None, None, 'Europe'),
+    'Munich | Paris | London': (None, None, 'Munich & Bavaria'),
+    'Zürich | Berlin': (None, None, 'Europe'),
+    'Berlin | Zürich': (None, None, 'Germany (Other)'),
     'Paris | Tokyo': (None, None, 'Europe'),
     'Tokyo | Paris': (None, None, 'Japan & Asia-Pacific'),
     'USA - New York - Malta': (None, None, 'United States'),
@@ -106,7 +108,7 @@ class SiteCodesAndPrimaryRegionTest(unittest.TestCase):
                 self.assertEqual(geo.display(g), label, text)
             self.assertEqual(geo.region_of(g), region, text)
 
-    def test_second_place_still_counts_in_the_scopes(self):
+    def test_second_place_counts_for_nothing(self):
         g = geo.resolve('Paris | Tokyo')
         self.assertEqual(geo.region_of(g), 'Europe')
         # a site of a place is no place: "Grande" must not pull Penang into a German region or scope
