@@ -90,7 +90,7 @@ The first place named wins; others become `additional_places`.
 
 ## Measured (NUC data, 2026-12-10)
 
-Feed roles without a place: 7,895 (of 101,189). After rungs 2, 3, 5 (page reads about half done): page 1,887, text 976, inferred 357, residual 4,675 (1,477 of them an unknown raw name awaiting its page read). Text rung on 20,000 held-out roles with a stated city: 38 % recall, anchor 86 %, title 83 %, own site 89 % city right. Inference (leave-one-out): 20.8 % of roles, 81.8 % city right, 93.1 % country right. Workday detail reads: 410 of 411 gave places.
+Feed roles without a place: 7,930. Full backfill: 7,555 pages read, 5,049 placed, 221 failed, 3,755 queued; Workday detail 1,985 of 2,013. After rungs 2, 3, 5: page 2,941, text 738, inferred 292, residual 3,959 (1,848 of them an unknown raw name, kept). Text rung on 20,000 held-out roles with a stated city: 38 % recall, anchor 86 %, title 83 %, own site 89 % city right. Inference (leave-one-out): 20.8 % of roles, 81.8 % city right, 93.1 % country right. Workday detail reads: 410 of 411 gave places.
 
 ## Rung 4: the decision model (proposal only)
 
