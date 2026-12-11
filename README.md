@@ -274,7 +274,7 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | `talentlink` | `/syndicated/`, `/apply-app/` (+2) |  |
 | `dover_slug` | `.[a-z0-9]{2,4}` |  |
 | `jobylon_embed` | set by the entry (`slug` or `careers_url`) |  |
-| `recman` | set by the entry (`slug` or `careers_url`) |  |
+| `recman` | `/(?:register.php or sign-up)(?:/ or $)` |  |
 | `yobber` | set by the entry (`slug` or `careers_url`) |  |
 | `verismo` | set by the entry (`slug` or `careers_url`) |  |
 | `ripplehire` | `([a-z0-9][a-z0-9-]*).ripplehire.com`, `[A-Za-z0-9]{8,64}` |  |

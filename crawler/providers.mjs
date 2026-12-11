@@ -2089,11 +2089,23 @@ export const providers = {
   // Space (I010/2575) on 2026-11-07. slug = the main URL as embedded (rmpage/rmjob parameters are dropped).
   reachmee: {
     detect: (u) => {
+      const attract = String(u).match(/^https?:\/\/([a-z0-9-]+\.attract\.reachmee\.com)(?:[/:?#]|$)/i);
+      if (attract) return attract[1].toLowerCase();   // Attract board host; fetch() resolves its embedded ext link
       const m = String(u).match(/https?:\/\/web\d+\.reachmee\.com\/ext\/I\d+\/\d+\/main\?[^"'<>\s]*validator=[^"'<>\s&]+[^"'<>\s]*/i);
       return m ? m[0].replace(/&amp;|&#0?38;/g, '&').replace(/&rm(page|job)=[^&]*/g, '') : null;
     },
     async fetch(slug) {
-      const u = new URL(String(slug).replace(/&amp;/g, '&'));
+      let target = slug;
+      const host = String(slug).replace(/^https?:\/\//i, '').split('/')[0];
+      if (/\.attract\.reachmee\.com$/i.test(host)) {
+        // An Attract board's /jobs page embeds the tenant's ext profile link (webNNN…/ext/I…/…/profile?site=…&validator=…);
+        // the same validator serves /main, which is the list page the parser below reads.
+        const board = await get(`https://${host}/jobs`, { json: false, timeoutMs: 25000 });
+        const m = board.match(/https?:\/\/web\d+\.reachmee\.com\/ext\/I\d+\/\d+\/(?:profile|main)\?[^"'<>\s]+/i);
+        if (!m) throw new Error(`reachmee: no ext jobs link on https://${host}/jobs (markup drift?)`);
+        target = m[0].replace(/&amp;|&#0?38;/g, '&').replace(/\/(?:profile|main)\?/, '/main?');
+      }
+      const u = new URL(String(target).replace(/&amp;/g, '&'));
       if (!/^web\d+\.reachmee\.com$/i.test(u.hostname) || !/\/ext\/I\d+\/\d+\/main$/i.test(u.pathname) || !u.searchParams.get('validator')) throw new Error(`reachmee: bad slug "${slug}"`);
       u.searchParams.delete('rmpage'); u.searchParams.delete('rmjob');
       const html = await get(u.href, { json: false, timeoutMs: 25000 });
