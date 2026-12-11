@@ -119,6 +119,43 @@ def load_jobcrawl(con, path, boards_path, fetched_at):
             'boards_skipped_no_confirmation': boards_skipped}
 
 
+def _explicit_select(cols):
+    """Named-column projection for Loader B: every canonical column selected explicitly
+    (NULL when the slice lacks it), numeric/boolean/timestamp columns cast in SQL.
+    nuts_code/enrichment are always NULL here (enrichment is ours to set later)."""
+    parts = []
+    for c in COLUMNS:
+        if c in ('nuts_code', 'enrichment') or c not in cols:
+            parts.append(f"NULL AS {c}")
+        elif c in ('lat', 'lon', 'salary_min', 'salary_max'):
+            parts.append(f"try_cast({c} AS DOUBLE) AS {c}")
+        elif c == 'experience':
+            parts.append(f"try_cast({c} AS INTEGER) AS {c}")
+        elif c == 'is_remote':
+            parts.append(f"try_cast({c} AS BOOLEAN) AS {c}")
+        elif c in ('posted_at', 'source_created_at', 'source_updated_at', 'fetched_at', 'application_deadline'):
+            parts.append(f"try_cast({c} AS TIMESTAMPTZ) AS {c}")
+        else:
+            parts.append(c)
+    return ', '.join(parts)
+
+
+def _normalize_stapply_row(r):
+    """Python-side normalization after the SQL casts: datetimes to ISO strings, JSON-encoded
+    structured columns parsed back to objects (Stapply slices may carry them as VARCHAR JSON)."""
+    from datetime import datetime as _dt
+    for k, v in list(r.items()):
+        if isinstance(v, _dt):
+            r[k] = v.isoformat()
+        elif k in ('locations', 'compensation_components', 'workload_percentages',
+                   'education_requirements', 'skill_requirements', 'raw') and isinstance(v, str) and v.strip():
+            try:
+                r[k] = json.loads(v)
+            except Exception:
+                pass
+    return r
+
+
 def load_stapply(con, source, exclude_domains, fetched_at):
     files = [source] if isinstance(source, str) else list(source)
     rows_all = []
@@ -144,11 +181,11 @@ def load_stapply(con, source, exclude_domains, fetched_at):
             for col in ('url', 'apply_url', 'company_website'):
                 if col in cols:
                     where += f" AND NOT contains(lower(coalesce({col}, '')), '{d.replace(chr(39), chr(39)*2)}')"
-        q = f"SELECT * FROM read_parquet(?, union_by_name=true) WHERE {where}"
+        q = f"SELECT {_explicit_select(cols)} FROM read_parquet(?, union_by_name=true) WHERE {where}"
         cur = con.execute(q, [src])
         names = [d[0] for d in cur.description]
         for tup in cur.fetchall():
-            rows_all.append(dict(zip(names, tup)))
+            rows_all.append(_normalize_stapply_row(dict(zip(names, tup))))
     rows = []
     for r in rows_all:
         row = empty_row()
