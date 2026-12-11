@@ -1,0 +1,2 @@
+# pipeline/unify_canonical_jobs.py — DuckDB warehouse runner (CanonicalJob v1 unification).
+duckdb>=1.0
