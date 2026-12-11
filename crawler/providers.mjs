@@ -536,7 +536,9 @@ export const providers = {
   ashby: {
     detect: (u) => u.match(/jobs\.ashbyhq\.com\/([\w.%-]+)/)?.[1],
     async fetch(slug) {
-      const d = await get(`https://api.ashbyhq.com/posting-api/job-board/${slug}`);
+      const boardUrl = new URL(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`);
+      boardUrl.searchParams.set('includeCompensation', 'true');   // without it the compensation block is absent on many boards
+      const d = await get(boardUrl.href);
       return d.jobs
         .filter((j) => j.isListed !== false)
         .map((j) => ({
@@ -546,7 +548,7 @@ export const providers = {
           department: j.department ?? j.team ?? '',
           postedAt: j.publishedAt,
           description: j.descriptionPlain ?? plain(j.descriptionHtml),
-          compensation: j.compensation?.compensationTierSummary ?? '',
+          compensation: j.compensation?.compensationTierSummary || j.compensation?.scrapeableCompensationSalarySummary || '',
           meta: metaOf({ departments: [j.department], teams: [j.team], employment: j.employmentType, workplace: j.workplaceType, remote: j.isRemote, region: j.address?.postalAddress?.addressRegion, country: j.address?.postalAddress?.addressCountry }),
         }));
     },
@@ -1573,6 +1575,8 @@ export const providers = {
       if (/careers\.vatvalve\.com/i.test(u)) return 'careers.vatvalve.com';
       if (/jobs\.webasto\.com/i.test(u)) return 'jobs.webasto.com';
       if (/jobs\.bmwgroup\.com/i.test(u)) return 'jobs.bmwgroup.com';
+      const sap = u.match(/^https?:\/\/([a-z0-9-]+\.jobs\.hr\.cloud\.sap)(?:[/:?#]|$)/i);
+      if (sap) return sap[1];   // SAP SuccessFactors cloud hosting: anchored tenant subdomain (bare jobs.hr.cloud.sap is not a board)
       const rmk = u.match(/^https?:\/\/([\w.-]+)\/(?:[\w-]+\/)?job\/[^/]+\/\d{7,}\/?(?:[?#].*)?$/i);
       if (rmk && !/\.(?:greenhouse|lever|ashbyhq|workable)\./i.test(rmk[1])) return rmk[1];
       const m = u.match(/https?:\/\/([^/]+)\/(?:tile-search-results|careers|jobsearch|search)\/?/i);
@@ -1913,9 +1917,10 @@ export const providers = {
       }
       const out = [];
       const seen = new Set();
-      for (let offset = 0; offset <= 400; offset += 200) {
-        // entry.oracle_keyword: the site's own keyword search (title, place), for one country or site of a large tenant whose full list
-        // runs past the 600 rows read here (Honeywell Aerospace: 854 rows, the Brno ones are a keyword away)
+      // Finite ceiling: offset steps of 200 up to 5000 (26 pages); the walk also stops on an empty or short page or at the stated total.
+      for (let offset = 0; offset <= 5000; offset += 200) {
+        // entry.oracle_keyword: the site's own keyword search (title, place), for one country or site of a large tenant (Honeywell
+        // Aerospace: 854 rows, the Brno ones are a keyword away)
         const kw = entry.oracle_keyword ? `,keyword=${encodeURIComponent(String(entry.oracle_keyword)).replace(/,/g, '%2C')}` : '';
         const finder = `findReqs;siteNumber=${site},limit=200,offset=${offset}${kw}`;
         const url = `${origin.replace(/\/+$/, '')}/hcmRestApi/resources/latest/recruitingCEJobRequisitions?finder=${finder}&expand=requisitionList`;
@@ -1941,6 +1946,8 @@ export const providers = {
           });
         }
         if (reqs.length < 200) break;
+        const totalJobs = Number(json.items?.[0]?.TotalJobsCount);
+        if (Number.isFinite(totalJobs) && totalJobs > 0 && seen.size >= totalJobs) break;
         await new Promise((r) => setTimeout(r, 200));
       }
       return out;
