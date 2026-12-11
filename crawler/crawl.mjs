@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
+import { normalizeJob } from './canonical.mjs';
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
 import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation,
@@ -609,7 +610,13 @@ async function scan() {
     const t0 = Date.now();
     try {
       const fetchPromise = OWN?.has(entry) ? ownMod.ownRead(entry, { timeoutMs: ms }) : providers[r.provider].fetch(r.slug, entry);
-      const jobs = await Promise.race([fetchPromise, timeoutPromise]);
+      const fetched = await Promise.race([fetchPromise, timeoutPromise]);
+      const fetchedAt = new Date().toISOString();
+      let loggedIdError = false;
+      const logger = { error: (o) => { if (!loggedIdError) { loggedIdError = true; console.error(o); } } };
+      const jobs = (Array.isArray(fetched) ? fetched : []).map((job) => { try { return normalizeJob(job, { atsType: r.provider, company: entry.name, boardUrl: entry.careers_url, fetchedAt, logger }); } catch { return job; } });
+      if (fetched?.incomplete !== undefined) jobs.incomplete = fetched.incomplete;
+      if (fetched?.emptyOk !== undefined) jobs.emptyOk = fetched.emptyOk;
       breaker.record(r.provider, bhost, true);
       return { entry, r, jobs, ms: Date.now() - t0, budget_ms: ms };
     } catch (e) {

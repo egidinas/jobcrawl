@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/egidinas/jobcrawl/schemas/canonical-job.v1.schema.json",
+  "title": "CanonicalJob v1 (job.canonical)",
+  "description": "Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (42-field Stapply-aligned contract + isolated P15 enrichment namespace, all enrichment fields null at crawl time).",
+  "type": "object",
+  "required": ["global_id", "ats_type", "ats_id", "uuid", "url", "title", "company"],
+  "additionalProperties": false,
+  "properties": {
+    "global_id": { "type": ["string", "null"], "description": "Computed always: {ats_type}:{ats_id}, or {ats_type}:{board}:{ats_id} for board-scoped providers, or UUIDv4 fallback segment when ats_id is invalid. Case-preserved." },
+    "uuid": { "type": ["string", "null"], "const": null, "description": "Always null at crawl time; warehouse assigns UUIDv7 at first seen." },
+    "url": { "type": "string" },
+    "title": { "type": "string" },
+    "company": { "type": "string" },
+    "ats_type": { "type": "string" },
+    "ats_id": { "type": ["string", "null"] },
+    "location": { "type": ["string", "null"] },
+    "nuts_code": { "type": ["string", "null"] },
+    "country_iso": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$" },
+    "region": { "type": ["string", "null"], "enum": ["Europe", "North America", "South America", "Asia", "Africa", "Oceania", "Antarctica", null] },
+    "lat": { "type": ["number", "null"] },
+    "lon": { "type": ["number", "null"] },
+    "is_remote": { "type": ["boolean", "null"], "description": "true only from explicit ATS flag or title remote marker (inferIsRemoteFromTitle); null otherwise, never inferred false." },
+    "workplace_type": { "type": ["string", "null"], "enum": ["onsite", "hybrid", "remote", "onsite_or_remote", null] },
+    "locations": {
+      "type": ["array", "null"],
+      "items": { "type": "object", "additionalProperties": false, "required": ["label"], "properties": {
+        "label": { "type": "string" }, "city": { "type": ["string", "null"] }, "region": { "type": ["string", "null"] },
+        "country_iso": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$" }, "is_primary": { "type": ["boolean", "null"] } } }
+    },
+    "salary_currency": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+    "salary_period": { "type": ["string", "null"], "enum": ["HOUR", "DAY", "WEEK", "MONTH", "YEAR", null] },
+    "salary_summary": { "type": ["string", "null"] },
+    "salary_min": { "type": ["number", "null"] },
+    "salary_max": { "type": ["number", "null"] },
+    "compensation_components": {
+      "type": ["array", "null"],
+      "items": { "type": "object", "additionalProperties": false, "properties": {
+        "kind": { "type": "string" }, "source_label": { "type": ["string", "null"] },
+        "unit": { "enum": ["money", "percent", "shares"] }, "currency": { "type": ["string", "null"] },
+        "period": { "type": ["string", "null"], "enum": ["HOUR", "DAY", "WEEK", "MONTH", "YEAR", null] },
+        "minimum": { "type": ["number", "null"] }, "maximum": { "type": ["number", "null"] },
+        "tier": { "type": ["string", "null"] }, "summary": { "type": ["string", "null"] } } }
+    },
+    "experience": { "type": ["integer", "null"], "minimum": 0 },
+    "employment_type": { "type": ["string", "null"], "enum": ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN", "TEMPORARY", null] },
+    "commitment": { "type": ["string", "null"] },
+    "workload_percentages": { "type": ["object", "null"], "additionalProperties": false, "properties": {
+      "values": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 100 } },
+      "minimum": { "type": "number", "minimum": 0, "maximum": 100 }, "maximum": { "type": "number", "minimum": 0, "maximum": 100 } } },
+    "department": { "type": ["string", "null"] },
+    "team": { "type": ["string", "null"] },
+    "job_category": { "type": ["string", "null"] },
+    "engagement_type": { "type": ["string", "null"], "enum": ["permanent", "fixed_term", "independent_contractor", "temporary", "apprenticeship", "internship", null] },
+    "requisition_id": { "type": ["string", "null"] },
+    "apply_url": { "type": ["string", "null"], "description": "Set only when distinct from url." },
+    "company_website": { "type": ["string", "null"], "format": "uri" },
+    "education_requirements": { "type": ["array", "null"], "items": { "$ref": "#/$defs/requirement" } },
+    "skill_requirements": { "type": ["array", "null"], "items": { "$ref": "#/$defs/requirement" } },
+    "description": { "type": ["string", "null"], "maxLength": 10240 },
+    "posted_at": { "type": ["string", "null"], "format": "date-time" },
+    "source_created_at": { "type": ["string", "null"] },
+    "source_updated_at": { "type": ["string", "null"] },
+    "fetched_at": { "type": ["string", "null"], "format": "date-time" },
+    "is_stale": { "type": ["boolean", "null"], "const": null, "description": "Always null at crawl time; the publisher sets it." },
+    "application_deadline": { "type": ["string", "null"], "description": "Explicit source deadline only; date-only preserved verbatim, datetimes normalized to UTC Z. Never inferred from posted_at." },
+    "language": { "type": ["string", "null"], "pattern": "^[a-z]{2}$" },
+    "raw": { "type": ["object", "null"], "description": "Residual provider meta keys not consumed by canonical fields; JSON serialized <= 5120 bytes." },
+    "enrichment": { "$ref": "#/$defs/enrichment" }
+  },
+  "$defs": {
+    "requirement": { "type": "object", "additionalProperties": false, "required": ["label", "requirement"], "properties": {
+      "label": { "type": "string" },
+      "requirement": { "enum": ["required", "preferred", "optional", "unspecified"] } } },
+    "enrichment": {
+      "type": "object", "additionalProperties": false,
+      "description": "Isolated P15/atlas_v3 namespace; every field null at crawl time.",
+      "properties": {
+        "employer_scope": { "type": ["string", "null"], "enum": ["core", "adjacent", "periphery", "out", null] },
+        "posting_scope": { "type": ["string", "null"], "enum": ["core", "adjacent", "periphery", "out", null] },
+        "board": { "type": ["string", "null"], "enum": ["in", "near", "out", null] },
+        "fn": { "type": ["string", "null"] }, "f2": { "type": ["string", "null"] }, "lv": { "type": ["string", "null"] },
+        "isco_08": { "type": ["string", "null"] }, "nace_rev21": { "type": ["string", "null"] }, "sen_band": { "type": ["string", "null"] },
+        "clearance": { "type": ["array", "null"], "items": { "type": "string" } },
+        "skill_grounding": { "type": ["array", "null"], "items": { "type": "object", "additionalProperties": false, "properties": {
+          "label": { "type": "string" }, "esco_uri": { "type": ["string", "null"] },
+          "requirement": { "enum": ["required", "preferred", "optional", "unspecified"] },
+          "tier_basis": { "type": ["string", "null"] }, "evidence_span": { "type": ["string", "null"] },
+          "match_score": { "type": ["number", "null"] } } } },
+        "rejected_candidates": { "type": ["array", "null"], "items": { "type": "object", "additionalProperties": false, "properties": {
+          "label": { "type": "string" }, "candidate_uri": { "type": ["string", "null"] }, "reason": { "type": "string" } } } }
+      }
+    }
+  }
+}
