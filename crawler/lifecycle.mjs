@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { CAPPED_COUNTS } from './resilience.mjs';
+import { reconcileRetirement } from './telemetry.mjs';
 
 export const LIFECYCLE_VERSION = 'lifecycle_obs_v1';
 const PRUNE_MISSES = 6, PRUNE_DAYS = 60;
@@ -87,9 +88,12 @@ export function openLifecycle(dataDir, { mode = lifecycleMode(), now = () => new
       // suspect (misses still recorded, flagged): the deriver decides how many suspect fetches in a row count (resilience.mjs GUARD)
       const prior = byBoard.get(board) ?? new Set();
       let keptPrior = 0; for (const u of prior) if (set.has(u)) keptPrior++;
-      const suspect = complete && prior.size > 5 && keptPrior < 0.5 * prior.size && !emptyOk;
+      // T-A2 reconciliation (telemetry.mjs): same thresholds as before (baseline > 5,
+      // kept < 50%, confirmed-empty exempt), now named so a hold is explicit on the line.
+      const rec = reconcileRetirement({ priorSize: prior.size, keptPrior, confirmedEmpty: emptyOk });
+      const suspect = complete && rec.hold;
       const { ts, fetch_id } = fetchLine(board, meta, cls, set.size, complete,
-        { ...(suspect ? { suspect: true, prior: prior.size, kept: keptPrior } : {}), ...(capped ? { capped: n } : {}) });
+        { ...(suspect ? { suspect: true, prior: prior.size, kept: keptPrior, hold_reason: rec.reason, retention_ratio: rec.retentionRatio } : {}), ...(capped ? { capped: n } : {}) });
       const day = ts.slice(0, 10);
       for (const u of set) {
         const s = urls[u];
