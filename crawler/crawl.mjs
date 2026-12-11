@@ -24,6 +24,7 @@ import { installRawCapture, rawCaptureSummary } from './rawcapture.mjs';
 import { setEuresRateFile, setEuresLane } from './providers-eures.mjs';
 import { classifyError, makeBreaker, hostOf, breakerHostOf, livenessGuard, isCappedAnswer } from './resilience.mjs';
 import { openLifecycle } from './lifecycle.mjs';
+import { buildTelemetryRecord, inactiveReasonForOutcome, telemetryLine } from './telemetry.mjs';
 import { configurePolicy, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled, interleaveByProvider } from './policy.mjs';
 import { openAdmissions, degraded, oneLine } from './admission.mjs';
 
@@ -1115,6 +1116,21 @@ async function scan() {
     console.log(`triage: ${Object.entries(byCls).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ')}${top.length ? ` | by provider: ${top.join(', ')}` : ''}`);
     const out = opt('triage-out') ?? (flag('dry-run') ? '' : pathResolve(OUT_DIR, 'logs', 'crawl-triage.jsonl'));
     if (out && triageRows.length) { mkdirSync(pathResolve(out, '..'), { recursive: true }); try { if (statSync(out).size > 20e6) renameSync(out, `${out}.1`); } catch { /* none yet */ } appendFileSync(out, triageRows.map((t) => JSON.stringify(t)).join('\n') + '\n'); }
+    // T-A1 (oss intake): per-board yield telemetry next to the triage log (additive file;
+    // at this layer found == parsed, net_new is not exposed per board yet so yield is null).
+    if (out && triageRows.length) {
+      try {
+        const telOut = pathResolve(out, '..', 'crawl-telemetry.jsonl');
+        const runId = (triageRows[0]?.ts ?? '').slice(0, 10);
+        const lines = triageRows.map((t) => telemetryLine(buildTelemetryRecord({
+          run_id: runId, run_started_at: t.ts ?? null, provider: t.provider, entry_name: t.board,
+          found: t.jobs ?? 0, parsed: t.jobs ?? 0, net_new: null, duration_ms: Number.isFinite(t.ms) ? t.ms : null,
+          stop_reason: t.cls === 'EMPTY_OK' ? 'empty_page' : t.cls === 'INCOMPLETE' ? 'fetch_error' : 'complete',
+          inactive_reason: inactiveReasonForOutcome({ cls: t.cls, code: t.code, detail: t.detail, found: t.jobs ?? 0, parsed: t.jobs ?? 0 }),
+        })));
+        appendFileSync(telOut, lines.join('\n') + '\n');
+      } catch { /* telemetry is observational: never fail a crawl over it */ }
+    }
     const b = breaker.finish();
     if (b.open.length) problems.unshift(`provider breaker open: ${b.open.map(([k, v]) => `${k} (${v.cls}${v.code ? ' ' + v.code : ''}, until cycle ${v.open_until})`).join(', ')}${b.skipped ? `; skipped this cycle: ${b.skipped}` : ''}`);
   }
