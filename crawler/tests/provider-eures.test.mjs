@@ -462,6 +462,42 @@ function stubEmployerBackend(pages) {
   return calls;
 }
 
+test('eures: employer mode stops early by design, so the verified lane walk does not flag it partial (but a unstable backend still does)', async (t) => {
+  t.after(() => mock.restoreAll());
+  const fill = (n, name) => Array.from({ length: n }, () => name);
+  // numberRecords 5563 (the fuzzy total), the exact employer is on page 1 only: page 2 is fuzzy and ends the walk
+  const pages = [[...fill(3, 'OHB'), ...fill(47, 'K2Trans OHG')], fill(50, 'Modehaus Jennerwein OHG'), fill(50, 'Other OHG')];
+  for (const options of [{ laneBatch: true }, { laneBudgetMs: 3600000 }, { laneBatch: true, laneBudgetMs: 3600000 }]) {
+    stubEmployerBackend(pages);
+    const jobs = await eures.fetch('employer:OHB|de', {}, options);
+    assert.equal(jobs.length, 3, JSON.stringify(options));
+    assert.equal(jobs.incomplete, undefined, 'an employer walk that ended on the first page without the employer is complete');
+    assert.equal(jobs.numberRecords, 5563, 'the fuzzy total is still recorded for the lane');
+    mock.restoreAll();
+  }
+  // keyword mode with the same shape stays partial (the existing guard is unchanged)
+  mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    if (String(url) === LABELS) return json({});
+    const body = JSON.parse(init.body);
+    const base = fixture('eures-search.json').jvs[0];
+    const jvs = body.page === 1 ? Array.from({ length: 50 }, (_, i) => ({ ...base, id: `k${i}` })) : [];
+    return json({ numberRecords: 5563, jvs, facets: {} });
+  });
+  const kw = await eures.fetch('microwave|de', {}, { laneBudgetMs: 3600000 });
+  assert.ok(kw.incomplete, 'keyword mode: 50 of 5563 is a partial walk');
+  mock.restoreAll();
+  // employer mode with a backend that changes its total between pages is still unstable -> partial
+  mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    if (String(url) === LABELS) return json({});
+    const body = JSON.parse(init.body);
+    const base = fixture('eures-search.json').jvs[0];
+    const jvs = Array.from({ length: 50 }, (_, i) => ({ ...base, id: `u${body.page}-${i}`, employer: { ...base.employer, name: 'OHB' } }));
+    return json({ numberRecords: body.page === 1 ? 5563 : 5000, jvs, facets: {} });
+  });
+  const unstable = await eures.fetch('employer:OHB|de', { max_jobs: 120 }, { laneBudgetMs: 3600000 });
+  assert.ok(unstable.incomplete, 'employer mode: a total that moves between pages is flagged');
+});
+
 test('eures: fetch in employer mode sends EMPLOYER + BEST_MATCH, keeps only the searched employer and stops at the first page without it', async (t) => {
   t.after(() => mock.restoreAll());
   const fill = (n, name) => Array.from({ length: n }, () => name);

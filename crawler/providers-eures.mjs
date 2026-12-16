@@ -568,7 +568,7 @@ export const eures = {
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
     // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
-    else if (verifyWalk && (unstable || capped || !Number.isFinite(total) || seen.size !== total)) {
+    else if (verifyWalk && (unstable || !Number.isFinite(total) || (mode !== 'EMPLOYER' && (capped || seen.size !== total)))) {
       Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'capped or unverified EURES coverage' }, enumerable: false });
     }
     else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {
