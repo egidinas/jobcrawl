@@ -68,11 +68,12 @@ test('ranking: an ATS embed outranks the page\'s own job cards; a slugless platf
   const { candidates } = detectOffline({ url: cards.url, html });
   assert.equal(best(candidates).provider, 'greenhouse');
   assert.ok(candidates.some((c) => c.kind === 'generic'), 'the generic proposal is still listed');
-  // reachmee's new "attract" UI: the vendor host is named, but no slug the reader can use
+  // reachmee's new "attract" UI: the Attract host is the board slug, and the provider's fetch() resolves the tenant's ext link
+  // from that host's /jobs page (1798057); a bare vendor page with no tenant host is still reported, not answered
   const r = detectOffline({ url: 'https://acme.attract.reachmee.com/jobs/' });
   assert.equal(r.candidates[0].provider, 'reachmee');
-  assert.equal(r.candidates[0].slug, null);
-  assert.equal(best(r.candidates), null);
+  assert.equal(r.candidates[0].slug, 'acme.attract.reachmee.com');
+  assert.equal(best(r.candidates).provider, 'reachmee');
 });
 
 test('r2 tenant precedence: a markup-only hit does not take the page address over a link that names a tenant (personio vs jobylon)', () => {
