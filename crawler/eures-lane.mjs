@@ -20,8 +20,8 @@ import { lockIsActive } from './detail-backfill.mjs';
 
 const args = process.argv.slice(2);
 // --lane-budget honors --board-minutes without changing general crawl timeouts.
-const batchEsco = args.includes('--batch-esco');
-const laneBudget = args.includes('--lane-budget');
+const batchEsco = args.includes('--batch-esco') || process.env.EURES_BATCH_ESCO === '1';
+const laneBudget = args.includes('--lane-budget') || process.env.EURES_LANE_BUDGET === '1';
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const t0 = Date.now();
 const LOG = opt('log');
@@ -52,6 +52,7 @@ const boards = (cfg.tracked_companies ?? []).filter((c) => c.enabled !== false &
 const slugOf = (c) => c.slug ?? eures.detect(c.careers_url);
 const ageOf = (c) => { const a = readLaneAnswer(LANE, slugOf(c)); return a ? (Date.now() - Date.parse(a.at)) / 36e5 : Infinity; };
 const queue = boards.map((c) => ({ c, age: ageOf(c) })).filter((x) => x.age >= minAgeH).sort((a, b) => (a.age === b.age ? 0 : b.age > a.age ? 1 : -1));
+say(`options: lane-budget=${laneBudget}, batch-esco=${batchEsco}, board-minutes=${boardMinutes}`);
 say(`start: ${boards.length} EURES boards, ${queue.length} due (answer older than ${minAgeH} h or none; ${queue.filter((x) => x.age === Infinity).length} never answered), time limit ${minutes || 'none'} min, data ${DATA}`);
 
 let ok = 0, failed = 0, partial = 0, jobsTotal = 0;

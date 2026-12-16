@@ -527,7 +527,9 @@ export const eures = {
     let cut = false;   // the time budget ended the walk: a partial answer, of which crawl.mjs marks nothing gone
     // entryTimeoutMs caps general crawler entries at ten minutes. Only the
     // serial lane may explicitly supply a separate board walk budget.
-    const budget = Number.isFinite(laneBudgetMs) && laneBudgetMs > 0
+    const useLaneBudget = Number.isFinite(laneBudgetMs) && laneBudgetMs > 0;
+    const verifyWalk = laneBatch || useLaneBudget;
+    const budget = useLaneBudget
       ? laneBudgetMs : Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs;
     let total = Infinity, capped = false, unstable = false;
     for (let page = 1; out.length < cap; page++) {
@@ -546,11 +548,11 @@ export const eures = {
         out.push(laneBatch ? v : euresJob(v, labels));
         if (out.length >= cap) break;
       }
-      if (laneBatch && (!Number.isSafeInteger(d.numberRecords) || d.numberRecords < 0 ||
+      if (verifyWalk && (!Number.isSafeInteger(d.numberRecords) || d.numberRecords < 0 ||
           (page > 1 && total !== d.numberRecords) || fresh !== d.jvs.length)) unstable = true;
       total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
-      if (laneBatch && total > cap && Number.isFinite(total)) capped = true;
-      if (laneBatch && page * EURES_PAGE_SIZE >= EURES_MAX_JOBS) {
+      if (verifyWalk && total > cap && Number.isFinite(total)) capped = true;
+      if (verifyWalk && page * EURES_PAGE_SIZE >= EURES_MAX_JOBS) {
         if (seen.size < total) capped = true;
         break;
       }
@@ -566,7 +568,7 @@ export const eures = {
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
     // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
-    else if (laneBatch && (unstable || capped || !Number.isFinite(total) || seen.size !== total)) {
+    else if (verifyWalk && (unstable || capped || !Number.isFinite(total) || seen.size !== total)) {
       Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'capped or unverified EURES coverage' }, enumerable: false });
     }
     else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {

@@ -637,7 +637,9 @@ test('serial batch treats a shrinking API total as incomplete even when the new 
     return json({ numberRecords: page === 1 ? 106 : 103,
       jvs: Array.from({length:page === 3 ? 3 : 50}, (_,i) => ({id:page + '-' + i})) });
   });
-  const result = await eures.fetch('microwave|de', {}, {laneBatch:true});
-  assert.equal(result.length, 103);
-  assert.ok(result.incomplete);
+  for (const options of [{laneBatch:true}, {laneBudgetMs:3600000}]) {
+    const result = await eures.fetch('microwave|de', {}, options);
+    assert.equal(result.length, 103);
+    assert.ok(result.incomplete);
+  }
 });
