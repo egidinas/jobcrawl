@@ -35,7 +35,7 @@ export async function walk(region, boards, get = regionalPage) {
   }
 }
 
-async function main([flag, profileDir, data, region]) {
+async function main([flag, profileDir, data, region, period = "LAST_DAY"]) {
   if (flag !== '--live' || !profileDir || !data || !/^[a-z]{2}[a-z0-9]{3}$/.test(region))
     throw Error('usage: --live PROFILE DATA nuts3');
   const profile = loadProfile(profileDir);
@@ -57,11 +57,11 @@ async function main([flag, profileDir, data, region]) {
   tuning.minGapMs = Math.max(10000, tuning.minGapMs);
   configurePolicy(policyFromProfile(profile, null));
   installGuard();
-  console.log('LAST_DAY shadow', region, boards.length, 'previously active employers');
+  console.log(period, 'shadow', region, boards.length, 'previously active employers');
   try {
     console.log(JSON.stringify(await walk(region, boards, async (r, page) => {
       console.log(new Date().toISOString(), 'page', page);
-      return regionalPage(r, page);
+      return regionalPage(r, page, period);
     })));
   } finally { await policySettled(); }
 }

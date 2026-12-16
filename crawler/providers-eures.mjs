@@ -346,11 +346,12 @@ async function walkLabels(rows) {
 }
 
 // Regional shadow reads IDs and employers only. No ESCO or detail requests.
-export async function regionalPage(region, page) {
+export async function regionalPage(region, page, period = 'LAST_DAY') {
+  if (!['LAST_DAY', 'LAST_WEEK'].includes(period)) throw Error('unsupported period');
   if (!/^[a-z]{2}[a-z0-9]{3}$/.test(region) || !Number.isInteger(page) || page < 1 ||
       page > EURES_MAX_JOBS / EURES_PAGE_SIZE) throw Error('expected NUTS3 region and valid page');
   return api('/jv-searchengine/public/jv-search/search', searchBody({
-    codes: [region], page, extra: { publicationPeriod: 'LAST_DAY' },
+    codes: [region], page, extra: { publicationPeriod: period },
   }));
 }
 
@@ -526,7 +527,7 @@ export const eures = {
     let cut = false;   // the time budget ended the walk: a partial answer, of which crawl.mjs marks nothing gone
     const budget = laneBatch && Number.isFinite(laneBudgetMs) && laneBudgetMs > 0
       ? laneBudgetMs : Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs;
-    let total = Infinity, capped = false;
+    let total = Infinity, capped = false, unstable = false;
     for (let page = 1; out.length < cap; page++) {
       if (page > 1 && Date.now() - t0 > budget) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
       const d = await api('/jv-searchengine/public/jv-search/search', searchBody({ keyword, codes, page, extra, mode }));
@@ -543,6 +544,8 @@ export const eures = {
         out.push(laneBatch ? v : euresJob(v, labels));
         if (out.length >= cap) break;
       }
+      if (laneBatch && (!Number.isSafeInteger(d.numberRecords) || d.numberRecords < 0 ||
+          (page > 1 && total !== d.numberRecords) || fresh !== d.jvs.length)) unstable = true;
       total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
       if (laneBatch && total > cap && Number.isFinite(total)) capped = true;
       if (laneBatch && page * EURES_PAGE_SIZE >= EURES_MAX_JOBS) {
@@ -561,7 +564,7 @@ export const eures = {
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
     // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
-    else if (laneBatch && (capped || !Number.isFinite(total) || seen.size !== total)) {
+    else if (laneBatch && (unstable || capped || !Number.isFinite(total) || seen.size !== total)) {
       Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'capped or unverified EURES coverage' }, enumerable: false });
     }
     else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {
