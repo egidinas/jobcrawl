@@ -551,3 +551,93 @@ test('explicit serial budget crosses the normal ten-minute cap, then stops parti
   assert.equal(complete.length, 150);
   assert.equal(complete.incomplete, undefined);
 });
+
+test('lane batch preserves mapped rows and collapses repeated ESCO calls', async t => {
+  t.after(() => mock.restoreAll());
+  const labels = { 'http://data.europa.eu/esco/occupation/2ff73126-7aff-4233-9d9c-d8725e1c6822': 'Pipe welder' };
+  const calls = stubBackend(120, { labels });
+  const control = await eures.fetch('a|de');
+  calls.length = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.deepEqual(fast, control);
+  assert.equal(fast.numberRecords, 120);
+  assert.equal(fast.incomplete, undefined);
+  assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  assert.equal(calls.filter(c => c.url === SEARCH).length, 3);
+});
+
+for (const [total, expected, partial] of [[2000,2000,false],[2001,2000,true]]) {
+  test('lane batch checks coverage at ' + total, async t => {
+    t.after(() => mock.restoreAll());
+    const calls = stubBackend(total);
+    const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+    assert.equal(jobs.length, expected);
+    assert.equal(!!jobs.incomplete, partial);
+    assert.equal(calls.filter(c => c.url === SEARCH).length, 40);
+    assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  });
+}
+test('batch does not authorize misses after a repeated page', async t => {
+  t.after(() => mock.restoreAll());
+  stubBackend(200, { repeatPage: 2 });
+  const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.ok(jobs.incomplete);
+  assert.equal(jobs.length, 50);
+});
+
+test('199 ESCO codes across three pages resolve in one call without changing mapped jobs', async t => {
+  t.after(() => mock.restoreAll());
+  const codes = Array.from({length:199}, (_,i) => 'https://data.europa.eu/esco/occupation/' + i);
+  let lookups = 0;
+  mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (String(url) === LABELS) {
+      lookups++;
+      return json(Object.fromEntries(body.map(u => [u, 'label ' + u])));
+    }
+    const start = (body.page - 1) * 50;
+    return json({numberRecords:150, jvs:Array.from({length:50}, (_,i) =>
+      ({id:String(i + start + 1), jobCategoriesCodes:[codes[i + start], codes[i + start + 49]]}))});
+  });
+  const control = await eures.fetch('a|de');
+  assert.equal(lookups, 3);
+  lookups = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch:true });
+  assert.deepEqual(fast, control);
+  assert.equal(lookups, 1);
+});
+
+test('106-row microwave-shaped replay preserves each ID and complete lane round trip', async t => {
+  t.after(() => mock.restoreAll());
+  const calls = stubBackend(106);
+  const control = await eures.fetch('microwave|de');
+  calls.length = 0;
+  const jobs = await eures.fetch('microwave|de', {}, { laneBatch: true, laneBudgetMs: 3600000 });
+  assert.equal(jobs.numberRecords, 106);
+  assert.equal(jobs.incomplete, undefined);
+  assert.deepEqual(jobs, control);
+  assert.equal(calls.filter(c => c.url === SEARCH).length, 3);
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { writeLaneAnswer, setEuresLane } = await import('../providers-eures.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'eures-batch-'));
+  t.after(() => { setEuresLane(null); rmSync(dir, {recursive:true, force:true}); });
+  writeLaneAnswer(dir, 'microwave|de', { at: new Date().toISOString(), jobs, incomplete: !!jobs.incomplete });
+  setEuresLane(dir);
+  const count = calls.length;
+  assert.deepEqual(await eures.fetch('microwave|de'), control);
+  assert.equal(calls.length, count);
+});
+
+test('serial batch treats a shrinking API total as incomplete even when the new count matches', async t => {
+  t.after(() => mock.restoreAll());
+  mock.method(globalThis, 'fetch', async (_, init) => {
+    const {page} = JSON.parse(init.body);
+    return json({ numberRecords: page === 1 ? 106 : 103,
+      jvs: Array.from({length:page === 3 ? 3 : 50}, (_,i) => ({id:page + '-' + i})) });
+  });
+  const result = await eures.fetch('microwave|de', {}, {laneBatch:true});
+  assert.equal(result.length, 103);
+  assert.ok(result.incomplete);
+});

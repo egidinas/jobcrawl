@@ -20,6 +20,7 @@ import { lockIsActive } from './detail-backfill.mjs';
 
 const args = process.argv.slice(2);
 // --lane-budget honors --board-minutes without changing general crawl timeouts.
+const batchEsco = args.includes('--batch-esco');
 const laneBudget = args.includes('--lane-budget');
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const t0 = Date.now();
@@ -60,7 +61,7 @@ for (const { c, age } of queue) {
   if (!slug) { failed++; say(`FAIL ${c.name}: no EURES slug`); continue; }
   const b0 = Date.now();
   try {
-    const jobs = await eures.fetch(slug, { ...c, timeout_ms: Math.max(entryTimeoutMs(c), boardMinutes * 60000) }, { laneBudgetMs: laneBudget ? boardMinutes * 60000 : 0 });
+    const jobs = await eures.fetch(slug, { ...c, timeout_ms: Math.max(entryTimeoutMs(c), boardMinutes * 60000) }, { laneBatch: batchEsco, laneBudgetMs: laneBudget ? boardMinutes * 60000 : 0 });
     const cut = !!jobs.incomplete;
     writeLaneAnswer(LANE, slug, { name: c.name, slug, at: new Date().toISOString(), n: jobs.length, incomplete: cut, number_records: jobs.numberRecords ?? null, note: jobs.incomplete?.note ?? '', jobs: [...jobs] });
     ok++; jobsTotal += jobs.length; if (cut) partial++;
