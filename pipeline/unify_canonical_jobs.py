@@ -58,6 +58,33 @@ KEYWORDS = ('aerospace', 'defense', 'defence', 'satellite', 'lasercom', 'laser c
             'robotics', 'photonics')
 
 
+# enrichment contract (jobcrawl crawler/canonical.mjs at 1491b27): 12 keys, all null at crawl time except `clearance`,
+# which is string[] | null when the source states one. A crawl-time record therefore carries a NON-NULL struct whose
+# P15 fields are all null, so "needs P15 enrichment" is "NULL, or every non-clearance field null", not just IS NULL.
+ENRICHMENT_KEYS = ('employer_scope', 'posting_scope', 'board', 'fn', 'f2', 'lv', 'isco_08', 'nace_rev21',
+                   'sen_band', 'clearance', 'skill_grounding', 'rejected_candidates')
+P15_FIELDS = tuple(k for k in ENRICHMENT_KEYS if k != 'clearance')
+
+
+def unenriched_sql(col='enrichment'):
+    return f"({col} IS NULL OR (" + ' AND '.join(f"{col}.{k} IS NULL" for k in P15_FIELDS) + "))"
+
+
+def normalize_enrichment(e):
+    """Dict with exactly the 12 contract keys; legacy string clearance (pre-1491b27 records) becomes a one-item list."""
+    if not isinstance(e, dict):
+        return None
+    out = {k: e.get(k) for k in ENRICHMENT_KEYS}
+    c = out['clearance']
+    if isinstance(c, str):
+        out['clearance'] = [c.strip()] if c.strip() else None
+    elif isinstance(c, (list, tuple)):
+        out['clearance'] = [str(x).strip() for x in c if str(x).strip()] or None
+    elif c is not None:
+        out['clearance'] = None
+    return out
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
@@ -85,7 +112,7 @@ def canonical_from_jobcrawl(record, fetched_at):
             v = canon.get('raw')
             row[c] = json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
         elif c == 'enrichment':
-            row[c] = canon.get('enrichment')
+            row[c] = normalize_enrichment(canon.get('enrichment'))
         else:
             row[c] = canon.get(c)
     if not row['fetched_at']:
@@ -226,7 +253,7 @@ def record_run(con, source, started, rows_in, note=''):
 
 
 def export_p15_queue(con, path):
-    con.execute("COPY (SELECT * FROM canonical_jobs WHERE enrichment IS NULL) TO ? (FORMAT PARQUET)", [str(path)])
+    con.execute(f"COPY (SELECT * FROM canonical_jobs WHERE {unenriched_sql()}) TO ? (FORMAT PARQUET)", [str(path)])
     n = con.execute("SELECT count(*) FROM read_parquet(?)", [str(path)]).fetchone()[0]
     return {'path': str(path), 'rows': int(n), 'sha256': sha256_file(path)}
 
@@ -278,7 +305,7 @@ def main(argv=None):
     ap.add_argument('--jobcrawl-boards', help='JSON list of {name/company, jobs, empty_confirmed} board results (T-A2 guard telemetry)')
     ap.add_argument('--stapply-input', action='append', help='Parquet file/glob/URL (repeatable)')
     ap.add_argument('--exclude-domains', help='File with eval-holdout domains to exclude, one per line')
-    ap.add_argument('--export-p15-queue', help='Parquet path for enrichment IS NULL rows')
+    ap.add_argument('--export-p15-queue', help='Parquet path for rows still needing P15 enrichment (enrichment NULL or all P15 fields null)')
     ap.add_argument('--export-madenetwork', help='jobs.json path for the slim madenetwork export')
     ap.add_argument('--manifest-out', help='manifest.json path (default: <db>.manifest.json)')
     a = ap.parse_args(argv)

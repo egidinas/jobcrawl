@@ -119,9 +119,17 @@ WHEN MATCHED THEN UPDATE SET
   fetched_at = source.fetched_at,
   raw = source.raw,
   posted_at = COALESCE(source.posted_at, target.posted_at),
+  -- changed core text or nothing enriched yet: take the fresh crawl-time struct (keeps source-stated clearance);
+  -- otherwise keep the P15 enrichment
   enrichment = CASE
-    WHEN target.title IS DISTINCT FROM source.title THEN NULL
-    WHEN target.description IS DISTINCT FROM source.description AND source.description IS NOT NULL THEN NULL
+    WHEN target.title IS DISTINCT FROM source.title THEN source.enrichment
+    WHEN target.description IS DISTINCT FROM source.description AND source.description IS NOT NULL THEN source.enrichment
+    WHEN target.enrichment IS NULL
+      OR (target.enrichment.employer_scope IS NULL AND target.enrichment.posting_scope IS NULL AND target.enrichment.board IS NULL
+          AND target.enrichment.fn IS NULL AND target.enrichment.f2 IS NULL AND target.enrichment.lv IS NULL
+          AND target.enrichment.isco_08 IS NULL AND target.enrichment.nace_rev21 IS NULL AND target.enrichment.sen_band IS NULL
+          AND target.enrichment.skill_grounding IS NULL AND target.enrichment.rejected_candidates IS NULL)
+      THEN COALESCE(source.enrichment, target.enrichment)
     ELSE target.enrichment
   END
 WHEN NOT MATCHED THEN INSERT
@@ -140,4 +148,4 @@ WHEN NOT MATCHED THEN INSERT
    source.department, source.team, source.job_category, source.engagement_type, source.requisition_id,
    source.apply_url, source.company_website, source.education_requirements, source.skill_requirements,
    source.description, source.posted_at, source.source_created_at, source.source_updated_at,
-   source.fetched_at, source.is_stale, source.application_deadline, source.language, source.raw, NULL);
+   source.fetched_at, source.is_stale, source.application_deadline, source.language, source.raw, source.enrichment);

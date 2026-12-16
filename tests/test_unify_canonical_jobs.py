@@ -152,6 +152,55 @@ class UnifyCanonicalJobs(unittest.TestCase):
         self.assertEqual(rows, [('Embedded Engineer (updated)',)])
         self.assertEqual(self._query("SELECT count(*) FROM canonical_jobs")[0][0], 5)
 
+    def _enr(self, **over):
+        e = {k: None for k in U.ENRICHMENT_KEYS}
+        e.update(over)
+        return e
+
+    def test_crawl_time_enrichment_struct_is_queued_and_clearance_is_string_array(self):
+        # canonical.mjs at 1491b27: non-null enrichment struct, all P15 fields null, clearance string[] | null
+        recs = [
+            {'title': 'Cleared Engineer', 'url': 'https://jobs.example.com/20',
+             'canonical': canon(global_id='greenhouse:acme:20', ats_id='20', title='Cleared Engineer',
+                                enrichment=self._enr(clearance=['SÜ2', 'Secret']))},
+            {'title': 'Legacy Clearance', 'url': 'https://jobs.example.com/21',   # pre-1491b27 record: clearance was a string
+             'canonical': canon(global_id='greenhouse:acme:21', ats_id='21', title='Legacy Clearance',
+                                enrichment=self._enr(clearance='SÜ1'))},
+        ]
+        with open(self.jobcrawl_path, 'a', encoding='utf-8') as f:
+            for r in recs:
+                f.write('\n' + json.dumps(r, ensure_ascii=False))
+        U.main(self.args)
+        got = dict(self._query("SELECT global_id, enrichment.clearance FROM canonical_jobs WHERE global_id IN ('greenhouse:acme:20','greenhouse:acme:21')"))
+        self.assertEqual(got['greenhouse:acme:20'], ['SÜ2', 'Secret'])
+        self.assertEqual(got['greenhouse:acme:21'], ['SÜ1'])
+        con = duckdb.connect()
+        queued = {r[0] for r in con.execute("SELECT global_id FROM read_parquet(?)", [str(self.dir / 'p15.parquet')]).fetchall()}
+        con.close()
+        self.assertIn('greenhouse:acme:20', queued)   # all-null P15 fields with a source clearance still needs P15
+        self.assertIn('greenhouse:acme:21', queued)
+
+    def test_p15_enrichment_survives_rerun_and_resets_on_title_change(self):
+        rec = {'title': 'Cleared Engineer', 'url': 'https://jobs.example.com/20',
+               'canonical': canon(global_id='greenhouse:acme:20', ats_id='20', title='Cleared Engineer',
+                                  enrichment=self._enr(clearance=['SÜ2']))}
+        with open(self.jobcrawl_path, 'a', encoding='utf-8') as f:
+            f.write('\n' + json.dumps(rec, ensure_ascii=False))
+        U.main(self.args)
+        con = duckdb.connect(self.db)
+        con.execute("UPDATE canonical_jobs SET enrichment = ? WHERE global_id='greenhouse:acme:20'",
+                    [self._enr(employer_scope='core', clearance=['SÜ2'])])
+        con.close()
+        U.main(self.args)
+        self.assertEqual(self._query("SELECT enrichment.employer_scope FROM canonical_jobs WHERE global_id='greenhouse:acme:20'")[0][0], 'core')
+        changed = dict(rec); changed['canonical'] = canon(global_id='greenhouse:acme:20', ats_id='20', title='Cleared Engineer II',
+                                                           enrichment=self._enr(clearance=['SÜ2']))
+        lines = self.jobcrawl_path.read_text(encoding='utf-8').splitlines()[:-1] + [json.dumps(changed, ensure_ascii=False)]
+        self.jobcrawl_path.write_text('\n'.join(lines), encoding='utf-8')
+        U.main(self.args)
+        got = self._query("SELECT title, enrichment.employer_scope, enrichment.clearance FROM canonical_jobs WHERE global_id='greenhouse:acme:20'")
+        self.assertEqual(got, [('Cleared Engineer II', None, ['SÜ2'])])
+
 
 if __name__ == '__main__':
     unittest.main()
