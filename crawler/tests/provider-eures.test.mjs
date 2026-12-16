@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { providers, resolve } from '../providers.mjs';
 import { AGGREGATOR_PROVIDERS, isAggregatorRow } from '../crosslist.mjs';
-import { eures, euresJob, euresText, euresPlace, detectEures, parseSlug, euresBoardUrl, searchBody, tuning, EURES_PAGE_SIZE, EURES_COUNTRIES,
+import { euresLimiter, eures, euresJob, euresText, euresPlace, detectEures, parseSlug, euresBoardUrl, searchBody, tuning, EURES_PAGE_SIZE, EURES_COUNTRIES,
   euresIdOf, euresProfile, euresContactLine, euresDetailSection, euresEmployerMatches, SLUG_PREFIX } from '../providers-eures.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -529,4 +529,25 @@ test('eures: fetch surfaces a 400 with the backend message and an unexpected doc
   mock.restoreAll();
   mock.method(globalThis, 'fetch', async () => json({ hello: 'world' }));
   await assert.rejects(eures.fetch('satellite|de'), /unexpected search response \(keys: hello\)/);
+});
+
+test('explicit serial budget crosses the normal ten-minute cap, then stops partial', async t => {
+  t.after(() => { mock.restoreAll(); euresLimiter.reset(); });
+  let now = Date.now();
+  mock.method(Date, 'now', () => now);
+  mock.method(globalThis, 'fetch', async (_, init) => {
+    const { page } = JSON.parse(init.body);
+    now += 601000;
+    return json({ numberRecords: 150, jvs: Array.from({length:50}, (_,i) => ({id: page + '-' + i})) });
+  });
+  const entry = {timeout_ms: 3600000};
+  const normal = await eures.fetch('a|de', entry);
+  assert.equal(normal.length, 50);
+  assert.ok(normal.incomplete);
+  const extended = await eures.fetch('a|de', entry, {laneBudgetMs: 1200000});
+  assert.equal(extended.length, 100);
+  assert.ok(extended.incomplete);
+  const complete = await eures.fetch('a|de', entry, {laneBudgetMs: 3600000});
+  assert.equal(complete.length, 150);
+  assert.equal(complete.incomplete, undefined);
 });

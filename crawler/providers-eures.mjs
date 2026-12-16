@@ -494,7 +494,7 @@ export const eures = {
    * docs/sources/eures-api.md). Employer mode keeps only the vacancies whose employer name matches (euresEmployerMatches) and stops at the
    * first page that holds none: the BEST_MATCH order puts the exact employer first and the fuzzy rest (thousands for a short name) after it.
    */
-  async fetch(slug, entry = {}) {
+  async fetch(slug, entry = {}, { laneBudgetMs = 0 } = {}) {
     if (laneDir) return fromLane(slug, entry);
     const { keyword, codes, mode } = parseSlug(slug);
     if (mode !== 'EVERYWHERE' && !keyword) throw new Error(`eures: ${SLUG_PREFIX[mode]} mode needs a name; the slug is "${SLUG_PREFIX[mode]}<name>|<country codes>" (got "${slug}")`);
@@ -504,9 +504,13 @@ export const eures = {
     const keep = mode === 'EMPLOYER' ? (v) => euresEmployerMatches(keyword, v.employer?.name) : () => true;
     const out = [], seen = new Set(), t0 = Date.now();
     let cut = false;   // the time budget ended the walk: a partial answer, of which crawl.mjs marks nothing gone
+    // entryTimeoutMs caps general crawler entries at ten minutes. Only the
+    // serial lane may explicitly supply a separate board walk budget.
+    const budget = Number.isFinite(laneBudgetMs) && laneBudgetMs > 0
+      ? laneBudgetMs : Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs;
     let total = Infinity;
     for (let page = 1; out.length < cap; page++) {
-      if (page > 1 && Date.now() - t0 > (Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs)) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
+      if (page > 1 && Date.now() - t0 > budget) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
       const d = await api('/jv-searchengine/public/jv-search/search', searchBody({ keyword, codes, page, extra, mode }));
       if (!Array.isArray(d?.jvs)) throw new Error(`eures: unexpected search response (keys: ${d && typeof d === 'object' ? Object.keys(d).join(', ') : typeof d})`);
       const picked = [];
