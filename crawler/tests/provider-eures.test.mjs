@@ -563,3 +563,25 @@ test('batch does not authorize misses after a repeated page', async t => {
   assert.ok(jobs.incomplete);
   assert.equal(jobs.length, 50);
 });
+
+test('199 ESCO codes across three pages resolve in one call without changing mapped jobs', async t => {
+  t.after(() => mock.restoreAll());
+  const codes = Array.from({length:199}, (_,i) => 'https://data.europa.eu/esco/occupation/' + i);
+  let lookups = 0;
+  mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (String(url) === LABELS) {
+      lookups++;
+      return json(Object.fromEntries(body.map(u => [u, 'label ' + u])));
+    }
+    const start = (body.page - 1) * 50;
+    return json({numberRecords:150, jvs:Array.from({length:50}, (_,i) =>
+      ({id:String(i + start + 1), jobCategoriesCodes:[codes[i + start], codes[i + start + 49]]}))});
+  });
+  const control = await eures.fetch('a|de');
+  assert.equal(lookups, 3);
+  lookups = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch:true });
+  assert.deepEqual(fast, control);
+  assert.equal(lookups, 1);
+});

@@ -337,21 +337,31 @@ async function escoLabels(uris) {
 // A lane walk has at most 2,000 vacancies. Resolve repeated ESCO codes once
 // across pages, retaining the native raw-URI fallback on failed lookups.
 async function walkLabels(rows) {
-  const codes = [...new Set(rows.flatMap(v => v.jobCategoriesCodes ?? []))];
+  const codes = [...new Set(rows.flatMap(v => v.jobCategoriesCodes ?? [])
+    .filter(u => /^https?:\/\/data\.europa\.eu\/esco\//.test(u)))];
   const labels = Object.create(null);
-  for (let i = 0; i < codes.length; i += EURES_PAGE_SIZE) {
-    Object.assign(labels, await escoLabels(codes.slice(i, i + EURES_PAGE_SIZE)));
+  // Search page size limits vacancies, not label URIs. Never split into
+  // more calls than the original number of nonempty search pages.
+  const groups = new Set();
+  rows.forEach((v, i) => {
+    if (v.jobCategoriesCodes?.length) groups.add(Math.floor(i / EURES_PAGE_SIZE));
+  });
+  const size = Math.max(200, Math.ceil(codes.length / Math.max(1, groups.size)));
+  for (let i = 0; i < codes.length; i += size) {
+    const chunk = codes.slice(i, i + size);
+    const found = await escoLabels(chunk);
+    for (const u of chunk) if (typeof found[u] === 'string' && found[u]) labels[u] = found[u];
   }
   return labels;
 }
 
 // Regional shadow reads IDs and employers only. No ESCO or detail requests.
 export async function regionalPage(region, page, period = 'LAST_DAY') {
-  if (!['LAST_DAY', 'LAST_WEEK'].includes(period)) throw Error('unsupported period');
+  if (!['LAST_DAY', 'LAST_WEEK', 'ALL'].includes(period)) throw Error('unsupported period');
   if (!/^[a-z]{2}[a-z0-9]{3}$/.test(region) || !Number.isInteger(page) || page < 1 ||
       page > EURES_MAX_JOBS / EURES_PAGE_SIZE) throw Error('expected NUTS3 region and valid page');
   return api('/jv-searchengine/public/jv-search/search', searchBody({
-    codes: [region], page, extra: { publicationPeriod: period },
+    codes: [region], page, extra: { publicationPeriod: period === 'ALL' ? null : period },
   }));
 }
 

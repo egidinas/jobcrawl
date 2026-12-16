@@ -21,6 +21,7 @@ export async function walk(region, boards, get = regionalPage) {
       return report('invalid response');
     total ??= d.numberRecords;
     if (total !== d.numberRecords) return report('total changed');
+    if (!total && !d.jvs.length) return report('empty window, no coverage evidence');
     if (total > EURES_MAX_JOBS) return report('capped');
     if (Math.ceil(total / EURES_PAGE_SIZE) > boards.length) return report('cost exceeds one page per board');
     if (d.jvs.length !== Math.min(EURES_PAGE_SIZE, total - ids.size)) return report('page size mismatch');
