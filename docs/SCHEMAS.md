@@ -12,6 +12,7 @@ The other schemas are 0.x-versioned and may still change between minor releases.
 |---|---|---|
 | [`artifact-ref/v1`](#artifact-refv1) | 0.x | jobcrawl artifact reference |
 | [`board-state/v1`](#board-statev1) | 0.x | jobcrawl per-board state |
+| [`canonical-job.v1`](#canonical-job.v1) | 0.x | CanonicalJob v1 |
 | [`delta/v1`](#deltav1) | **frozen** | jobcrawl delta event |
 | [`envelope/v1`](#envelopev1) | 0.x | jobcrawl message envelope |
 | [`parity/v1`](#parityv1) | 0.x | jobcrawl parity report |
@@ -56,6 +57,79 @@ File: [`schemas/board-state-v1.schema.json`](../schemas/board-state-v1.schema.js
 | `last_complete` | string \| null |  |  |
 | `guard_hold` | integer |  | minimum 0 |
 | `postings` | object | yes |  |
+
+## canonical-job.v1
+
+File: [`schemas/canonical-job.v1.schema.json`](../schemas/canonical-job.v1.schema.json). Status: 0.x (may change between minor releases).
+
+Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (42-field Stapply-aligned contract + isolated P15 enrichment namespace, all enrichment fields null at crawl time).
+
+| field | type | required | notes |
+|---|---|---|---|
+| `global_id` | string \| null | yes | Computed always: {ats_type}:{ats_id}, or {ats_type}:{board}:{ats_id} for board-scoped providers, or UUIDv4 fallback segment when ats_id is invalid. Case-preserved. |
+| `uuid` | `null` | yes | Always null at crawl time; warehouse assigns UUIDv7 at first seen. |
+| `url` | string | yes |  |
+| `title` | string | yes |  |
+| `company` | string | yes |  |
+| `ats_type` | string | yes |  |
+| `ats_id` | string \| null | yes |  |
+| `location` | string \| null |  |  |
+| `nuts_code` | string \| null |  |  |
+| `country_iso` | string \| null |  | pattern `^[A-Z]{2}$` |
+| `region` | `"Europe"` \| `"North America"` \| `"South America"` \| `"Asia"` \| `"Africa"` \| `"Oceania"` \| `"Antarctica"` \| `null` |  |  |
+| `lat` | number \| null |  |  |
+| `lon` | number \| null |  |  |
+| `is_remote` | boolean \| null |  | true only from explicit ATS flag or title remote marker (inferIsRemoteFromTitle); null otherwise, never inferred false. |
+| `workplace_type` | `"onsite"` \| `"hybrid"` \| `"remote"` \| `"onsite_or_remote"` \| `null` |  |  |
+| `locations` | array \| null |  |  |
+| `locations[].label` | string | yes |  |
+| `locations[].city` | string \| null |  |  |
+| `locations[].region` | string \| null |  |  |
+| `locations[].country_iso` | string \| null |  | pattern `^[A-Z]{2}$` |
+| `locations[].is_primary` | boolean \| null |  |  |
+| `salary_currency` | string \| null |  | pattern `^[A-Z]{3}$` |
+| `salary_period` | `"HOUR"` \| `"DAY"` \| `"WEEK"` \| `"MONTH"` \| `"YEAR"` \| `null` |  |  |
+| `salary_summary` | string \| null |  |  |
+| `salary_min` | number \| null |  |  |
+| `salary_max` | number \| null |  |  |
+| `compensation_components` | array \| null |  |  |
+| `compensation_components[].kind` | string |  |  |
+| `compensation_components[].source_label` | string \| null |  |  |
+| `compensation_components[].unit` | `"money"` \| `"percent"` \| `"shares"` |  |  |
+| `compensation_components[].currency` | string \| null |  |  |
+| `compensation_components[].period` | `"HOUR"` \| `"DAY"` \| `"WEEK"` \| `"MONTH"` \| `"YEAR"` \| `null` |  |  |
+| `compensation_components[].minimum` | number \| null |  |  |
+| `compensation_components[].maximum` | number \| null |  |  |
+| `compensation_components[].tier` | string \| null |  |  |
+| `compensation_components[].summary` | string \| null |  |  |
+| `experience` | integer \| null |  | minimum 0 |
+| `employment_type` | `"FULL_TIME"` \| `"PART_TIME"` \| `"CONTRACT"` \| `"INTERN"` \| `"TEMPORARY"` \| `null` |  |  |
+| `commitment` | string \| null |  |  |
+| `workload_percentages` | object \| null |  |  |
+| `workload_percentages.values` | array of number |  |  |
+| `workload_percentages.minimum` | number |  | minimum 0 |
+| `workload_percentages.maximum` | number |  | minimum 0 |
+| `department` | string \| null |  |  |
+| `team` | string \| null |  |  |
+| `job_category` | string \| null |  |  |
+| `engagement_type` | `"permanent"` \| `"fixed_term"` \| `"independent_contractor"` \| `"temporary"` \| `"apprenticeship"` \| `"internship"` \| `null` |  |  |
+| `requisition_id` | string \| null |  |  |
+| `apply_url` | string \| null |  | Set only when distinct from url. |
+| `company_website` | string \| null |  | format uri |
+| `education_requirements` | array \| null |  |  |
+| `skill_requirements` | array \| null |  |  |
+| `description` | string \| null |  |  |
+| `posted_at` | string \| null |  | format date-time |
+| `source_created_at` | string \| null |  |  |
+| `source_updated_at` | string \| null |  |  |
+| `fetched_at` | string \| null |  | format date-time |
+| `is_stale` | `null` |  | Always null at crawl time; the publisher sets it. |
+| `application_deadline` | string \| null |  | Explicit source deadline only; date-only preserved verbatim, datetimes normalized to UTC Z. Never inferred from posted_at. |
+| `language` | string \| null |  | pattern `^[a-z]{2}$` |
+| `raw` | object \| null |  | Residual provider meta keys not consumed by canonical fields; JSON serialized <= 5120 bytes. |
+| `enrichment` | [#/$defs/enrichment](../schemas/#/$defs/enrichment) |  |  |
+
+No other properties are allowed.
 
 ## delta/v1
 
