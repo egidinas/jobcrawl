@@ -65,7 +65,8 @@ test('backwards compat: normalizeJob keeps every original adapter field on the r
   const tape = loadFixture(Object.keys(providers).find((id) => hasFixture(id)));
   const run = await readFromTape(tape);
   const it = run.items[0], keys = Object.keys(it), out = normalizeJob({ ...it }, { atsType: 'x', fetchedAt: golden.fetchedAt });
-  for (const k of keys) assert.deepEqual(out[k], it[k], `field ${k} preserved`);
+  // `canonical` is excluded: once readBoard is wired (PR A.2) fixture items already carry one, and normalizeJob replaces it by design.
+  for (const k of keys.filter((x) => x !== 'canonical')) assert.deepEqual(out[k], it[k], `field ${k} preserved`);
 });
 
 test('parity: synthetic id-bearing jobs reproduce the e7279f9 canonical record exactly (deterministic ids); random fallbacks match in shape', () => {

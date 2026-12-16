@@ -6,6 +6,7 @@ import { entryTimeoutMs } from '../crawler/profile.mjs';
 import { classifyError } from '../crawler/resilience.mjs';
 import { runWithSignal } from './fetch/context.mjs';
 import { applyRun, DEFAULT_RULES } from './delta/board-delta.mjs';
+import { normalizeJob } from '../crawler/canonical.mjs';
 import { commitRun, lease, openBoard } from './state/board-store.mjs';
 
 /** Reads one board. Returns a run: { ok, items, complete, emptyOk, incomplete, error, ms, provider, slug }. Never throws. */
@@ -26,7 +27,13 @@ export async function readBoard(entry, { providers = defaultProviders, resolve =
       new Promise((_, rej) => { timer = setTimeout(() => { const err = new Error(`Timed out after ${Math.round(ms / 1000)}s (${entry.name})`); rej(err); ac.abort(err); }, ms); }),
     ]);
     const list = Array.isArray(jobs) ? jobs : [];
-    return { ok: true, items: list, complete: !list.incomplete, emptyOk: list.emptyOk === true, incomplete: list.incomplete ?? null,
+    const fetchedAt = new Date().toISOString();
+    let loggedIdError = false;
+    const logger = { error: (o) => { if (!loggedIdError) { loggedIdError = true; console.error(o); } } };
+    const items = list.map((job) => { try { return normalizeJob(job, { atsType: r.provider, company: entry.name, boardUrl: entry.careers_url, fetchedAt, logger }); } catch { return job; } });
+    if (list.incomplete !== undefined) items.incomplete = list.incomplete;
+    if (list.emptyOk !== undefined) items.emptyOk = list.emptyOk;
+    return { ok: true, items, complete: !list.incomplete, emptyOk: list.emptyOk === true, incomplete: list.incomplete ?? null,
       ms: Date.now() - t0, provider: r.provider, slug: r.slug };
   } catch (e) {
     const tri = classifyError(e);
