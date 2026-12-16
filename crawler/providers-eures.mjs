@@ -358,8 +358,8 @@ async function walkLabels(rows) {
 // Regional shadow reads IDs and employers only. No ESCO or detail requests.
 export async function regionalPage(region, page, period = 'LAST_DAY') {
   if (!['LAST_DAY', 'LAST_WEEK', 'ALL'].includes(period)) throw Error('unsupported period');
-  if (!/^[a-z]{2}[a-z0-9]{3}$/.test(region) || !Number.isInteger(page) || page < 1 ||
-      page > EURES_MAX_JOBS / EURES_PAGE_SIZE) throw Error('expected NUTS3 region and valid page');
+  if (!/^[a-z]{2}(?:[a-z0-9]{3})?$/i.test(region) || !Number.isInteger(page) || page < 1 ||
+      page > EURES_MAX_JOBS / EURES_PAGE_SIZE) throw Error('expected country or NUTS3 region and valid page');
   return api('/jv-searchengine/public/jv-search/search', searchBody({
     codes: [region], page, extra: { publicationPeriod: period === 'ALL' ? null : period },
   }));

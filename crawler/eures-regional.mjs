@@ -22,6 +22,7 @@ export async function walk(region, boards, get = regionalPage) {
     total ??= d.numberRecords;
     if (total !== d.numberRecords) return report('total changed');
     if (!total && !d.jvs.length) return report('empty window, no coverage evidence');
+    if (region.length === 2) return report('country control only');
     if (total > EURES_MAX_JOBS) return report('capped');
     if (Math.ceil(total / EURES_PAGE_SIZE) > boards.length) return report('cost exceeds one page per board');
     if (d.jvs.length !== Math.min(EURES_PAGE_SIZE, total - ids.size)) return report('page size mismatch');
@@ -37,7 +38,7 @@ export async function walk(region, boards, get = regionalPage) {
 }
 
 async function main([flag, profileDir, data, region, period = "LAST_DAY"]) {
-  if (flag !== '--live' || !profileDir || !data || !/^[a-z]{2}[a-z0-9]{3}$/.test(region))
+  if (flag !== '--live' || !profileDir || !data || !/^[a-z]{2}(?:[a-z0-9]{3})?$/i.test(region))
     throw Error('usage: --live PROFILE DATA nuts3');
   const profile = loadProfile(profileDir);
   const boards = [];
@@ -46,9 +47,9 @@ async function main([flag, profileDir, data, region, period = "LAST_DAY"]) {
     const slug = c.slug || eures.detect(c.careers_url);
     if (!slug) continue;
     const { mode, keyword, codes } = parseSlug(slug);
-    if (mode !== 'EMPLOYER' || codes.length !== 1 || codes[0] !== region.slice(0,2)) continue;
+    if (mode !== 'EMPLOYER' || codes.length !== 1 || codes[0] !== region.slice(0,2).toLowerCase()) continue;
     const a = readLaneAnswer(join(data, 'eures-lane'), slug);
-    const jobs = (a?.jobs ?? []).filter(j => [j.meta?.nuts].flat().some(n => String(n).toLowerCase() === region));
+    const jobs = (a?.jobs ?? []).filter(j => [j.meta?.nuts].flat().some(n => String(n).toLowerCase().startsWith(region.toLowerCase())));
     if (jobs.length) boards.push({ keyword, ids: new Set(jobs.map(j => String(j.id))) });
   }
   const rate = join(data, 'eures-rate.json');
