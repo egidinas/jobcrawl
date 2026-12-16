@@ -530,3 +530,36 @@ test('eures: fetch surfaces a 400 with the backend message and an unexpected doc
   mock.method(globalThis, 'fetch', async () => json({ hello: 'world' }));
   await assert.rejects(eures.fetch('satellite|de'), /unexpected search response \(keys: hello\)/);
 });
+
+test('lane batch preserves mapped rows and collapses repeated ESCO calls', async t => {
+  t.after(() => mock.restoreAll());
+  const labels = { 'http://data.europa.eu/esco/occupation/2ff73126-7aff-4233-9d9c-d8725e1c6822': 'Pipe welder' };
+  const calls = stubBackend(120, { labels });
+  const control = await eures.fetch('a|de');
+  calls.length = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.deepEqual(fast, control);
+  assert.equal(fast.numberRecords, 120);
+  assert.equal(fast.incomplete, undefined);
+  assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  assert.equal(calls.filter(c => c.url === SEARCH).length, 3);
+});
+
+for (const [total, expected, partial] of [[2000,2000,false],[2001,2000,true]]) {
+  test('lane batch checks coverage at ' + total, async t => {
+    t.after(() => mock.restoreAll());
+    const calls = stubBackend(total);
+    const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+    assert.equal(jobs.length, expected);
+    assert.equal(!!jobs.incomplete, partial);
+    assert.equal(calls.filter(c => c.url === SEARCH).length, 40);
+    assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  });
+}
+test('batch does not authorize misses after a repeated page', async t => {
+  t.after(() => mock.restoreAll());
+  stubBackend(200, { repeatPage: 2 });
+  const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.ok(jobs.incomplete);
+  assert.equal(jobs.length, 50);
+});

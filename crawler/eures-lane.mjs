@@ -19,6 +19,7 @@ import { eures, readLaneAnswer, writeLaneAnswer, setEuresRateFile } from './prov
 import { lockIsActive } from './detail-backfill.mjs';
 
 const args = process.argv.slice(2);
+const laneBatch = args.includes('--batch-esco');
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
 const t0 = Date.now();
 const LOG = opt('log');
@@ -58,7 +59,7 @@ for (const { c, age } of queue) {
   if (!slug) { failed++; say(`FAIL ${c.name}: no EURES slug`); continue; }
   const b0 = Date.now();
   try {
-    const jobs = await eures.fetch(slug, { ...c, timeout_ms: Math.max(entryTimeoutMs(c), boardMinutes * 60000) });
+    const jobs = await eures.fetch(slug, { ...c, timeout_ms: Math.max(entryTimeoutMs(c), boardMinutes * 60000) }, { laneBatch, laneBudgetMs: boardMinutes * 60000 });
     const cut = !!jobs.incomplete;
     writeLaneAnswer(LANE, slug, { name: c.name, slug, at: new Date().toISOString(), n: jobs.length, incomplete: cut, number_records: jobs.numberRecords ?? null, note: jobs.incomplete?.note ?? '', jobs: [...jobs] });
     ok++; jobsTotal += jobs.length; if (cut) partial++;
