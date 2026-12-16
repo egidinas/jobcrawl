@@ -30,6 +30,23 @@ const firstStr = (...vals) => {
   return '';
 };
 
+// Keep the source hint separate from inferred clearance and provider evidence.
+function clearanceList(value) {
+  if (Array.isArray(value)) {
+    const values = value.filter(v => typeof v === 'string' || Number.isFinite(v))
+      .map(v => String(v).trim()).filter(Boolean);
+    return values.length ? values : null;
+  }
+  if (isObj(value)) {
+    if (value.stated === false) return null;
+    for (const hint of [value.level, value.basis]) {
+      if (typeof hint === 'string' && hint.trim()) return [hint.trim()];
+    }
+    return value.stated === true ? ['clearance_stated'] : null;
+  }
+  return typeof value === 'string' && value.trim() ? [value.trim()] : null;
+}
+
 export function stripHtmlText(html = '') {
   let s = str(html);
   s = s.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ');
@@ -496,7 +513,7 @@ export function normalizeJob(rawJob, context = {}) {
       fn: null, f2: null, lv: null, isco_08: null, nace_rev21: null, sen_band: null,
       // A security-clearance hint the SOURCE states for this posting (providers pass it as
       // meta.clearance, e.g. "SÜ2", "Secret"); still null when the source says nothing.
-      clearance: firstStr(meta.clearance) || null, skill_grounding: null, rejected_candidates: null,
+      clearance: clearanceList(meta.clearance), skill_grounding: null, rejected_candidates: null,
     },
   };
   return { ...raw, canonical };

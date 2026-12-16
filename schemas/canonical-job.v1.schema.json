@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/egidinas/jobcrawl/schemas/canonical-job.v1.schema.json",
   "title": "CanonicalJob v1 (job.canonical)",
-  "description": "Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (42-field Stapply-aligned contract + isolated P15 enrichment namespace, all enrichment fields null at crawl time).",
+  "description": "Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (44 base fields plus P15 enrichment. Source-stated `enrichment.clearance` is `string[] | null`. Other enrichment fields start null).",
   "type": "object",
   "required": ["global_id", "ats_type", "ats_id", "uuid", "url", "title", "company"],
   "additionalProperties": false,
@@ -66,7 +66,7 @@
     "application_deadline": { "type": ["string", "null"], "description": "Explicit source deadline only; date-only preserved verbatim, datetimes normalized to UTC Z. Never inferred from posted_at." },
     "language": { "type": ["string", "null"], "pattern": "^[a-z]{2}$" },
     "raw": { "type": ["object", "null"], "description": "Residual provider meta keys not consumed by canonical fields; JSON serialized <= 5120 bytes." },
-    "enrichment": { "$ref": "#/$defs/enrichment" }
+    "enrichment": { "$ref": "#/$defs/enrichment", "description": "Source-stated `enrichment.clearance` uses `string[] | null`. Keep separate levels in order and use null when unstated." }
   },
   "$defs": {
     "requirement": { "type": "object", "additionalProperties": false, "required": ["label", "requirement"], "properties": {

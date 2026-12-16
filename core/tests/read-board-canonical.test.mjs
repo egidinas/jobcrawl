@@ -28,7 +28,7 @@ test('readBoard passes a source-stated clearance (meta.clearance) through to enr
   const withC = { id: 'a1', title: 'Systems Engineer', url: 'https://x.example/a1', meta: { clearance: 'SÜ2' } };
   const without = { id: 'a2', title: 'Other', url: 'https://x.example/a2' };
   const run = await readBoard(entry, mk([withC, without]));
-  assert.equal(run.items[0].canonical.enrichment.clearance, 'SÜ2');
+  assert.deepEqual(run.items[0].canonical.enrichment.clearance, ['SÜ2']);
   assert.equal(run.items[1].canonical.enrichment.clearance, null);
   assert.equal(run.items[0].canonical.enrichment.employer_scope, null);
   assert.deepEqual(run.items[0].meta, withC.meta, 'legacy meta untouched');

@@ -24,7 +24,7 @@ async function* records() {
   }
 }
 
-test('parity: identity fields, UUID and full-record hash match the e7279f9 reference for every fixture item', async () => {
+test('parity: identity and full-record hash match e7279f9 after projecting singleton clearance to its old scalar', async () => {
   let n = 0, randomIds = 0;
   for await (const { key, c } of records()) {
     const g = golden.items[key];
@@ -38,7 +38,14 @@ test('parity: identity fields, UUID and full-record hash match the e7279f9 refer
       randomIds++; n++; continue;
     }
     assert.equal(c.global_id, g.global_id, `${key}: global_id`);
-    assert.equal(createHash('sha256').update(stable(c)).digest('hex').slice(0, 16), g.sha, `${key}: full record`);
+    // e7279f9 stored one scalar. Verify the new shape before projecting
+    // that one field back for the frozen reference hash. Never drop extra values.
+    const levels = c.enrichment.clearance;
+    if (levels !== null) {
+      assert.ok(Array.isArray(levels) && levels.length === 1 && typeof levels[0] === 'string', key);
+    }
+    const legacy = { ...c, enrichment: { ...c.enrichment, clearance: levels === null ? null : levels[0] } };
+    assert.equal(createHash('sha256').update(stable(legacy)).digest('hex').slice(0, 16), g.sha, `${key}: full record`);
     n++;
   }
   assert.equal(n, Object.keys(golden.items).length, 'no golden item left unchecked');

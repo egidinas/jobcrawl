@@ -62,7 +62,7 @@ File: [`schemas/board-state-v1.schema.json`](../schemas/board-state-v1.schema.js
 
 File: [`schemas/canonical-job.v1.schema.json`](../schemas/canonical-job.v1.schema.json). Status: 0.x (may change between minor releases).
 
-Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (42-field Stapply-aligned contract + isolated P15 enrichment namespace, all enrichment fields null at crawl time).
+Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing provider field is preserved verbatim on the job object; this schema validates the added `canonical` object only (44 base fields plus P15 enrichment. Source-stated `enrichment.clearance` is `string[] \| null`. Other enrichment fields start null).
 
 | field | type | required | notes |
 |---|---|---|---|
@@ -127,7 +127,7 @@ Normalized view attached by crawler/canonical.mjs normalizeJob(): every existing
 | `application_deadline` | string \| null |  | Explicit source deadline only; date-only preserved verbatim, datetimes normalized to UTC Z. Never inferred from posted_at. |
 | `language` | string \| null |  | pattern `^[a-z]{2}$` |
 | `raw` | object \| null |  | Residual provider meta keys not consumed by canonical fields; JSON serialized <= 5120 bytes. |
-| `enrichment` | [#/$defs/enrichment](../schemas/#/$defs/enrichment) |  |  |
+| `enrichment` | [#/$defs/enrichment](../schemas/#/$defs/enrichment) |  | Source-stated `enrichment.clearance` uses `string[] \| null`. Keep separate levels in order and use null when unstated. |
 
 No other properties are allowed.
 

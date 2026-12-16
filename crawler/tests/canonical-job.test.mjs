@@ -112,8 +112,16 @@ test('is_stale + country_iso: 365-day rule against the snapshot reference, UK re
 });
 
 test('enrichment.clearance: a source-stated clearance hint rides through, unstated stays null', () => {
-  assert.equal(normalizeJob(base({ meta: { clearance: 'SÜ2' } }), ctx()).canonical.enrichment.clearance, 'SÜ2');
-  assert.equal(normalizeJob(base({ meta: { clearance: 'Secret' } }), ctx()).canonical.enrichment.clearance, 'Secret');
+  for (const [hint, expected] of [
+    [' SÜ2 ', ['SÜ2']], ['Secret', ['Secret']], [[' SÜ2 ', '', null, 'Secret'], ['SÜ2', 'Secret']],
+    [{ stated: true, level: ' SÜ3 ', basis: 'fallback' }, ['SÜ3']], [{ basis: 'Secret' }, ['Secret']],
+    [{ stated: true }, ['clearance_stated']], [{ stated: false, level: 'Secret' }, null],
+    [[], null], [[' ', null, {}], null], [' ', null], [{}, null], [null, null],
+  ]) {
+    const job = normalizeJob(base({ meta: { clearance: hint } }), ctx());
+    assert.deepEqual(job.canonical.enrichment.clearance, expected);
+    assert.deepEqual(job.meta.clearance, hint);
+  }
   const c = normalizeJob(base({ meta: { clearance: 'SÜ2' } }), ctx()).canonical;
   assert.equal(c.raw?.clearance, undefined, 'consumed into enrichment, not duplicated in raw');
   assert.equal(normalizeJob(base(), ctx()).canonical.enrichment.clearance, null);
