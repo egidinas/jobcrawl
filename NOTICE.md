@@ -41,6 +41,7 @@ a header comment naming its source. The upstream licence text is reproduced unde
 | upstream | copyright notice | where | adapted from |
 |---|---|---|---|
 | kalil0321/ats-scrapers, https://github.com/kalil0321/ats-scrapers | Copyright (c) 2026 Kalil Bouzigues | `crawler/providers-adopt-a.mjs` (homerun, hireology, isolvedhire, clearcompany, keka) | `src/ats_scrapers/scrapers/{homerun,hireology,isolved_hire,clearcompany,keka}.py` |
+| kalil0321/ats-scrapers (formerly stapply-ai/ats-scrapers), https://github.com/kalil0321/ats-scrapers | Copyright (c) 2026 Kalil Bouzigues | the provider modules in `jobcrawl/hydration/adapters/` whose header names it | the scrapers under `src/ats_scrapers/scrapers/`: endpoints and field mappings, re-written for this package's adapter and record shapes |
 | strelov1/freehire, https://github.com/strelov1/freehire | Copyright (c) 2026 freehire contributors | `crawler/hostbackoff.mjs` (escalating per-host hold after HTTP 429/503) | `internal/ingest/sources/hostbackoff.go` |
 | colophon-group/jobseek, https://github.com/colophon-group/jobseek | Copyright (c) 2025 Viktor Shcherbakov | `crawler/relevance.mjs` `massReadFailure` (an idea: refuse a mass board disable on read errors; no code copied) | the board-disable check of `apps/crawler` |
 
