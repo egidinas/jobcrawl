@@ -77,9 +77,15 @@ keep their WAL snapshot, and the connection has `busy_timeout`.
 
 <!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated-section:v1:cdfea8b7629891e9ea3354d4a464261d45261a93646620f16174a1f2e8ea603d -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
 <!-- coderabbit-ai-generated-section:v1:ff9acc33e83a852521fb472ea9bcb4db09fc13d3d6395894c2eaf8b7a88f2c26 -->
 
 Each committed text-removal batch advances a store generation so a running MCP search index rebuilds before the next search.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
