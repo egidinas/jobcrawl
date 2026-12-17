@@ -394,6 +394,55 @@ def test_live_runner_merge_http_status_and_unmapped_sidecar() -> None:
         check(isinstance(stats2.get('boards'), list) and len(stats2['boards']) == 2, "multi-board execution returns board summaries")
 
 
+def test_run_live_enforces_roster_policy_flags_before_dispatch() -> None:
+    import tempfile
+    calls = []
+    orig = live_runner._run_one_board
+
+    def fake(*, provider, url, slug, **kw):
+        calls.append((provider, slug))
+        return {"provider": provider, "strategy": "x", "board": slug, "board_config": None, "records": [],
+                "provenance": {}, "fetched": 0, "walk": None, "telemetry": {}}
+
+    def args_for(path, **over):
+        base = {'provider': None, 'url': None, 'slug': None, 'limit': 10, 'gap': 0.0, 'timeout': 5.0, 'no_details': True,
+                'out': None, 'merge_with': None, 'board_config': str(path), 'company_name': None,
+                'max_concurrent_hosts': 1, 'live': True}
+        base.update(over)
+        return type('Args', (), base)()
+
+    live_runner._run_one_board = fake
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            roster = Path(td) / 'roster.json'
+            boards = [
+                {"provider": "greenhouse", "board_slug": "ok"},
+                {"provider": "greenhouse", "board_slug": "off", "enabled": False},
+                {"provider": "greenhouse", "board_slug": "nosearch", "search_allowed": False},
+            ]
+            roster.write_text(json.dumps({"boards": boards}), encoding='utf-8')
+            stats = live_runner.run_live(args_for(roster))
+            check(calls == [("greenhouse", "ok")], f"only the enabled, search-allowed board is dispatched (got {calls})")
+            reasons = sorted(x["reason"] for x in stats.get("skipped_by_policy", []))
+            check(reasons == ["enabled=false", "search_allowed=false"], f"skips are reported with reasons (got {reasons})")
+            # an explicit provider/slug that selects a disabled roster entry is gated too
+            calls.clear()
+            stats = live_runner.run_live(args_for(roster, provider="greenhouse", slug="off"))
+            check(calls == [], f"explicit selection of a disabled entry is not dispatched (got {calls})")
+            check(stats.get("fetched") == 0 and stats["skipped_by_policy"][0]["reason"] == "enabled=false", "explicit skip reported")
+            # a board that is not in the roster is not blocked by the roster
+            calls.clear()
+            live_runner.run_live(args_for(roster, provider="greenhouse", slug="unlisted"))
+            check(calls == [("greenhouse", "unlisted")], f"unlisted explicit board still runs (got {calls})")
+            # the global switch stops everything
+            calls.clear()
+            roster.write_text(json.dumps({"crawler_enabled": False, "boards": boards}), encoding='utf-8')
+            stats = live_runner.run_live(args_for(roster))
+            check(calls == [] and len(stats["skipped_by_policy"]) == 3, f"crawler_enabled=false dispatches nothing (got {calls})")
+    finally:
+        live_runner._run_one_board = orig
+
+
 def test_turn2d_retention_provenance_parity_and_unmapped() -> None:
     # 1) 30 legacy Stapply priors (empty enrichment) + 25 live Personio rows -> 30 unique, 25 merged, 5 kept_old_only, 0 invalid
     # Synthetic fixture (no real postings): 30 legacy priors with empty enrichment, 25 of them re-read live.
@@ -794,6 +843,7 @@ def main() -> int:
         test_board_config_loading_and_personio_name_override,
         test_live_runner_merge_http_status_and_unmapped_sidecar,
         test_turn2d_retention_provenance_parity_and_unmapped,
+        test_run_live_enforces_roster_policy_flags_before_dispatch,
         test_turn2e_clearance_unmapped_and_provenance_keys,
         test_turn2e_live_runner_positive_clearance_and_registry_contract,
         test_softgarden_datafeed_schema_and_legacy,
@@ -961,6 +1011,7 @@ def main() -> int:
         test_board_config_loading_and_personio_name_override,
         test_live_runner_merge_http_status_and_unmapped_sidecar,
         test_turn2d_retention_provenance_parity_and_unmapped,
+        test_run_live_enforces_roster_policy_flags_before_dispatch,
         test_turn2e_clearance_unmapped_and_provenance_keys,
         test_turn2e_live_runner_positive_clearance_and_registry_contract,
         test_softgarden_datafeed_schema_and_legacy,

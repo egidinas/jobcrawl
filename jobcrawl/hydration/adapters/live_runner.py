@@ -430,6 +430,29 @@ def asdict_board_config(cfg: Optional[BoardConfig]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _policy_block_reason(roster: Any, provider: Optional[str], url: Optional[str], slug: Optional[str]) -> Optional[str]:
+    """Why a board must not be dispatched, or None. The roster's global `crawler_enabled` switch and the matching
+    entry's `enabled` / `search_allowed` flags are crawl gates; some adapters (company_pages) never see the board
+    config, so they cannot enforce them later."""
+    if roster is None:
+        return None
+    if not getattr(roster, "crawler_enabled", True):
+        return "crawler_enabled=false"
+    entry = None
+    for b in getattr(roster, "boards", []) or []:
+        same_slug = bool(slug) and b.board_slug == slug and (not provider or b.provider == provider)
+        same_url = bool(url) and bool(b.careers_url) and b.careers_url.rstrip("/").lower() == str(url).rstrip("/").lower()
+        if same_slug or same_url:
+            entry = b
+            break
+    if entry is not None:
+        if not entry.enabled:
+            return "enabled=false"
+        if not entry.search_allowed:
+            return "search_allowed=false"
+    return None
+
+
 def run_live(args: argparse.Namespace) -> Dict[str, Any]:
     print(POLICY_REMINDER, file=sys.stderr)
     roster = load_board_config_file(args.board_config) if getattr(args, "board_config", None) else None
@@ -441,6 +464,18 @@ def run_live(args: argparse.Namespace) -> Dict[str, Any]:
             boards.append({"provider": b.provider, "url": b.careers_url or None, "slug": b.board_slug or None})
     else:
         boards.append({"provider": args.provider, "url": args.url, "slug": args.slug})
+
+    # Policy gates come before dispatch: a blocked board is neither fetched nor reported as an empty walk.
+    skipped_by_policy: List[Dict[str, Any]] = []
+    allowed: List[Dict[str, Optional[str]]] = []
+    for b in boards:
+        why = _policy_block_reason(roster, b["provider"], b["url"], b["slug"])
+        if why:
+            skipped_by_policy.append({"provider": b["provider"], "board": b["slug"] or b["url"], "reason": why})
+            print(f"SKIPPED by roster policy ({why}): {b['provider']} {b['slug'] or b['url']}", file=sys.stderr)
+        else:
+            allowed.append(b)
+    boards = allowed
 
     max_hosts = max(1, int(getattr(args, "max_concurrent_hosts", 1) or 1))
     limiter = HostConcurrencyLimiter(per_host=1)
@@ -497,6 +532,8 @@ def run_live(args: argparse.Namespace) -> Dict[str, Any]:
         "unmapped_keys_seen": _unmapped_keys_seen(out_records),
         "walk": runs[0]["walk"] if len(runs) == 1 else [r["walk"] for r in runs],
     }
+    if skipped_by_policy:
+        stats["skipped_by_policy"] = skipped_by_policy
     if len(runs) > 1:
         stats["boards"] = [{"provider": r["provider"], "board": r["board"], "fetched": r["fetched"]} for r in runs]
         stats["max_concurrent_hosts"] = max_hosts
