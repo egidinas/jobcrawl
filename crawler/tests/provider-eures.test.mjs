@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { providers, resolve } from '../providers.mjs';
 import { AGGREGATOR_PROVIDERS, isAggregatorRow } from '../crosslist.mjs';
-import { eures, euresJob, euresText, euresPlace, detectEures, parseSlug, euresBoardUrl, searchBody, tuning, EURES_PAGE_SIZE, EURES_COUNTRIES,
+import { euresLimiter, eures, euresJob, euresText, euresPlace, detectEures, parseSlug, euresBoardUrl, searchBody, tuning, EURES_PAGE_SIZE, EURES_COUNTRIES,
   euresIdOf, euresProfile, euresContactLine, euresDetailSection, euresEmployerMatches, SLUG_PREFIX } from '../providers-eures.mjs';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -462,6 +462,63 @@ function stubEmployerBackend(pages) {
   return calls;
 }
 
+test('eures: employer mode stops early by design, so the verified lane walk does not flag it partial (but a unstable backend still does)', async (t) => {
+  t.after(() => mock.restoreAll());
+  const fill = (n, name) => Array.from({ length: n }, () => name);
+  // numberRecords 5563 (the fuzzy total), the exact employer is on page 1 only: page 2 is fuzzy and ends the walk
+  const pages = [[...fill(3, 'OHB'), ...fill(47, 'K2Trans OHG')], fill(50, 'Modehaus Jennerwein OHG'), fill(50, 'Other OHG')];
+  for (const options of [{ laneBatch: true }, { laneBudgetMs: 3600000 }, { laneBatch: true, laneBudgetMs: 3600000 }]) {
+    stubEmployerBackend(pages);
+    const jobs = await eures.fetch('employer:OHB|de', {}, options);
+    assert.equal(jobs.length, 3, JSON.stringify(options));
+    assert.equal(jobs.incomplete, undefined, 'an employer walk that ended on the first page without the employer is complete');
+    assert.equal(jobs.numberRecords, 5563, 'the fuzzy total is still recorded for the lane');
+    mock.restoreAll();
+  }
+  // keyword mode with the same shape stays partial (the existing guard is unchanged)
+  mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    if (String(url) === LABELS) return json({});
+    const body = JSON.parse(init.body);
+    const base = fixture('eures-search.json').jvs[0];
+    const jvs = body.page === 1 ? Array.from({ length: 50 }, (_, i) => ({ ...base, id: `k${i}` })) : [];
+    return json({ numberRecords: 5563, jvs, facets: {} });
+  });
+  const kw = await eures.fetch('microwave|de', {}, { laneBudgetMs: 3600000 });
+  assert.ok(kw.incomplete, 'keyword mode: 50 of 5563 is a partial walk');
+  mock.restoreAll();
+  // employer mode with a backend that changes its total between pages is still unstable -> partial
+  mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    if (String(url) === LABELS) return json({});
+    const body = JSON.parse(init.body);
+    const base = fixture('eures-search.json').jvs[0];
+    const jvs = Array.from({ length: 50 }, (_, i) => ({ ...base, id: `u${body.page}-${i}`, employer: { ...base.employer, name: 'OHB' } }));
+    return json({ numberRecords: body.page === 1 ? 5563 : 5000, jvs, facets: {} });
+  });
+  const unstable = await eures.fetch('employer:OHB|de', { max_jobs: 120 }, { laneBudgetMs: 3600000 });
+  assert.ok(unstable.incomplete, 'employer mode: a total that moves between pages is flagged');
+});
+
+test('eures: employer mode that is cut by the 2,000-job page limit while the employer still matches is partial; a natural no-match stop is not', async (t) => {
+  t.after(() => mock.restoreAll());
+  const fill = (n, name) => Array.from({ length: n }, () => name);
+  // 40 full pages (the page limit), 24 exact matches on each, stable total 5563: nothing says the employer ended
+  const pages = Array.from({ length: 41 }, () => [...fill(24, 'OHB'), ...fill(26, 'Other OHG')]);
+  for (const options of [{ laneBatch: true }, { laneBudgetMs: 3600000 }]) {
+    const calls = stubEmployerBackend(pages);
+    const jobs = await eures.fetch('employer:OHB|de', {}, options);
+    assert.equal(jobs.length, 960, JSON.stringify(options));
+    assert.equal(calls.filter((c) => c.url === SEARCH).length, 40, 'the walk stopped at the page limit');
+    assert.ok(jobs.incomplete, 'cut by the page limit with the employer still matching: partial, nothing is marked gone');
+    mock.restoreAll();
+  }
+  // the same walk ending on a page without the employer (page 40 has none) is the natural stop: complete
+  const natural = [...pages.slice(0, 39), fill(50, 'Other OHG')];
+  stubEmployerBackend(natural);
+  const done = await eures.fetch('employer:OHB|de', {}, { laneBudgetMs: 3600000 });
+  assert.equal(done.length, 936);
+  assert.equal(done.incomplete, undefined, 'a page limit reached on a page without the employer is the natural end');
+});
+
 test('eures: fetch in employer mode sends EMPLOYER + BEST_MATCH, keeps only the searched employer and stops at the first page without it', async (t) => {
   t.after(() => mock.restoreAll());
   const fill = (n, name) => Array.from({ length: n }, () => name);
@@ -529,4 +586,117 @@ test('eures: fetch surfaces a 400 with the backend message and an unexpected doc
   mock.restoreAll();
   mock.method(globalThis, 'fetch', async () => json({ hello: 'world' }));
   await assert.rejects(eures.fetch('satellite|de'), /unexpected search response \(keys: hello\)/);
+});
+
+test('explicit serial budget crosses the normal ten-minute cap, then stops partial', async t => {
+  t.after(() => { mock.restoreAll(); euresLimiter.reset(); });
+  let now = Date.now();
+  mock.method(Date, 'now', () => now);
+  mock.method(globalThis, 'fetch', async (_, init) => {
+    const { page } = JSON.parse(init.body);
+    now += 601000;
+    return json({ numberRecords: 150, jvs: Array.from({length:50}, (_,i) => ({id: page + '-' + i})) });
+  });
+  const entry = {timeout_ms: 3600000};
+  const normal = await eures.fetch('a|de', entry);
+  assert.equal(normal.length, 50);
+  assert.ok(normal.incomplete);
+  const extended = await eures.fetch('a|de', entry, {laneBudgetMs: 1200000});
+  assert.equal(extended.length, 100);
+  assert.ok(extended.incomplete);
+  const complete = await eures.fetch('a|de', entry, {laneBudgetMs: 3600000});
+  assert.equal(complete.length, 150);
+  assert.equal(complete.incomplete, undefined);
+});
+
+test('lane batch preserves mapped rows and collapses repeated ESCO calls', async t => {
+  t.after(() => mock.restoreAll());
+  const labels = { 'http://data.europa.eu/esco/occupation/2ff73126-7aff-4233-9d9c-d8725e1c6822': 'Pipe welder' };
+  const calls = stubBackend(120, { labels });
+  const control = await eures.fetch('a|de');
+  calls.length = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.deepEqual(fast, control);
+  assert.equal(fast.numberRecords, 120);
+  assert.equal(fast.incomplete, undefined);
+  assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  assert.equal(calls.filter(c => c.url === SEARCH).length, 3);
+});
+
+for (const [total, expected, partial] of [[2000,2000,false],[2001,2000,true]]) {
+  test('lane batch checks coverage at ' + total, async t => {
+    t.after(() => mock.restoreAll());
+    const calls = stubBackend(total);
+    const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+    assert.equal(jobs.length, expected);
+    assert.equal(!!jobs.incomplete, partial);
+    assert.equal(calls.filter(c => c.url === SEARCH).length, 40);
+    assert.equal(calls.filter(c => c.url === LABELS).length, 1);
+  });
+}
+test('batch does not authorize misses after a repeated page', async t => {
+  t.after(() => mock.restoreAll());
+  stubBackend(200, { repeatPage: 2 });
+  const jobs = await eures.fetch('a|de', {}, { laneBatch: true });
+  assert.ok(jobs.incomplete);
+  assert.equal(jobs.length, 50);
+});
+
+test('199 ESCO codes across three pages resolve in one call without changing mapped jobs', async t => {
+  t.after(() => mock.restoreAll());
+  const codes = Array.from({length:199}, (_,i) => 'https://data.europa.eu/esco/occupation/' + i);
+  let lookups = 0;
+  mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (String(url) === LABELS) {
+      lookups++;
+      return json(Object.fromEntries(body.map(u => [u, 'label ' + u])));
+    }
+    const start = (body.page - 1) * 50;
+    return json({numberRecords:150, jvs:Array.from({length:50}, (_,i) =>
+      ({id:String(i + start + 1), jobCategoriesCodes:[codes[i + start], codes[i + start + 49]]}))});
+  });
+  const control = await eures.fetch('a|de');
+  assert.equal(lookups, 3);
+  lookups = 0;
+  const fast = await eures.fetch('a|de', {}, { laneBatch:true });
+  assert.deepEqual(fast, control);
+  assert.equal(lookups, 1);
+});
+
+test('106-row microwave-shaped replay preserves each ID and complete lane round trip', async t => {
+  t.after(() => mock.restoreAll());
+  const calls = stubBackend(106);
+  const control = await eures.fetch('microwave|de');
+  calls.length = 0;
+  const jobs = await eures.fetch('microwave|de', {}, { laneBatch: true, laneBudgetMs: 3600000 });
+  assert.equal(jobs.numberRecords, 106);
+  assert.equal(jobs.incomplete, undefined);
+  assert.deepEqual(jobs, control);
+  assert.equal(calls.filter(c => c.url === SEARCH).length, 3);
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { writeLaneAnswer, setEuresLane } = await import('../providers-eures.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'eures-batch-'));
+  t.after(() => { setEuresLane(null); rmSync(dir, {recursive:true, force:true}); });
+  writeLaneAnswer(dir, 'microwave|de', { at: new Date().toISOString(), jobs, incomplete: !!jobs.incomplete });
+  setEuresLane(dir);
+  const count = calls.length;
+  assert.deepEqual(await eures.fetch('microwave|de'), control);
+  assert.equal(calls.length, count);
+});
+
+test('serial batch treats a shrinking API total as incomplete even when the new count matches', async t => {
+  t.after(() => mock.restoreAll());
+  mock.method(globalThis, 'fetch', async (_, init) => {
+    const {page} = JSON.parse(init.body);
+    return json({ numberRecords: page === 1 ? 106 : 103,
+      jvs: Array.from({length:page === 3 ? 3 : 50}, (_,i) => ({id:page + '-' + i})) });
+  });
+  for (const options of [{laneBatch:true}, {laneBudgetMs:3600000}]) {
+    const result = await eures.fetch('microwave|de', {}, options);
+    assert.equal(result.length, 103);
+    assert.ok(result.incomplete);
+  }
 });

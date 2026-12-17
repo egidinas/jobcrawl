@@ -334,6 +334,27 @@ async function escoLabels(uris) {
   } catch { return {}; }
 }
 
+// A lane walk has at most 2,000 vacancies. Resolve repeated ESCO codes once
+// across pages, retaining the native raw-URI fallback on failed lookups.
+async function walkLabels(rows) {
+  const codes = [...new Set(rows.flatMap(v => v.jobCategoriesCodes ?? [])
+    .filter(u => /^https?:\/\/data\.europa\.eu\/esco\//.test(u)))];
+  const labels = Object.create(null);
+  // Search page size limits vacancies, not label URIs. Never split into
+  // more calls than the original number of nonempty search pages.
+  const groups = new Set();
+  rows.forEach((v, i) => {
+    if (v.jobCategoriesCodes?.some(u => /^https?:\/\/data\.europa\.eu\/esco\//.test(u))) groups.add(Math.floor(i / EURES_PAGE_SIZE));
+  });
+  const size = Math.max(200, Math.ceil(codes.length / Math.max(1, groups.size)));
+  for (let i = 0; i < codes.length; i += size) {
+    const chunk = codes.slice(i, i + size);
+    const found = await escoLabels(chunk);
+    for (const u of chunk) if (typeof found[u] === 'string' && found[u]) labels[u] = found[u];
+  }
+  return labels;
+}
+
 // ---- mapping ----
 
 /** "Germany (DE147)" for a locationMap entry; the country name alone when the region is not given. No NUTS name list is served. */
@@ -494,7 +515,7 @@ export const eures = {
    * docs/sources/eures-api.md). Employer mode keeps only the vacancies whose employer name matches (euresEmployerMatches) and stops at the
    * first page that holds none: the BEST_MATCH order puts the exact employer first and the fuzzy rest (thousands for a short name) after it.
    */
-  async fetch(slug, entry = {}) {
+  async fetch(slug, entry = {}, { laneBudgetMs = 0, laneBatch = false } = {}) {
     if (laneDir) return fromLane(slug, entry);
     const { keyword, codes, mode } = parseSlug(slug);
     if (mode !== 'EVERYWHERE' && !keyword) throw new Error(`eures: ${SLUG_PREFIX[mode]} mode needs a name; the slug is "${SLUG_PREFIX[mode]}<name>|<country codes>" (got "${slug}")`);
@@ -504,9 +525,15 @@ export const eures = {
     const keep = mode === 'EMPLOYER' ? (v) => euresEmployerMatches(keyword, v.employer?.name) : () => true;
     const out = [], seen = new Set(), t0 = Date.now();
     let cut = false;   // the time budget ended the walk: a partial answer, of which crawl.mjs marks nothing gone
-    let total = Infinity;
+    // entryTimeoutMs caps general crawler entries at ten minutes. Only the
+    // serial lane may explicitly supply a separate board walk budget.
+    const useLaneBudget = Number.isFinite(laneBudgetMs) && laneBudgetMs > 0;
+    const verifyWalk = laneBatch || useLaneBudget;
+    const budget = useLaneBudget
+      ? laneBudgetMs : Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs;
+    let total = Infinity, capped = false, unstable = false, pageLimitCut = false;
     for (let page = 1; out.length < cap; page++) {
-      if (page > 1 && Date.now() - t0 > (Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs)) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
+      if (page > 1 && Date.now() - t0 > budget) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
       const d = await api('/jv-searchengine/public/jv-search/search', searchBody({ keyword, codes, page, extra, mode }));
       if (!Array.isArray(d?.jvs)) throw new Error(`eures: unexpected search response (keys: ${d && typeof d === 'object' ? Object.keys(d).join(', ') : typeof d})`);
       const picked = [];
@@ -516,20 +543,39 @@ export const eures = {
         seen.add(v.id); fresh++;
         if (keep(v)) picked.push(v);
       }
-      const labels = picked.length ? await escoLabels(picked.flatMap((v) => v.jobCategoriesCodes ?? [])) : {};
+      const labels = !laneBatch && picked.length ? await escoLabels(picked.flatMap((v) => v.jobCategoriesCodes ?? [])) : {};
       for (const v of picked) {
-        out.push(euresJob(v, labels));
+        out.push(laneBatch ? v : euresJob(v, labels));
         if (out.length >= cap) break;
       }
+      if (verifyWalk && (!Number.isSafeInteger(d.numberRecords) || d.numberRecords < 0 ||
+          (page > 1 && total !== d.numberRecords) || fresh !== d.jvs.length)) unstable = true;
       total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
+      if (verifyWalk && total > cap && Number.isFinite(total)) capped = true;
+      if (verifyWalk && page * EURES_PAGE_SIZE >= EURES_MAX_JOBS) {
+        if (seen.size < total) {
+          capped = true;
+          // employer mode: the page limit ended the walk while the employer was still matching on this page (a page with no
+          // exact match is the natural stop below, and is complete), so the vacancies after it were never read
+          if (mode === 'EMPLOYER' && picked.length) pageLimitCut = true;
+        }
+        break;
+      }
       if (!fresh || d.jvs.length < EURES_PAGE_SIZE || out.length >= Math.min(cap, total)) break;
       if (mode === 'EMPLOYER' && !picked.length) break;   // past the exact matches: the rest of the fuzzy result is other employers
+    }
+    if (laneBatch) {
+      const labels = await walkLabels(out);
+      for (let i = 0; i < out.length; i++) out[i] = euresJob(out[i], labels);
     }
     if (Number.isFinite(total)) Object.defineProperty(out, 'numberRecords', { value: total, enumerable: false });   // the backend's total, kept by the lane
     if (cut) Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'time budget ended the walk' }, enumerable: false });
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
     // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
+    else if (verifyWalk && (unstable || !Number.isFinite(total) || pageLimitCut || (mode !== 'EMPLOYER' && (capped || seen.size !== total)))) {
+      Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'capped or unverified EURES coverage' }, enumerable: false });
+    }
     else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {
       Object.defineProperty(out, 'incomplete', { value: { left: 0, note: `the walk ended at ${out.length} of numberRecords ${total} (short or repeated page)` }, enumerable: false });
     }
