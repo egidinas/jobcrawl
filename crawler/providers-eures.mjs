@@ -531,7 +531,7 @@ export const eures = {
     const verifyWalk = laneBatch || useLaneBudget;
     const budget = useLaneBudget
       ? laneBudgetMs : Number(entry.timeout_ms) > 0 ? Math.max(tuning.budgetMs, entryTimeoutMs(entry) - 7000) : tuning.budgetMs;
-    let total = Infinity, capped = false, unstable = false;
+    let total = Infinity, capped = false, unstable = false, pageLimitCut = false;
     for (let page = 1; out.length < cap; page++) {
       if (page > 1 && Date.now() - t0 > budget) { cut = true; break; }   // the pacing between pages is the host-wide limiter's (api)
       const d = await api('/jv-searchengine/public/jv-search/search', searchBody({ keyword, codes, page, extra, mode }));
@@ -553,7 +553,12 @@ export const eures = {
       total = Number.isFinite(d.numberRecords) ? d.numberRecords : Infinity;
       if (verifyWalk && total > cap && Number.isFinite(total)) capped = true;
       if (verifyWalk && page * EURES_PAGE_SIZE >= EURES_MAX_JOBS) {
-        if (seen.size < total) capped = true;
+        if (seen.size < total) {
+          capped = true;
+          // employer mode: the page limit ended the walk while the employer was still matching on this page (a page with no
+          // exact match is the natural stop below, and is complete), so the vacancies after it were never read
+          if (mode === 'EMPLOYER' && picked.length) pageLimitCut = true;
+        }
         break;
       }
       if (!fresh || d.jvs.length < EURES_PAGE_SIZE || out.length >= Math.min(cap, total)) break;
@@ -568,7 +573,7 @@ export const eures = {
     // a short or repeated page before the backend's own total (numberRecords) is a paging glitch, not the end of the list: partial, so
     // nothing is marked gone (2026-12-04: "EURES: RF engineer (EEA)" stopped at 938 on a short page after walks of 1,385-1,489, and the
     // complete-looking answer logged 10,130 first misses). Employer mode stops early by design and is left alone.
-    else if (verifyWalk && (unstable || !Number.isFinite(total) || (mode !== 'EMPLOYER' && (capped || seen.size !== total)))) {
+    else if (verifyWalk && (unstable || !Number.isFinite(total) || pageLimitCut || (mode !== 'EMPLOYER' && (capped || seen.size !== total)))) {
       Object.defineProperty(out, 'incomplete', { value: { left: 0, note: 'capped or unverified EURES coverage' }, enumerable: false });
     }
     else if (mode !== 'EMPLOYER' && Number.isFinite(total) && out.length < Math.min(cap, total)) {

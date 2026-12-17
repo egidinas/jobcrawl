@@ -498,6 +498,27 @@ test('eures: employer mode stops early by design, so the verified lane walk does
   assert.ok(unstable.incomplete, 'employer mode: a total that moves between pages is flagged');
 });
 
+test('eures: employer mode that is cut by the 2,000-job page limit while the employer still matches is partial; a natural no-match stop is not', async (t) => {
+  t.after(() => mock.restoreAll());
+  const fill = (n, name) => Array.from({ length: n }, () => name);
+  // 40 full pages (the page limit), 24 exact matches on each, stable total 5563: nothing says the employer ended
+  const pages = Array.from({ length: 41 }, () => [...fill(24, 'OHB'), ...fill(26, 'Other OHG')]);
+  for (const options of [{ laneBatch: true }, { laneBudgetMs: 3600000 }]) {
+    const calls = stubEmployerBackend(pages);
+    const jobs = await eures.fetch('employer:OHB|de', {}, options);
+    assert.equal(jobs.length, 960, JSON.stringify(options));
+    assert.equal(calls.filter((c) => c.url === SEARCH).length, 40, 'the walk stopped at the page limit');
+    assert.ok(jobs.incomplete, 'cut by the page limit with the employer still matching: partial, nothing is marked gone');
+    mock.restoreAll();
+  }
+  // the same walk ending on a page without the employer (page 40 has none) is the natural stop: complete
+  const natural = [...pages.slice(0, 39), fill(50, 'Other OHG')];
+  stubEmployerBackend(natural);
+  const done = await eures.fetch('employer:OHB|de', {}, { laneBudgetMs: 3600000 });
+  assert.equal(done.length, 936);
+  assert.equal(done.incomplete, undefined, 'a page limit reached on a page without the employer is the natural end');
+});
+
 test('eures: fetch in employer mode sends EMPLOYER + BEST_MATCH, keeps only the searched employer and stops at the first page without it', async (t) => {
   t.after(() => mock.restoreAll());
   const fill = (n, name) => Array.from({ length: n }, () => name);
