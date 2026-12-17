@@ -262,11 +262,19 @@ export function computeGlobalId(atsType, atsId, { url = '', boardUrl = '', logge
   return `${type}:${id}`;
 }
 
+// A datetime string with no zone designator ("2027-01-17T12:00:00", "2027-01-17 12:00") is read as UTC, never in the host's
+// local time: `new Date(s)` would shift it by the runner's offset and make the same posting hash differently on a Berlin
+// laptop and a UTC CI runner. Same rule as the Python side (jobcrawl/hydration/adapters/jsonld_fallback.py `_normalize_posted_at`).
+const ZONELESS_DATETIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+function parseDate(s) {
+  return new Date(ZONELESS_DATETIME.test(s) ? `${s.replace(' ', 'T')}Z` : s);
+}
+
 function isoDateTime(v, { dateOnlyAsMidnight = true } = {}) {
   const s = str(v).trim();
   if (!s) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return dateOnlyAsMidnight ? `${s}T00:00:00.000Z` : s;
-  const d = new Date(s);
+  const d = parseDate(s);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 function isStaleOf(postedAtIso, refRaw) {
@@ -280,7 +288,7 @@ function deadlineOf(v) {
   const s = str(v).trim();
   if (!s) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;   // date-only preserved, no invented timezone
-  const d = new Date(s);
+  const d = parseDate(s);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 function workplaceOf(...signals) {
