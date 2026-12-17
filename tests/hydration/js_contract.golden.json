@@ -1,0 +1,270 @@
+{
+ "generated_by": "tests/hydration/gen_js_contract.mjs",
+ "canonical_keys": [
+  "global_id",
+  "uuid",
+  "url",
+  "title",
+  "company",
+  "ats_type",
+  "ats_id",
+  "location",
+  "nuts_code",
+  "country_iso",
+  "region",
+  "lat",
+  "lon",
+  "is_remote",
+  "workplace_type",
+  "locations",
+  "salary_currency",
+  "salary_period",
+  "salary_summary",
+  "salary_min",
+  "salary_max",
+  "compensation_components",
+  "experience",
+  "employment_type",
+  "commitment",
+  "workload_percentages",
+  "department",
+  "team",
+  "job_category",
+  "engagement_type",
+  "requisition_id",
+  "apply_url",
+  "company_website",
+  "education_requirements",
+  "skill_requirements",
+  "description",
+  "posted_at",
+  "source_created_at",
+  "source_updated_at",
+  "fetched_at",
+  "is_stale",
+  "application_deadline",
+  "language",
+  "raw",
+  "enrichment"
+ ],
+ "enrichment_keys": [
+  "employer_scope",
+  "posting_scope",
+  "board",
+  "fn",
+  "f2",
+  "lv",
+  "isco_08",
+  "nace_rev21",
+  "sen_band",
+  "clearance",
+  "skill_grounding",
+  "rejected_candidates"
+ ],
+ "empty_defaults": {
+  "global_id": "greenhouse:<uuid4>",
+  "uuid": null,
+  "url": "",
+  "title": "",
+  "company": "",
+  "ats_type": "greenhouse",
+  "ats_id": null,
+  "location": null,
+  "nuts_code": null,
+  "country_iso": null,
+  "region": null,
+  "lat": null,
+  "lon": null,
+  "is_remote": null,
+  "workplace_type": null,
+  "locations": null,
+  "salary_currency": null,
+  "salary_period": null,
+  "salary_summary": null,
+  "salary_min": null,
+  "salary_max": null,
+  "compensation_components": null,
+  "experience": null,
+  "employment_type": null,
+  "commitment": null,
+  "workload_percentages": null,
+  "department": null,
+  "team": null,
+  "job_category": null,
+  "engagement_type": null,
+  "requisition_id": null,
+  "apply_url": null,
+  "company_website": null,
+  "education_requirements": null,
+  "skill_requirements": null,
+  "description": null,
+  "posted_at": null,
+  "source_created_at": null,
+  "source_updated_at": null,
+  "fetched_at": null,
+  "is_stale": null,
+  "application_deadline": null,
+  "language": null,
+  "raw": null,
+  "enrichment": {
+   "employer_scope": null,
+   "posting_scope": null,
+   "board": null,
+   "fn": null,
+   "f2": null,
+   "lv": null,
+   "isco_08": null,
+   "nace_rev21": null,
+   "sen_band": null,
+   "clearance": null,
+   "skill_grounding": null,
+   "rejected_candidates": null
+  }
+ },
+ "global_id_cases": [
+  {
+   "ats_type": "greenhouse",
+   "ats_id": "4012345",
+   "url": "https://boards.greenhouse.io/acme/jobs/4012345",
+   "board_url": "https://boards.greenhouse.io/acme",
+   "global_id": "greenhouse:4012345"
+  },
+  {
+   "ats_type": "lever",
+   "ats_id": "ab12-CD34",
+   "url": "https://jobs.lever.co/acme/ab12-CD34",
+   "board_url": "",
+   "global_id": "lever:ab12-CD34"
+  },
+  {
+   "ats_type": "personio",
+   "ats_id": "879512",
+   "url": "https://acme.jobs.personio.com/job/879512",
+   "board_url": "",
+   "global_id": "personio:acme.jobs.personio.com:879512"
+  },
+  {
+   "ats_type": "personio",
+   "ats_id": "1",
+   "url": "https://WWW.Acme.jobs.personio.com/job/1",
+   "board_url": "",
+   "global_id": "personio:acme.jobs.personio.com:1"
+  },
+  {
+   "ats_type": "personio",
+   "ats_id": "2",
+   "url": "",
+   "board_url": "https://acme.jobs.personio.de",
+   "global_id": "personio:acme.jobs.personio.de:2"
+  },
+  {
+   "ats_type": "taleo",
+   "ats_id": "REQ-7",
+   "url": "https://tbe.taleo.net/CH10/ats/careers/requisition.jsp?org=ACME&cws=1&rid=7",
+   "board_url": "",
+   "global_id": "taleo:tbe.taleo.net/ACME:REQ-7"
+  },
+  {
+   "ats_type": "jobvite",
+   "ats_id": "o5X1",
+   "url": "https://jobs.jobvite.com/acme-corp/job/o5X1",
+   "board_url": "",
+   "global_id": "jobvite:jobs.jobvite.com/acme-corp:o5X1"
+  },
+  {
+   "ats_type": "icims",
+   "ats_id": "999",
+   "url": "https://careers-acme.icims.com/jobs/999/job",
+   "board_url": "",
+   "global_id": "icims:careers-acme.icims.com:999"
+  },
+  {
+   "ats_type": "workday",
+   "ats_id": "R-100",
+   "url": "https://ag.wd3.myworkdayjobs.com/Airbus/job/R-100",
+   "board_url": "",
+   "global_id": "workday:R-100"
+  },
+  {
+   "ats_type": "Greenhouse",
+   "ats_id": " 77 ",
+   "url": "",
+   "board_url": "",
+   "global_id": "greenhouse:77"
+  }
+ ],
+ "global_id_random_shape_cases": [
+  {
+   "ats_type": "greenhouse",
+   "ats_id": null,
+   "url": "",
+   "shape": "greenhouse:<uuid4>"
+  },
+  {
+   "ats_type": "personio",
+   "ats_id": "",
+   "url": "https://a.jobs.personio.com/job/x",
+   "shape": "personio:a.jobs.personio.com:<uuid4>"
+  },
+  {
+   "ats_type": "lever",
+   "ats_id": "bad\tid",
+   "url": "",
+   "shape": "lever:<uuid4>"
+  }
+ ],
+ "clearance_cases": [
+  {
+   "input": "SÜ2",
+   "expected": [
+    "SÜ2"
+   ]
+  },
+  {
+   "input": [
+    "Secret",
+    " NATO ",
+    ""
+   ],
+   "expected": [
+    "Secret",
+    "NATO"
+   ]
+  },
+  {
+   "input": {
+    "stated": true,
+    "level": "Ü3"
+   },
+   "expected": [
+    "Ü3"
+   ]
+  },
+  {
+   "input": {
+    "stated": false
+   },
+   "expected": null
+  },
+  {
+   "input": {
+    "stated": true
+   },
+   "expected": [
+    "clearance_stated"
+   ]
+  },
+  {
+   "input": "",
+   "expected": null
+  },
+  {
+   "input": null,
+   "expected": null
+  },
+  {
+   "input": 7,
+   "expected": null
+  }
+ ]
+}

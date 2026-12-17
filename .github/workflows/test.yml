@@ -47,3 +47,26 @@ jobs:
           # duckdb + tzdata: the DuckDB unify tests (tests/test_unify_canonical_jobs.py; tzdata because DuckDB needs a time zone database in the slim image; pytz because duckdb 1.4 on Python 3.9 imports it to return timestamptz values)
           pip install numpy -r pipeline/requirements.txt tzdata pytz
           python -m unittest discover tests
+
+  hydration:
+    runs-on: ubuntu-24.04   # ubuntu-latest (26.04) has no Python 3.9 build for setup-python
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.9', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e .
+      - name: Offline hydration suites and the JS/Python contract (needs node)
+        run: |
+          set -e
+          for t in tests/hydration/test_*.py; do echo "== $t"; python "$t"; done
+      - name: Release hygiene scan
+        run: sh tests/hydration/release_scan.sh
