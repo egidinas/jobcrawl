@@ -12,6 +12,9 @@ test('recman detect', () => {
   assert.equal(P.recman.detect('https://mkmanning.recman.io/jobs?sort=newest'), 'mkmanning.recman.io');
   assert.equal(P.recman.detect('https://Acme.recman.no/job/123'), 'acme.recman.no');
   assert.equal(P.recman.detect('https://acme.recman.page/jobs'), 'acme.recman.page');
+  assert.equal(P.recman.detect('https://acme.recman.se/jobs'), 'acme.recman.se');
+  assert.equal(P.recman.detect('https://acme.recman.se/register.php'), null);
+  assert.equal(P.recman.detect('https://acme.recman.io/sign-up'), null);
   assert.equal(P.recman.detect('https://www.recman.io/'), null);
   assert.equal(P.recman.detect('https://recman.io/jobs'), null);
   assert.equal(P.recman.detect('https://www.mkmanning.se/'), null);

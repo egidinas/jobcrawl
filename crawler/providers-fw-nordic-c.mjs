@@ -60,14 +60,17 @@ const clip = (s, n = 1500) => (s.length > n ? s.slice(0, n) : s);
 
 // ---------------------------------------------------------------- Recman
 
-const RECMAN_HOST = /^https?:\/\/([a-z0-9][a-z0-9-]*\.recman\.(?:io|no|page))(?:[/:?#]|$)/i;
+const RECMAN_HOST = /^https?:\/\/([a-z0-9][a-z0-9-]*\.recman\.(?:io|no|page|se))(?:[/:?#]|$)/i;
 const RECMAN_RESERVED = new Set(['www', 'app', 'api', 'cdn', 'cp-analytics', 'admin', 'support', 'static']);
 
 export function recmanSlug(url) {
   const m = String(url || '').match(RECMAN_HOST);
   if (!m) return null;
   const host = m[1].toLowerCase();
-  return RECMAN_RESERVED.has(host.split('.')[0]) ? null : host;
+  if (RECMAN_RESERVED.has(host.split('.')[0])) return null;
+  const path = String(url || '').match(/^https?:\/\/[^/]+([^?#]*)/i)?.[1] ?? '';
+  if (/\/(?:register\.php|sign-up)(?:\/|$)/i.test(path)) return null;   // candidate sign-up pages are no board
+  return host;
 }
 
 export function recmanSitemapJobIds(xml = '') {
