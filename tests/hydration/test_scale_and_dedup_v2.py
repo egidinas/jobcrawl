@@ -16,6 +16,7 @@ from jobcrawl.hydration.cluster_dedup import (
     MedallionDeduplicator,
     SightingRecord,
     TokenSyndicationMatcher,
+    extract_external_req_id,
     make_sighting_record,
 )
 from jobcrawl.hydration.scheduler_pool import BoardWorkScheduler, HostPoolPolicy, RetryableCooldownError, ScheduledTask, TwoKeyLimiter
@@ -573,6 +574,48 @@ def test_11_repost_window_and_content_hash_match():
     assert_eq(new_cluster["raw"]["__hydration__"]["cluster"]["content_hash"], old_cluster["raw"]["__hydration__"]["cluster"]["content_hash"])
 
 
+def test_13_workday_location_segment_is_not_a_requisition_id():
+    # Workday URLs are /job/<Location>/<Title>_<R-id>: the location segment is shared by many postings and must never
+    # be read as the requisition id (3 false Tier-1 merges seen in a real-data replay).
+    wd = "https://acme.wd3.myworkdayjobs.com/en-US/Careers/job/Munich/"
+    assert_eq(extract_external_req_id(url=wd + "Software-Engineer_R-12345"), "r-12345")
+    assert_eq(extract_external_req_id(url=wd + "Test-Engineer_R-99871"), "r-99871")
+    assert_eq(extract_external_req_id(url=wd + "Software-Engineer"), None)
+    assert_eq(extract_external_req_id(url=wd + "Software-Engineer", ats_id="Software-Engineer_R-12345"), "12345")
+    assert_eq(extract_external_req_id(url="https://careers.rheinmetall.com/de/job/1149920"), "1149920")
+    d = MedallionDeduplicator()
+    a = make_row(global_id="wd:1", ats_type="workday", ats_id="Software-Engineer_R-12345", url=wd + "Software-Engineer_R-12345",
+                 company="Acme AG", title="Software Engineer", location="Munich", country_iso="DE",
+                 description="Build flight software for satellites. " * 5)
+    b = make_row(global_id="wd:2", ats_type="workday", ats_id="Test-Engineer_R-99871", url=wd + "Test-Engineer_R-99871",
+                 company="Acme AG", title="Test Engineer", location="Munich", country_iso="DE",
+                 description="Run thermal vacuum tests on hardware. " * 5)
+    r1 = d.ingest(a, board_key="workday:acme", provider="workday", canonical_employer_name="Acme")
+    r2 = d.ingest(b, board_key="workday:acme", provider="workday", canonical_employer_name="Acme")
+    assert_eq(r1.status, "inserted_new")
+    assert_eq(r2.status, "inserted_new")
+    assert_true(r1.canonical_cluster_id != r2.canonical_cluster_id, "distinct Workday postings sharing a location must not Tier-1 merge")
+    assert_eq(len(d.build_outputs()["canonical_clusters"]), 2)
+
+
+def test_14_absent_clearance_is_none_never_empty_list():
+    from jobcrawl.hydration.cluster_dedup import _clearance_to_list, merge_clearance
+    from jobcrawl.hydration.adapters.canonical45 import canonicalize_45_dict
+    for absent in (None, [], [""], ["  "], [None], "", "   ", {}, {"stated": False}):
+        assert_eq(_clearance_to_list(absent), None)
+    assert_eq(merge_clearance(None, [], "", [None]), None)
+    assert_eq(merge_clearance(["SU2"], None, ["SU1", "SU2"]), ["SU1", "SU2"])
+    for absent in (None, []):
+        rec = canonicalize_45_dict({"ats_type": "lever", "ats_id": "1", "url": "https://jobs.lever.co/a/1", "enrichment": {"clearance": absent}})
+        assert_eq(rec["enrichment"]["clearance"], None)
+    d = MedallionDeduplicator()
+    r = make_row(global_id="l:1", ats_type="lever", ats_id="1", url="https://jobs.lever.co/a/1", company="Acme AG", title="Engineer",
+                 location="Munich", country_iso="DE", description="Build things. " * 5)
+    d.ingest(r, board_key="lever:a", provider="lever", canonical_employer_name="Acme")
+    for c in d.build_outputs()["canonical_clusters"]:
+        assert_eq(c["enrichment"]["clearance"], None)
+
+
 def test_12_45_key_contract_and_zero_drop_accounting():
     tmp_path = Path(tempfile.mkdtemp(prefix="sdd2_"))
     try:
@@ -647,6 +690,8 @@ def main() -> int:
         test_10_tier3_agency_syndication_protection,
         test_11_repost_window_and_content_hash_match,
         test_12_45_key_contract_and_zero_drop_accounting,
+        test_13_workday_location_segment_is_not_a_requisition_id,
+        test_14_absent_clearance_is_none_never_empty_list,
     ]
     for fn in tests:
         try:

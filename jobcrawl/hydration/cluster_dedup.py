@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Protocol, Sequence, Tuple
 
 from jobcrawl.hydration.adapters.base import DEFAULT_META_KEY
+from jobcrawl.hydration.adapters.canonical45 import _clearance_to_list as _canonical_clearance_to_list
 from jobcrawl.hydration.boilerplate import EmployerBoilerplateModel, compute_content_hash, normalize_text_for_hash
 
 
@@ -115,7 +116,12 @@ def _normalize_employer_key(name: Optional[str]) -> str:
     return s
 
 
-_REQ_ID_RE = re.compile(r"(?:(?:/job/|/jobs/|req(?:uisition)?[_-]?id[=/]|job[_-]?id[=/]|position[_-]?id[=/]|opening[_-]?id[=/]))(?P<id>[A-Za-z0-9_-]{2,})", re.I)
+# Explicit id parameters (?reqId=..., /job_id/...): the token that follows is the id.
+_REQ_ID_RE = re.compile(r"(?:req(?:uisition)?[_-]?id[=/]|job[_-]?id[=/]|position[_-]?id[=/]|opening[_-]?id[=/])(?P<id>[A-Za-z0-9_-]{2,})", re.I)
+# A job page path (/job/<location>/<title>_R-12345, /jobs/12345): only its LAST segment can carry the requisition id, and only
+# as an id-shaped token. The segments before it are location / category names ("Munich"), shared by many different postings.
+_JOB_PATH_RE = re.compile(r"/jobs?/(?P<tail>[^?#]+)", re.I)
+_REQ_TOKEN_RE = re.compile(r"(?:^|[_\-])(?P<id>(?:jr|req|r)[_\-]?\d{3,}|\d{4,})$", re.I)
 _NUMERIC_RE = re.compile(r"(\d{4,})")
 
 
@@ -127,6 +133,13 @@ def extract_external_req_id(*, ats_id: Optional[str] = None, url: Optional[str] 
         m = _REQ_ID_RE.search(str(candidate))
         if m:
             return m.group("id").strip().lower()
+        jp = _JOB_PATH_RE.search(str(candidate))
+        if jp:
+            tail = [x for x in jp.group("tail").split("/") if x]
+            if tail:
+                tm = _REQ_TOKEN_RE.search(tail[-1])
+                if tm:
+                    return tm.group("id").strip().lower()
         # path segments with numeric id
         segs = [s for s in re.split(r"[/?#=&]", str(candidate)) if s]
         for seg in reversed(segs):
@@ -134,9 +147,9 @@ def extract_external_req_id(*, ats_id: Optional[str] = None, url: Optional[str] 
                 return seg
     # fallback to numeric stem from ats_id
     if ats_id:
-        m = _NUMERIC_RE.search(str(ats_id))
-        if m:
-            return m.group(1)
+        nums = _NUMERIC_RE.findall(str(ats_id))
+        if nums:
+            return nums[-1]   # the tail run: "2024-Engineer_R-12345" is 12345, not 2024
         s = str(ats_id).strip()
         if s:
             return s.lower()
@@ -148,25 +161,8 @@ def _sha256_text(s: str) -> str:
 
 
 def _clearance_to_list(value: Any) -> Optional[List[str]]:
-    if value is None:
-        return None
-    if isinstance(value, list):
-        items = [str(x).strip() for x in value if str(x).strip()]
-        return sorted(set(items)) or None
-    if isinstance(value, dict):
-        # tolerate legacy/source-stated dict shape; preserve any level-like string values
-        vals: List[str] = []
-        for k in ("level", "value", "name"):
-            v = value.get(k)
-            if isinstance(v, str) and v.strip():
-                vals.append(v.strip())
-        if value.get("stated") and not vals:
-            # stated but no level - keep a generic marker
-            vals.append("stated")
-        return sorted(set(vals)) or None
-    if isinstance(value, str) and value.strip():
-        return [value.strip()]
-    return None
+    """Same normalization as the exporter (list[str] | None, never []): one implementation, no drift from 1491b27."""
+    return _canonical_clearance_to_list(value)
 
 
 def merge_clearance(*values: Any) -> Optional[List[str]]:
