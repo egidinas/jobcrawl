@@ -38,6 +38,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, statSync, unlinkSy
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
+import { PostingClosedError, DetailFetchError } from './resilience.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { jdFileName, jdBody, jdDocument, jdHeader, clipDescription, stripContactSection } from './jdclean.mjs';
@@ -239,8 +240,16 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
   const fetchOne = async ({ row, board }) => {
     const p = providers[board.provider];
     const job = { url: row.url, title: row.title, company: row.company };
-    const text = p?.fetchDescription ? await p.fetchDescription(job, board.slug) : await pageDescription(job);
-    return { ok: typeof text === 'string' && text.length >= 200, len: text?.length ?? 0, text };
+    let closed = false, transient = false;
+    let text;
+    try {
+      text = p?.fetchDescription ? await p.fetchDescription(job, board.slug) : await pageDescription(job);
+    } catch (e) {
+      closed = e instanceof PostingClosedError;
+      transient = e instanceof DetailFetchError;
+      return { ok: false, len: 0, text: '', closed, transient, error: String(e?.message ?? e) };
+    }
+    return { ok: typeof text === 'string' && text.length >= 200, len: text?.length ?? 0, text, closed, transient };
   };
   // the text of an open role goes to its description file (jdAfterFetch decides); a write error is reported, the run goes on
   const keepText = (row, text) => {
@@ -257,7 +266,13 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
     st.tries++;
     st.t = Date.now();
     if (res.ok) { st.ok = true; st.len = res.len; delete st.next; ok++; bump(board.provider, 'ok'); if (row.status === 'open') st.jd = keepText(row, res.text); }
-    else { st.ok = false; st.len = res.len ?? 0; if (res.error) st.error = res.error.slice(0, 120); st.next = nextRetry(st.tries); fail++; bump(board.provider, 'fail'); }
+    else { st.ok = false; st.len = res.len ?? 0; if (res.error) st.error = String(res.error).slice(0, 120);
+      // Only DetailFetchError (a transient detail-fetch failure) is retried: a closed posting or any other failure
+      // is left without a backoff retry date so it is not re-fetched every cycle. --retry-failed still re-examines it.
+      if (res.transient) st.next = nextRetry(st.tries);
+      else { st.next = Date.now() + 365 * 864e5; st.closed = !!res.closed; }
+      fail++; bump(board.provider, 'fail');
+    }
     state[row.url] = st;
     if (i % 50 === 0) {
       saveState();

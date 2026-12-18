@@ -23,6 +23,7 @@ import { entryTimeoutMs } from './profile.mjs';
 import { makeGuardedFetch } from '../core/fetch/guard.mjs';
 import { SsrfError } from '../core/fetch/ssrf.mjs';
 import { currentSignal } from '../core/fetch/context.mjs';
+import { PostingClosedError, DetailFetchError } from './resilience.mjs';
 import { placeJoin, placeList, addressText, pagePlacesOf, workdayPlacesOf } from './place-read.mjs';
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -49,12 +50,18 @@ async function request(url, init = {}, { timeoutMs = 20000, retries = 2, fetchIm
     currentSignal()?.throwIfAborted();
     try {
       res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-      if (res.ok) return res;
+      if (res.ok || res.status === 304) return res;   // 304 Not Modified is returned to the caller (conditionalGet turns it into NotModified)
     } catch (err) {
       if (err instanceof PolicyError || err instanceof SsrfError || attempt >= retries || currentSignal()?.aborted) throw err;   // an aborted board is not retried
     }
     const transient = !res || res.status === 429 || res.status >= 500;
-    if (!transient || attempt >= retries) throw new Error(`HTTP ${res?.status} ${url}`);
+    if (!transient || attempt >= retries) {
+      const status = res?.status;
+      const msg = `HTTP ${status} ${url}`;
+      if (status === 404 || status === 410) throw new PostingClosedError(msg, { status, url, bodyStart: '' });
+      if (status === 403 || status === 429 || status >= 500) throw new DetailFetchError(msg, { status, url });
+      throw new Error(msg);
+    }
     const retryAfter = retryAfterSeconds(res?.headers.get('retry-after'));   // res is undefined after a network error (retried, not a TypeError)
     if (retryAfter != null && retryAfter * 1000 > MAX_COOLDOWN_WAIT_MS) throw new Error(`HTTP ${res.status} ${url} (Retry-After ${retryAfter} s: not retried before then)`);
     await sleep(retryAfter != null ? Math.max(500, retryAfter * 1000) : 1000 * 2 ** attempt + Math.random() * 500);
@@ -80,6 +87,34 @@ async function get(url, { json = true, timeoutMs = 20000, fetchImpl } = {}) {
   }
   return res.text();
 }
+
+/** Signalled by conditionalGet when the server answers 304 Not Modified: the caller keeps its previous data, never an empty board. */
+export class NotModified extends Error {
+  constructor() { super('not modified'); this.name = 'NotModified'; this.code = 'not_modified'; }
+}
+
+/** Conditional read of a provider list: sends If-None-Match / If-Modified-Since when validators are given.
+ * A 304 throws NotModified (a 304 is never an empty board). A 200 returns the Response; the caller reads ETag /
+ * Last-Modified from its headers and stores them only after a fully successful read. Opt-in per provider: a
+ * provider that wants conditional reads calls conditionalGet with the validators it kept from the last successful
+ * read instead of get(). conditionalGet itself never stores validators.
+ */
+export async function conditionalGet(url, validators = {}, { timeoutMs = 20000, fetchImpl = globalThis.fetch } = {}) {
+  const headers = { 'user-agent': UA, accept: '*/*' };
+  if (validators.etag) headers['if-none-match'] = validators.etag;
+  if (validators.lastModified) headers['if-modified-since'] = validators.lastModified;
+  const res = await request(url, { headers }, { timeoutMs, fetchImpl });
+  if (res.status === 304) throw new NotModified();
+  return res;
+}
+
+/** Effective per-provider detail-fetch concurrency: providerDef.detailConcurrency clamped to 1-8; returns `def`
+ * (the current behaviour) when not set or invalid, so the default is unchanged. */
+export const detailConcurrencyOf = (providerDef, def) => {
+  let n = providerDef == null ? null : Number(providerDef.detailConcurrency);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(8, Math.max(1, n));
+};
 
 const decode = (s = '') =>
   s
