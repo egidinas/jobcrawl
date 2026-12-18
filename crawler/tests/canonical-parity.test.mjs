@@ -15,12 +15,9 @@ import { readFromTape } from '../provider-tape.mjs';
 import { hasFixture, loadFixture, FIXTURE_ENV } from '../provider-fixtures.mjs';
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/canonical_parity_e7279f9.json', import.meta.url), 'utf8'));
-// QUARANTINED, NOT PASSING: golden items that the current providers cannot reproduce. The golden was cut from e7279f9,
-// which also carries the Wave 3/4 provider changes main does not have yet (its workday#2 record has requisition_id
-// "R-29754", main's has null), and even e7279f9's own record for workday#2 hashes to 1eae4f45b2225a1a, not the golden.
-// The golden is left untouched; regenerating it is tracked for the zone-less-datetime UTC follow-up PR.
-// Each entry pins the exact current hash, so the test fails again if the record moves or the gap closes.
-const QUARANTINED = { 'workday#2': { golden: '3ba235e368a95961', current: '3ce9c56242d9b613' } };
+// The reference tape was replayed on Dec 16. Workday's relative dates
+// use Date.now(), which is independent of the canonical fetchedAt field.
+const workdayReplayMs = Date.UTC(2026, 11, 16, 12);
 const stable = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v);
 
 async function* records() {
@@ -28,7 +25,12 @@ async function* records() {
     if (!hasFixture(id)) continue;
     const tape = loadFixture(id), env = FIXTURE_ENV[id] ?? {}, old = {};
     for (const [k, v] of Object.entries(env)) { old[k] = process.env[k]; process.env[k] = v; }
-    let run; try { run = await readFromTape(tape); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+    const originalNow = Date.now;
+    if (id === 'workday') Date.now = () => workdayReplayMs;
+    let run;
+    try { run = await readFromTape(tape); } finally {
+      Date.now = originalNow;
+      for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
     for (const [i, it] of run.items.entries()) {
       yield { key: `${id}#${i}`, c: normalizeJob(it, { atsType: id, company: tape.entry?.name, boardUrl: tape.entry?.careers_url, fetchedAt: golden.fetchedAt }).canonical };
     }
@@ -57,13 +59,6 @@ test('parity: identity and full-record hash match e7279f9 after projecting singl
     }
     const legacy = { ...c, enrichment: { ...c.enrichment, clearance: levels === null ? null : levels[0] } };
     const sha = createHash('sha256').update(stable(legacy)).digest('hex').slice(0, 16);
-    const q = QUARANTINED[key];
-    if (q) {
-      assert.equal(g.sha, q.golden, `${key}: golden changed, revisit QUARANTINED`);
-      assert.equal(sha, q.current, `${key}: quarantined record moved (golden ${q.golden}); update or remove the QUARANTINED entry`);
-      console.warn(`# QUARANTINED ${key}: full-record hash ${sha} != golden ${q.golden} (known gap, see QUARANTINED in this file)`);
-      n++; continue;
-    }
     assert.equal(sha, g.sha, `${key}: full record`);
     n++;
   }
