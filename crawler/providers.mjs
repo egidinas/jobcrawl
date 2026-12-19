@@ -1627,6 +1627,14 @@ export const providers = {
   // SAP SuccessFactors: Recruiting Marketing (RMK) HTML tiles, RSS feeds, or Career Site Builder JSON API.
   // Used by Hensoldt, Rohde & Schwarz, MTU Aero Engines, and German industrial heavyweights.
   successfactors: {
+    // Detail page description is preferred; the RSS <description> is the fallback used only when
+    // the page yields nothing (JS-rendered shell, missing itemprop, etc.).
+    async fetchDescription(job) {
+      const page = await pageDescription(job);
+      if (page) return page;
+      return job.description ?? '';
+    },
+
     detect: (u) => {
       if (/jobs\.hensoldt\.net/i.test(u)) return 'jobs.hensoldt.net';
       if (/jobs\.rohde-schwarz\.com/i.test(u)) return 'jobs.rohde-schwarz.com';
@@ -1667,6 +1675,8 @@ export const providers = {
               const link = tag(item, 'link') || tag(item, 'guid');
               const pub = tag(item, 'pubDate');
               const loc = tag(item, 'dc:coverage');
+              const rawDesc = tag(item, 'description');
+              const description = rawDesc ? plain(decode(rawDesc)) : '';
               if (title && link && !seen.has(link)) {
                 seen.add(link);
                 jobs.push({
@@ -1674,6 +1684,7 @@ export const providers = {
                   url: link.trim(),
                   location: loc ? plain(loc) : '',
                   postedAt: pub ? isoDate(pub) : '',
+                  description,
                 });
               }
             }
