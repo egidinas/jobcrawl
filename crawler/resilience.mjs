@@ -60,6 +60,31 @@ export function classifyError(err) {
   return { cls: 'OTHER', code: '', detail: tail(msg) };
 }
 
+/** A posting that is no longer available: an expected 404/410 or an explicit closed/expired answer. Not retried by the backfill. */
+export class PostingClosedError extends Error {
+  constructor(message, { status, bodyStart, url } = {}) {
+    super(message);
+    this.name = 'PostingClosedError';
+    this.code = 'posting_closed';
+    this.status = status == null ? null : Number(status);
+    this.bodyStart = bodyStart == null ? '' : String(bodyStart).slice(0, 200);
+    this.url = url == null ? null : String(url);
+  }
+}
+
+/** A transient detail-fetch failure (HTTP 429/5xx, WAF, parser, timeout, network): retried by the backfill queue.
+ * Carries the HTTP status and a short (truncated) body start for diagnosis; never secrets. */
+export class DetailFetchError extends Error {
+  constructor(message, { status, bodyStart, url } = {}) {
+    super(message);
+    this.name = 'DetailFetchError';
+    this.code = 'detail_fetch_error';
+    this.status = status == null ? null : Number(status);
+    this.bodyStart = bodyStart == null ? '' : String(bodyStart).slice(0, 200);
+    this.url = url == null ? null : String(url);
+  }
+}
+
 export const hostOf = (entry, slug) => {
   for (const s of [entry?.careers_url, entry?.list?.url, entry?.api, slug]) {
     try { if (s && /^https?:/i.test(s)) return new URL(s).hostname; } catch { /* next */ }

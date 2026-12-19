@@ -8,7 +8,7 @@ import { loadLabels, saveLabels, merge as mergeLabel } from './board-labels.mjs'
 import { createHash } from 'node:crypto';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
+import { providers, resolve, setCacheDir, pageDescription, detailConcurrencyOf } from './providers.mjs';
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
 import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation, massReadFailure, readCounts,
@@ -360,11 +360,11 @@ function formatErr(e) {
   const detail = c.message && c.code && !c.message.includes(c.code) ? `${c.code}: ${c.message}` : (c.message || c.code || String(c));
   return detail && detail !== msg ? `${msg} (${detail})` : msg;
 }
-async function pool(items, worker) {
+async function pool(items, worker, concurrency = CONCURRENCY) {
   const results = new Array(items.length);
   let i = 0;
   await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, items.length) }, async () => {
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
       while (i < items.length) {
         const idx = i++;
         results[idx] = await worker(items[idx]).catch((e) => ({ error: formatErr(e), triage: e.triage ?? classifyError(e), host: e.host, provider: e.provider, ms: e.ms, budget_ms: e.budget_ms }));
@@ -1017,12 +1017,22 @@ async function scan() {
     const due = (x) => !(failed[x.row.url] > retryAfter);
     const native = needLazyJd.filter((x) => providers[x.r.provider].fetchDescription && due(x));
     const generic = needLazyJd.filter((x) => !providers[x.r.provider].fetchDescription && !NO_SCRAPE.test(x.row.url) && due(x)).slice(0, GENERIC_JD_PER_CYCLE);
-    await pool([...native, ...generic], async ({ row, j, r }) => {
-      const own = providers[r.provider].fetchDescription;
-      j.description = own ? await own(j, r.slug).catch(() => '') : await pageDescription(j);
-      if (j.description) saveJd(row, j);
-      else failed[row.url] = Date.now();
-    });
+    // Per-provider detail concurrency cap: providerDef.detailConcurrency (1-8); absent = CONCURRENCY (current behaviour).
+    // Each provider's detail fetches run in their own capped pool so one slow board cannot crowd out another provider.
+    const byProvider = new Map();
+    for (const item of [...native, ...generic]) {
+      const k = item.r.provider;
+      if (byProvider.has(k)) byProvider.get(k).push(item); else byProvider.set(k, [item]);
+    }
+    await Promise.all([...byProvider.values()].map((items) => {
+      const cap = detailConcurrencyOf(providers[items[0].r.provider], CONCURRENCY);
+      return pool(items, async ({ row, j, r }) => {
+        const own = providers[r.provider].fetchDescription;
+        j.description = own ? await own(j, r.slug).catch(() => '') : await pageDescription(j);
+        if (j.description) saveJd(row, j);
+        else failed[row.url] = Date.now();
+      }, cap);
+    }));
     for (const [u, t] of Object.entries(failed)) if (t < Date.now() - 14 * 864e5) delete failed[u];
     writeFileSync(failedFile, JSON.stringify(failed));
   }
