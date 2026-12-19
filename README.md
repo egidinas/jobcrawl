@@ -222,7 +222,7 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | `cailabs` | `cailabs.com` | yes |
 | `spacecapital` | `jobs.spacecapital.com` | yes |
 | `umantis` | `recruitingapp-(\d+).de.umantis.com`, `career.diehl.com` (+2) | yes |
-| `successfactors` | `jobs.hensoldt.net`, `jobs.rohde-schwarz.com` (+10) |  |
+| `successfactors` | `jobs.hensoldt.net`, `jobs.rohde-schwarz.com` (+10) | yes |
 | `tkms` | `jobs.tkmsgroup.com` |  |
 | `bwi` | `bwi.de` |  |
 | `dassault` | `3ds.com` |  |

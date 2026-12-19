@@ -29,7 +29,7 @@ test('successfactors: detect is unchanged', () => {
   assert.equal(d('https://jobs.hensoldt.net/'), 'jobs.hensoldt.net');
   assert.equal(d('https://careers.ksat.no/job/Troms%C3%B8-Engineer/1234567/'), 'careers.ksat.no');
   assert.equal(d('https://example.com/careers'), null);
-  assert.equal(providers.successfactors.fetchDescription, undefined, 'descriptions come from pageDescription');
+  assert.equal(typeof providers.successfactors.fetchDescription, 'function', 'RSS-description fallback with detail-page preference');
 });
 
 test('successfactors: RMK tiles map to jobs with location and posting date', () => {
@@ -130,4 +130,39 @@ test('successfactors: the sitemap lists the job pages when feed, tiles and CSB s
     assert.equal(j.postedAt, '2026-11-01');
     assert.ok(j.description.startsWith('Über den Bereich'), j.description.slice(0, 60));
   }
+});
+
+test('successfactors RSS: <description> decoded and stripped from CDATA+entities+nested tags', async () => {
+  const feed = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><item><title>Job (m/w/d)</title><link>https://jobs.example.com/job/Test-12345-de_DE/</link><description><![CDATA[&lt;p&gt;Begleite KPMG bei den Aufgaben.&lt;/p&gt;&lt;div class=\"x\">&lt;span&gt;Nested tag text&lt;/span&gt;&lt;/div&gt;]]></description></item></channel></rss>';
+  let jobs;
+  await withFetch(() => feed, async () => {
+    jobs = await providers.successfactors.fetch('jobs.example.com');
+  });
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].description, 'Begleite KPMG bei den Aufgaben.\nNested tag text');
+  assert.ok(!/<[^>]+>/.test(jobs[0].description), 'no HTML left');
+  assert.ok(!/&lt;|&gt;|&amp;/.test(jobs[0].description), 'no entities left');
+});
+
+test('successfactors: detail page description preferred over RSS <description> fallback', async () => {
+  const long = 'Responsibilities and requirements. '.repeat(30);
+  const detailHtml = `<html><body><div itemscope itemtype="http://schema.org/JobPosting"><div itemprop="description">${long}</div></div></body></html>`;
+  let result;
+  await withFetch(() => detailHtml, async () => {
+    const job = { url: 'https://jobs.example.com/job/Test-12345-de_DE/', title: 'Job', description: 'RSS fallback description text' };
+    result = await providers.successfactors.fetchDescription(job);
+  });
+  assert.ok(result.startsWith('Responsibilities and requirements.'), 'detail page text used');
+  assert.notEqual(result, 'RSS fallback description text', 'RSS description not used when the page yields text');
+});
+
+test('successfactors: RSS <description> used when detail page yields nothing', async () => {
+  const detailHtml = '<html><body><p>Thin shell, no posting text.</p></body></html>';
+  const rssDesc = 'RSS fallback description text with real content about the job responsibilities.';
+  let result;
+  await withFetch(() => detailHtml, async () => {
+    const job = { url: 'https://jobs.example.com/job/Test-12345-de_DE/', title: 'Job', description: rssDesc };
+    result = await providers.successfactors.fetchDescription(job);
+  });
+  assert.equal(result, rssDesc, 'RSS description used as fallback when the page yields nothing');
 });
