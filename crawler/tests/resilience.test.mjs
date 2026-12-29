@@ -251,7 +251,7 @@ test('livenessGuard: holds under half of more than 5 open roles twice, closes on
 });
 
 // ---------- 29 Dec 2026: the end of the skip is no recovery ----------
-test('the flag stays until a board answers: too few failures to trip again do not clear it, one answer does', () => {
+test('the flag stays until enough boards answer: 1 ok against multiple outage failures does not clear it, >= outFails does', () => {
   const d = dirs();
   const ic = (n, ok = false) => Array.from({ length: n }, (_, i) => ['icims', `careers-t${i}.icims.com`, ok]);
   assert.match(cycleOf(d, ic(6)).flag, /icims: TIMEOUT_TLS/);
@@ -259,12 +259,29 @@ test('the flag stays until a board answers: too few failures to trip again do no
   let r = cycleOf(d, ic(2));                                  // tried again: 2 hosts, below the 6 that trip
   assert.deepEqual(r.skipped, []); assert.match(r.flag, /icims: .*tried again, no answer yet/); assert.equal(r.fin.open[0][0], 'icims');
   assert.match(cycleOf(d, []).flag, /icims/, 'a cycle without a due board says nothing');
-  r = cycleOf(d, [...ic(2), ['icims', 'careers-back.icims.com', true]]);
+  let rl = logOf(d, [...ic(2), ['icims', 'careers-one.icims.com', true]]);
+  assert.match(rl.flag, /icims: /, '1 ok board out of 3 must NOT clear the outage alert');
+  assert.ok(rl.lines.some((l) => /1 board\(s\) ok vs 2 outage failure\(s\); keeping alert active/.test(l)), rl.lines.join('\n'));
+  r = cycleOf(d, [['icims', 'careers-a.icims.com', false], ['icims', 'careers-b.icims.com', true]]);
   assert.equal(r.flag, ''); assert.equal(cycleOf(d, ic(1)).flag, '', 'one dead tenant afterwards is no outage');
 });
 
-test('an old entry nobody tried again raises no flag', () => {
+test('an old entry nobody tried again raises no flag and logs UNPROVEN_MS expiry once', () => {
   const d = dirs();
   writeFileSync(join(d.dataDir, 'provider-breaker.json'), JSON.stringify({ cycle: 1076, providers: { jibe: { level: 4, cls: 'TIMEOUT_TLS', tripped_cycle: 934, open_until: 942, tripped_at: new Date(Date.now() - 6 * 864e5).toISOString(), example: 'x' } } }));
-  assert.equal(cycleOf(d, []).flag, '');
+  const r1 = logOf(d, []);
+  assert.equal(r1.flag, '');
+  assert.ok(r1.lines.some((l) => /\[breaker\] jibe: UNPROVEN_MS \(48h\) expired without any answering board/.test(l)), r1.lines.join('\n'));
+  assert.ok(stateOf(d).jibe.unproven_expired_at, 'expiry timestamp recorded');
+  const r2 = logOf(d, []);
+  assert.equal(r2.lines.filter((l) => /UNPROVEN_MS/.test(l)).length, 0, 'expiry logged only once per entry');
+});
+
+test('zombie entries older than 7 days with no recent failures are pruned', () => {
+  const d = dirs();
+  writeFileSync(join(d.dataDir, 'provider-breaker.json'), JSON.stringify({ cycle: 1076, providers: { jibe: { level: 4, cls: 'TIMEOUT_TLS', tripped_cycle: 934, open_until: 942, tripped_at: new Date(Date.now() - 8 * 864e5).toISOString(), example: 'x' } } }));
+  const r = logOf(d, []);
+  assert.equal(r.flag, '');
+  assert.equal(stateOf(d).jibe, undefined, 'zombie entry must be pruned after 7 days');
+  assert.ok(r.lines.some((l) => /\[breaker\] jibe: pruned stale entry/.test(l)), r.lines.join('\n'));
 });

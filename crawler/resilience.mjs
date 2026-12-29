@@ -102,6 +102,7 @@ export const slugHost = (slug) => {
 
 const BACKOFF = [1, 2, 4, 8];
 const UNPROVEN_MS = 48 * 36e5;
+const STALE_PRUNE_MS = 7 * 864e5;
 // Providers whose boards each live on their own host: the breaker is per provider AND host there. The generic readers fetch the
 // board's own site. SuccessFactors tenants sit on their own domains (jobs.avl.com, jobs.esa.int; 2026-11-25: with one key for about 35
 // tenants, three large boards that each time out on their own in a third to half of the cycles tripped it for every tenant in 31 % of
@@ -186,18 +187,48 @@ export function makeBreaker({ dataDir, healthDir, dryRun = false, log = console.
     },
     /** end of the run: providers that ran clean after their backoff reset; writes the state and the flag file */
     finish() {
+      const now = Date.now();
       for (const [k, x] of run) {
         const s = state.providers[k];
         if (s && !x.tripped && x.tried >= 1 && x.ok / x.tried >= 0.5 && cycle > s.open_until) { delete state.providers[k]; log(`[breaker] ${k}: recovered (${x.ok} of ${x.tried} boards ok), breaker closed`); }
         else if (s && !x.tripped && cycle > s.open_until) {
-          if (x.ok) s.answered = new Date().toISOString();                                          // some boards answer: no provider outage any more
-          else if (x.fails.DNS || x.fails.TIMEOUT_TLS || x.fails.HTTP_5XX) s.failed_at = new Date().toISOString();
+          const outFails = (x.fails.DNS ?? 0) + (x.fails.TIMEOUT_TLS ?? 0) + (x.fails.HTTP_5XX ?? 0);
+          if (x.ok > 0 && x.ok >= outFails) {
+            s.answered = new Date(now).toISOString();                                               // enough boards answer relative to outage failures
+            delete s.unproven_expired_at;
+          } else if (outFails > 0) {
+            s.failed_at = new Date(now).toISOString();
+            delete s.unproven_expired_at;
+            if (x.ok > 0) log(`[breaker] ${k}: ${x.ok} board(s) ok vs ${outFails} outage failure(s); keeping alert active`);
+          }
+        }
+      }
+      // Prune zombie entries older than STALE_PRUNE_MS with no recent failures or answers (e.g. retired/unretried providers).
+      for (const [k, s] of Object.entries(state.providers)) {
+        if (cycle <= s.open_until) continue;
+        const x = run.get(k);
+        if (x && x.tried > 0) continue;
+        const lastMs = Date.parse(s.failed_at ?? s.tripped_at ?? '');
+        if (Number.isFinite(lastMs) && now - lastMs >= STALE_PRUNE_MS) {
+          delete state.providers[k];
+          log(`[breaker] ${k}: pruned stale entry (${((now - lastMs) / 864e5).toFixed(1)}d since last failure, no recent activity)`);
         }
       }
       // The end of the skip only means "try again", not "back" (29 Dec 2026: the iCIMS alert went away while every host was still gone, because
-      // too few of its boards are due in one cycle to trip again). Down until a board answers, or no failure was seen for UNPROVEN_MS.
-      const unproven = (s) => cycle > s.open_until && !s.answered && Date.now() - Date.parse(s.failed_at ?? s.tripped_at) < UNPROVEN_MS;
-      const open = Object.entries(state.providers).filter(([, s]) => cycle <= s.open_until || unproven(s));
+      // too few of its boards are due in one cycle to trip again). Down until enough boards answer, or no failure was seen for UNPROVEN_MS
+      // (logged explicitly on expiry rather than silently cleared).
+      const unproven = (k, s) => {
+        if (cycle <= s.open_until || s.answered) return false;
+        const lastMs = Date.parse(s.failed_at ?? s.tripped_at ?? '');
+        if (!Number.isFinite(lastMs)) return false;
+        if (now - lastMs < UNPROVEN_MS) return true;
+        if (!s.unproven_expired_at) {
+          s.unproven_expired_at = new Date(now).toISOString();
+          log(`[breaker] ${k}: UNPROVEN_MS (${UNPROVEN_MS / 36e5}h) expired without any answering board (last failure ${new Date(lastMs).toISOString()}); alert cleared`);
+        }
+        return false;
+      };
+      const open = Object.entries(state.providers).filter(([k, s]) => cycle <= s.open_until || unproven(k, s));
       const skipped = [...run].filter(([, x]) => x.skipped).map(([k, x]) => `${k} ${x.skipped}`).join(', ');
       if (dryRun || !file) { log(`[breaker] dry run: state and flag not written${open.length ? `; would flag ${open.map(([k]) => k).join(', ')}` : ''}`); return { open, skipped }; }
       mkdirSync(dataDir, { recursive: true });
