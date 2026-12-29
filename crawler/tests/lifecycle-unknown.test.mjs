@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { planBackfill } from '../detail-backfill.mjs';
 import { groupAggregatorRows } from '../aggregator-employers.mjs';
 
@@ -33,7 +33,7 @@ function stubFile() {
 };`);
   return f;
 }
-const run = (script, prof, data, extra = [], env = {}) => spawnSync(process.execPath, ['--import', stubFile(), resolve(ROOT, 'crawler', script), '--profile', prof, '--data', data, ...extra],
+const run = (script, prof, data, extra = [], env = {}) => spawnSync(process.execPath, ['--import', pathToFileURL(stubFile()).href, resolve(ROOT, 'crawler', script), '--profile', prof, '--data', data, ...extra],
   { cwd: ROOT, encoding: 'utf8', env: { ...process.env, JOBCRAWL_PROFILE: '', JOBCRAWL_RAW_DIR: '', MADE_LIFECYCLE: 'off', ...env } });
 const statuses = (d) => Object.fromEntries(readFileSync(join(d, 'scan-history.tsv'), 'utf8').trim().split('\n').slice(1).map((l) => l.split('\t')).map((p) => [p[0], p[6]]));
 

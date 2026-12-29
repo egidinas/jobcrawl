@@ -70,6 +70,40 @@ export function lockIsActive(lockJson, now = Date.now(), isAlive = pidIsAlive) {
   return isAlive(pid);
 }
 
+/** Exclusive lock creation: true when this process now holds the lock. A stale lock (dead pid or old) is replaced once. */
+export function takeLock(lockFile, content, log = () => {}) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { writeFileSync(lockFile, content, { flag: 'wx' }); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let held = '';
+    try { held = readFileSync(lockFile, 'utf8'); } catch { continue; }   // released meanwhile: try again
+    if (lockIsActive(held)) return false;
+    // Another writer may still be filling its exclusively created file.
+    if (!held) {
+      try { if (Date.now() - statSync(lockFile).mtimeMs < 60000) return false; }
+      catch { continue; }
+    }
+    try {
+      if (readFileSync(lockFile, 'utf8') !== held) return false;
+      unlinkSync(lockFile);
+      log('taking over a stale lock');
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  return false;
+}
+
+export function readJson(file, dflt) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return dflt;
+    throw error;
+  }
+}
+
+export function releaseOwnedLock(file, mine) {
+  try { if (readFileSync(file, 'utf8') === mine) unlinkSync(file); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+
 function pidIsAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }   // EPERM: the process exists, it is just not ours
 }
@@ -218,24 +252,20 @@ async function main() {
 
   // one instance per data directory
   const lockFile = pathResolve(dataDir, 'detail-backfill.lock');
-  if (existsSync(lockFile)) {
-    const content = readFileSync(lockFile, 'utf8');
-    if (lockIsActive(content, Date.now())) {
-      let held = {};
-      try { held = JSON.parse(content); } catch { /* lockIsActive parsed it */ }
-      say(`another run is active (pid ${held.pid} since ${held.started}), skipping`);
-      return;
-    }
-    say(`taking over a stale lock (${content.trim()})`);
+  const mine = JSON.stringify({ pid: process.pid, started: new Date().toISOString() });
+  if (!takeLock(lockFile, mine, say)) {
+    let held;
+    try { held = readJson(lockFile, null); } catch { /* lock still being written */ }
+    say(held ? `another run is active (pid ${held.pid} since ${held.started}), skipping` : 'another run is active, skipping');
+    return;
   }
-  writeFileSync(lockFile, JSON.stringify({ pid: process.pid, started: new Date().toISOString() }));
-  const releaseLock = () => { try { unlinkSync(lockFile); } catch { /* already gone */ } };
+  const releaseLock = () => releaseOwnedLock(lockFile, mine);
+  process.once('exit', releaseLock);
   // The crawl policy around every request (the same as the crawl's), after the raw capture so refused requests are not captured.
   configurePolicy(policyFromProfile(PROFILE, dataDir));
   installGuard();
   if (PROFILE.euresLane) setEuresLane(pathResolve(dataDir, 'eures-lane'));   // EURES details: no request to europa.eu outside the lane
-  process.on('exit', releaseLock);
-  try { await backfill({ flag, opt, t0, say, PROFILE, dataDir }); } finally { releaseLock(); }
+  try { await backfill({ flag, opt, t0, say, PROFILE, dataDir }); } finally { process.off('exit', releaseLock); releaseLock(); }
 }
 
 async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
@@ -248,8 +278,7 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
   }
   const history = loadHistory(pathResolve(dataDir, 'scan-history.tsv'));
   const stateFile = pathResolve(dataDir, 'detail-backfill.json');
-  let state = {};
-  try { state = JSON.parse(readFileSync(stateFile, 'utf8')); } catch { /* first run */ }
+  const state = readJson(stateFile, {});
   const saveState = () => { writeFileSync(`${stateFile}.tmp`, JSON.stringify(state)); renameSync(`${stateFile}.tmp`, stateFile); };
   const jdDir = pathResolve(dataDir, 'jd');
   const jdInfo = (url) => { try { return statSync(pathResolve(jdDir, jdFileName(url))).size; } catch { return -1; } };   // file size: close enough to the text length

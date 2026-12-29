@@ -28,7 +28,7 @@ import { providers, resolve, setCacheDir, pageDescriptionStrict } from './provid
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { configurePolicy, refuseHost, policyFromProfile, installGuard, policySummary, flushPolicy, policySettled } from './policy.mjs';
-import { runQueue, nextRetry, lockIsActive, loadHistory } from './detail-backfill.mjs';
+import { runQueue, nextRetry, takeLock, readJson, loadHistory } from './detail-backfill.mjs';
 import { jdFileName, jdBody, stripContactSection } from './jdclean.mjs';
 
 const NO_SCRAPE = /linkedin\.|indeed\.|glassdoor\.|xing\./i;
@@ -110,25 +110,7 @@ export async function readText(job, board, provs = providers) {
   return { text: typeof text === 'string' ? text : '', src: 'page' };
 }
 
-/** Exclusive lock creation: true when this process now holds the lock. A stale lock (dead pid or old) is replaced once. */
-export function takeLock(lockFile, content) {
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try { writeFileSync(lockFile, content, { flag: 'wx' }); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    let held = '';
-    try { held = readFileSync(lockFile, 'utf8'); } catch { continue; }   // released meanwhile: try again
-    if (lockIsActive(held)) return false;
-    try { unlinkSync(lockFile); } catch { /* another process replaced it first */ }
-  }
-  return false;
-}
-
-export function readJson(file, dflt) {
-  try { return JSON.parse(readFileSync(file, 'utf8')); }
-  catch (error) {
-    if (error.code === 'ENOENT') return dflt;
-    throw error;
-  }
-}
+export { takeLock, readJson };
 
 async function main() {
   const args = process.argv.slice(2);

@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BOARD_INPUTS = ['scan-history.tsv', 'catalog.json', 'job-meta.json', 'title-released.tsv'];   // what catalog / the board build read (job-meta: content)
@@ -51,7 +51,7 @@ function runCycles(mode, prof, stub) {
   const data = mkdtempSync(join(tmpdir(), `lcid-${mode}-`));
   for (const cyc of [1, 2]) {
     for (const [script, args] of [['crawl.mjs', ['--force-due']], ['catalog.mjs', []]]) {
-      const r = spawnSync(process.execPath, ['--import', stub, resolve(ROOT, 'crawler', script), '--profile', prof, '--data', data, ...args], {
+      const r = spawnSync(process.execPath, ['--import', pathToFileURL(stub).href, resolve(ROOT, 'crawler', script), '--profile', prof, '--data', data, ...args], {
         cwd: ROOT, encoding: 'utf8', env: { ...process.env, JOBCRAWL_PROFILE: '', MADE_LIFECYCLE: mode, LCID_CYCLE: String(cyc), JOBCRAWL_RAW_DIR: '' } });
       assert.equal(r.status, 0, `${mode} cycle ${cyc} ${script}: ${r.stderr}\n${r.stdout.slice(-800)}`);
     }

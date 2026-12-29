@@ -195,3 +195,18 @@ test('command line: refuses without JOBCRAWL_RAW_DIR; a dry run plans against a 
     assert.ok(!existsSync(lockFile), 'the taken-over lock is removed at the end');
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
+
+test('detail backfill respects a pending lock and preserves a successor on cleanup', async t => {
+  const { takeLock, releaseOwnedLock, readJson } = await import('../detail-backfill.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'detail-lock-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, 'run.lock');
+  writeFileSync(file, '');
+  assert.equal(takeLock(file, 'mine'), false);
+  assert.throws(() => readJson(file, {}), SyntaxError);
+  writeFileSync(file, 'successor');
+  releaseOwnedLock(file, 'mine');
+  assert.equal(readFileSync(file, 'utf8'), 'successor');
+  releaseOwnedLock(file, 'successor');
+  assert.equal(existsSync(file), false);
+});
