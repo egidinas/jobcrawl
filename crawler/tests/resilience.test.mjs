@@ -249,3 +249,22 @@ test('livenessGuard: holds under half of more than 5 open roles twice, closes on
   assert.deepEqual(livenessGuard(st, 'b', 40, 0), { hold: false, n: 3, confirmed: true });
   assert.equal(livenessGuard({}, 'c', 40, 0, { emptyOk: true }).hold, false);
 });
+
+// ---------- 29 Dec 2026: the end of the skip is no recovery ----------
+test('the flag stays until a board answers: too few failures to trip again do not clear it, one answer does', () => {
+  const d = dirs();
+  const ic = (n, ok = false) => Array.from({ length: n }, (_, i) => ['icims', `careers-t${i}.icims.com`, ok]);
+  assert.match(cycleOf(d, ic(6)).flag, /icims: TIMEOUT_TLS/);
+  cycleOf(d, ic(1));                                          // skipped, level 1
+  let r = cycleOf(d, ic(2));                                  // tried again: 2 hosts, below the 6 that trip
+  assert.deepEqual(r.skipped, []); assert.match(r.flag, /icims: .*tried again, no answer yet/); assert.equal(r.fin.open[0][0], 'icims');
+  assert.match(cycleOf(d, []).flag, /icims/, 'a cycle without a due board says nothing');
+  r = cycleOf(d, [...ic(2), ['icims', 'careers-back.icims.com', true]]);
+  assert.equal(r.flag, ''); assert.equal(cycleOf(d, ic(1)).flag, '', 'one dead tenant afterwards is no outage');
+});
+
+test('an old entry nobody tried again raises no flag', () => {
+  const d = dirs();
+  writeFileSync(join(d.dataDir, 'provider-breaker.json'), JSON.stringify({ cycle: 1076, providers: { jibe: { level: 4, cls: 'TIMEOUT_TLS', tripped_cycle: 934, open_until: 942, tripped_at: new Date(Date.now() - 6 * 864e5).toISOString(), example: 'x' } } }));
+  assert.equal(cycleOf(d, []).flag, '');
+});

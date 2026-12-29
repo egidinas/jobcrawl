@@ -101,6 +101,7 @@ export const slugHost = (slug) => {
 };
 
 const BACKOFF = [1, 2, 4, 8];
+const UNPROVEN_MS = 48 * 36e5;
 // Providers whose boards each live on their own host: the breaker is per provider AND host there. The generic readers fetch the
 // board's own site. SuccessFactors tenants sit on their own domains (jobs.avl.com, jobs.esa.int; 2026-11-25: with one key for about 35
 // tenants, three large boards that each time out on their own in a third to half of the cycles tripped it for every tenant in 31 % of
@@ -188,8 +189,15 @@ export function makeBreaker({ dataDir, healthDir, dryRun = false, log = console.
       for (const [k, x] of run) {
         const s = state.providers[k];
         if (s && !x.tripped && x.tried >= 1 && x.ok / x.tried >= 0.5 && cycle > s.open_until) { delete state.providers[k]; log(`[breaker] ${k}: recovered (${x.ok} of ${x.tried} boards ok), breaker closed`); }
+        else if (s && !x.tripped && cycle > s.open_until) {
+          if (x.ok) s.answered = new Date().toISOString();                                          // some boards answer: no provider outage any more
+          else if (x.fails.DNS || x.fails.TIMEOUT_TLS || x.fails.HTTP_5XX) s.failed_at = new Date().toISOString();
+        }
       }
-      const open = Object.entries(state.providers).filter(([, s]) => cycle <= s.open_until);
+      // The end of the skip only means "try again", not "back" (29 Dec 2026: the iCIMS alert went away while every host was still gone, because
+      // too few of its boards are due in one cycle to trip again). Down until a board answers, or no failure was seen for UNPROVEN_MS.
+      const unproven = (s) => cycle > s.open_until && !s.answered && Date.now() - Date.parse(s.failed_at ?? s.tripped_at) < UNPROVEN_MS;
+      const open = Object.entries(state.providers).filter(([, s]) => cycle <= s.open_until || unproven(s));
       const skipped = [...run].filter(([, x]) => x.skipped).map(([k, x]) => `${k} ${x.skipped}`).join(', ');
       if (dryRun || !file) { log(`[breaker] dry run: state and flag not written${open.length ? `; would flag ${open.map(([k]) => k).join(', ')}` : ''}`); return { open, skipped }; }
       mkdirSync(dataDir, { recursive: true });
@@ -197,7 +205,7 @@ export function makeBreaker({ dataDir, healthDir, dryRun = false, log = console.
       try {
         if (open.length) {
           mkdirSync(join(flagFile, '..'), { recursive: true });
-          const what = open.map(([k, s]) => `${k}: ${s.cls}${s.code ? ' ' + s.code : ''}, skipped until cycle ${s.open_until} (level ${s.level}; ${s.example})`).join(' | ');
+          const what = open.map(([k, s]) => `${k}: ${s.cls}${s.code ? ' ' + s.code : ''}, ${cycle <= s.open_until ? `skipped until cycle ${s.open_until}` : 'tried again, no answer yet'} (level ${s.level}; ${s.example})`).join(' | ');
           writeFileSync(flagFile, `${new Date().toISOString()} crawl provider down (circuit breaker) ${what}\n`);
         } else if (existsSync(flagFile)) rmSync(flagFile, { force: true });
       } catch (e) { log(`[breaker] flag file ${flagFile}: ${e.message}`); }
