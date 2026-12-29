@@ -107,7 +107,14 @@ export function fieldsOf(item, list) {
   } else {
     url = pick('url');
     if (!url && list.kind === 'html') url = text(item.match(/href="([^"]+)"/)?.[1] ?? '');
-    if (url && list.url_base) { try { url = new URL(decode(url), list.url_base).href; } catch { url = ''; } }
+    if (url && list.url_base) {
+      const dec = decode(url);
+      try {
+        url = (list.url_join === 'prefix' && !/^https?:\/\//i.test(dec))
+          ? new URL(`${list.url_base.replace(/\/+$/, '')}/${dec.replace(/^\/+/, '')}`).href
+          : new URL(dec, list.url_base).href;
+      } catch { url = ''; }
+    }
   }
   const out = { title: text(title), url, location: pick('location'), department: pick('department'), postedAt: isoDate(pick('postedAt')) };
   const desc = pick('description'); if (desc) out.description = list.kind === 'json' ? plainText(desc) : desc;
@@ -206,6 +213,7 @@ export const paginatedListConfig = `entry.list for provider "paginated_list":
   items        json: dot path to the item array (default: the first array in the document); html: a regular expression (flags gs), each match one item
   fields       { title, url, anchor (url_from "anchor" only), location, department, postedAt, description, company }: json dot paths ("*" joins arrays), html regexes with one capture group
   url_base     base for relative item URLs (default: the list URL)
+  url_join     "prefix" joins relative item paths onto url_base even when they start with "/" (Workday externalPath); default uses RFC 3986 new URL()
   url_from     "anchor": jobs that sit on the page itself without a URL of their own (tabs, accordions): each job's URL is
                <url_base or the list URL>#<fragment>, distinct and stable; the fragment is the id captured by fields.anchor
                (html regex with one capture group, e.g. the tab panel's id="(...)") or, without it, a slug of the title.

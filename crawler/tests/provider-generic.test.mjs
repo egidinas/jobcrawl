@@ -223,6 +223,20 @@ test('paginated_list html url_from anchor: on-page tabs become distinct jobs wit
   assert.equal(fieldsOf('<a href="/j/1">T</a>', { kind: 'html', url_base: PAGE, fields: {} }).url, 'https://wpmsweden.se/j/1');
 });
 
+test('paginated_list json url_join prefix: keeps url_base path for leading-slash externalPath (Magna Steyr Workday)', () => {
+  const base = 'https://wd3.myworkdaysite.com/recruiting/magna/Magna/';
+  const item = { title: 'Engineer Gearbox Architecture', externalPath: '/job/Bengaluru-IN/Engineer-Gearbox-Architecture_R00250543' };
+  // Default RFC 3986 resolution strips /recruiting/magna/Magna/ (root cause of the 67 textless Magna Steyr postings)
+  const def = fieldsOf(item, { kind: 'json', url_base: base, fields: { title: 'title', url: 'externalPath' } });
+  assert.equal(def.url, 'https://wd3.myworkdaysite.com/job/Bengaluru-IN/Engineer-Gearbox-Architecture_R00250543');
+  // url_join: "prefix" preserves /recruiting/magna/Magna/ so workdaySiteDetailUrl() resolves the CXS endpoint
+  const pref = fieldsOf(item, { kind: 'json', url_base: base, url_join: 'prefix', fields: { title: 'title', url: 'externalPath' } });
+  assert.equal(pref.url, 'https://wd3.myworkdaysite.com/recruiting/magna/Magna/job/Bengaluru-IN/Engineer-Gearbox-Architecture_R00250543');
+  // Absolute URLs are never prefixed
+  const abs = fieldsOf({ title: 'T', externalPath: 'https://example.org/job/1' }, { kind: 'json', url_base: base, url_join: 'prefix', fields: { title: 'title', url: 'externalPath' } });
+  assert.equal(abs.url, 'https://example.org/job/1');
+});
+
 test('jsonLdMeta: declared baseSalary, employment type and remote flag become job.meta; unclear pay is left out', () => {
   const sal = (bs) => jsonLdMeta({ baseSalary: bs })?.salary;
   assert.equal(sal({ '@type': 'MonetaryAmount', currency: 'EUR', value: { '@type': 'QuantitativeValue', minValue: 70000, maxValue: 85000, unitText: 'YEAR' } }), 'EUR 70000 85000 year');
