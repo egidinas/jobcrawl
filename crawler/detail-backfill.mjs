@@ -34,7 +34,7 @@
 // One instance per data directory: <data>/detail-backfill.lock holds {pid, started}; a second run finds it, sees the pid alive and
 // the lock younger than 12 hours, and exits without touching the queue, so a long dedicated run and the per-cycle hook never
 // work the same URLs. A crash leaves a stale lock, which the next run takes over (dead pid, or older than 12 hours).
-import { existsSync, readFileSync, writeFileSync, renameSync, statSync, unlinkSync, mkdirSync } from 'node:fs';
+import { openSync, closeSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, unlinkSync, mkdirSync } from 'node:fs';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
@@ -95,6 +95,20 @@ export function readJson(file, dflt) {
   try { return JSON.parse(readFileSync(file, 'utf8')); }
   catch (error) {
     if (error.code === 'ENOENT') return dflt;
+    if (error instanceof SyntaxError) error.message = `${file}: ${error.message}`;
+    throw error;
+  }
+}
+
+export function saveState(stateFile, state) {
+  const tmp = `${stateFile}.${process.pid}.${Date.now()}.${crypto.randomUUID()}.tmp`;
+  const fd = openSync(tmp, 'wx', 0o600);
+  try {
+    try { writeFileSync(fd, JSON.stringify(state)); }
+    finally { closeSync(fd); }
+    renameSync(tmp, stateFile);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* preserve original failure */ }
     throw error;
   }
 }
@@ -279,7 +293,6 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
   const history = loadHistory(pathResolve(dataDir, 'scan-history.tsv'));
   const stateFile = pathResolve(dataDir, 'detail-backfill.json');
   const state = readJson(stateFile, {});
-  const saveState = () => { writeFileSync(`${stateFile}.tmp`, JSON.stringify(state)); renameSync(`${stateFile}.tmp`, stateFile); };
   const jdDir = pathResolve(dataDir, 'jd');
   const jdInfo = (url) => { try { return statSync(pathResolve(jdDir, jdFileName(url))).size; } catch { return -1; } };   // file size: close enough to the text length
 
@@ -333,13 +346,13 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
     }
     state[row.url] = st;
     if (i % 50 === 0) {
-      saveState();
+      saveState(stateFile, state);
       const dt = (Date.now() - t0) / 1000;
       say(`progress: ${i}/${Math.min(budget, plan.queue.length)} fetched, ${ok} ok, ${fail} failed, ${saved} descriptions saved, ${dt.toFixed(0)} s, ${(i / dt).toFixed(2)} req/s`);
     }
   };
   const done = await runQueue(plan.queue, fetchOne, { budget, hostDelay, concurrency, maxMs, hostFailLimit, onDone });
-  saveState();
+  saveState(stateFile, state);
   await policySettled();
   flushPolicy();
   const left = plan.queue.length - done.length;

@@ -203,7 +203,17 @@ test('detail backfill respects a pending lock and preserves a successor on clean
   const file = join(dir, 'run.lock');
   writeFileSync(file, '');
   assert.equal(takeLock(file, 'mine'), false);
-  assert.throws(() => readJson(file, {}), SyntaxError);
+  assert.throws(() => readJson(file, {}), e => e instanceof SyntaxError && e.message.includes(file));
+  const { saveState } = await import('../detail-backfill.mjs');
+  const { readdirSync } = await import('node:fs');
+  const target = join(dir, 'state');
+  writeFileSync(target + '.tmp', 'pending');
+  saveState(target, { done: true });
+  assert.equal(readJson(target).done, true);
+  assert.equal(readFileSync(target + '.tmp', 'utf8'), 'pending');
+  const before = readdirSync(dir);
+  assert.throws(() => saveState(target, 1n), TypeError);
+  assert.deepEqual(readdirSync(dir), before);
   writeFileSync(file, 'successor');
   releaseOwnedLock(file, 'mine');
   assert.equal(readFileSync(file, 'utf8'), 'successor');

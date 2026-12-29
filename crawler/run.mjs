@@ -29,7 +29,7 @@ if (flag('help') || args.includes('-h')) {
   console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--places] [--texts] [--build] [--rebuild]');
   process.exit(0);
 }
-if (!args.length) {
+if (!args.length && !process.env.JOBCRAWL_PROFILE) {
   console.error('no profile or options supplied. Pass --profile <dir> or see --help.');
   process.exit(2);
 }

@@ -193,6 +193,18 @@ test('adp.fetchDescription: resolves revised itemID via list cache without chang
   }
 });
 
+test('ADP continues past a full page containing a placeholder', async t => {
+  const page = Array.from({ length: 99 }, (_, i) => ({ itemID: `${i}_1`, requisitionTitle: `Role ${i}` }));
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async url => Response.json({
+    jobRequisitions: new URL(url).searchParams.get('$skip') === '0'
+      ? [...page, null] : [{ itemID: '101_1', requisitionTitle: 'Next page' }],
+  }));
+  const jobs = await providers.adp.fetch('3987fb90-a359-4b6a-9764-583faaebaa9b|19000101_000001');
+  assert.equal(jobs.length, 100);
+  assert.equal(jobs.at(-1).title, 'Next page');
+});
+
 test('ADP rejects broken pages and missing IDs but accepts an explicit empty list', async t => {
   const slug = '3987fb90-a359-4b6a-9764-583faaebaa9a|19000101_000001';
   let body = {};
@@ -200,6 +212,10 @@ test('ADP rejects broken pages and missing IDs but accepts an explicit empty lis
   await assert.rejects(providers.adp.fetch(slug), /malformed/);
   body = { jobRequisitions: [{ requisitionTitle: 'Engineer' }] };
   await assert.rejects(providers.adp.fetch(slug), /malformed/);
+  const warning = t.mock.method(console, 'warn', () => {});
+  body = { jobRequisitions: [{ itemID: ' ' }, { itemID: '123_1', requisitionTitle: 'Engineer' }] };
+  assert.deepEqual((await providers.adp.fetch(slug)).map(j => j.title), ['Engineer']);
+  assert.match(warning.mock.calls.at(-1).arguments[0], /skipped 1/);
   body = { jobRequisitions: [] };
   assert.deepEqual(await providers.adp.fetch(slug), []);
 });

@@ -542,9 +542,11 @@ const csodShared = new Map();   // site URL -> { at, p }: one read per career si
 const CSOD_SHARE_MS = 20 * 60 * 1000;
 function adpPage(body) {
   const rows = body?.jobRequisitions;
-  if (!Array.isArray(rows) || rows.some(row => !String(row?.itemID ?? '').trim()))
+  const valid = Array.isArray(rows) && rows.filter(row => String(row?.itemID ?? '').trim());
+  if (!valid || (rows.length && !valid.length))
     throw new Error('adp: malformed job requisitions page');
-  return rows;
+  if (valid.length !== rows.length) console.warn(`adp: skipped ${rows.length - valid.length} rows without itemID`);
+  return valid;
 }
 const adpItemIds = new Map();   // "cid|ccId" -> { map: Map<baseId, fullItemID>, at }
 const ADP_CACHE_MS = 30 * 60 * 1000;
@@ -3184,7 +3186,7 @@ export const providers = {
             postedAt: (j.postDate ?? '').slice(0, 10),
           });
         }
-        if (reqs.length < 100) break;
+        if (d.jobRequisitions.length < 100) break;
       }
       if (map.size) adpItemIds.set(`${cid}|${ccId}`, { map, at: Date.now() });
       return out.filter((j) => j.title);
@@ -3211,7 +3213,7 @@ export const providers = {
             const b = fullId.split('_')[0];
             if (b && fullId) map.set(b, fullId);
           }
-          if (reqs.length < 100) break;
+          if (d.jobRequisitions.length < 100) break;
         }
         adpItemIds.set(key, { map, at: Date.now() });
         mapped = map.get(baseId);

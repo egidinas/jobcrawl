@@ -134,3 +134,18 @@ for (const script of ['crawler/crawl.mjs', 'crawler/run.mjs', 'cli/jobcrawl.mjs'
     }
   });
 }
+
+for (const script of ['crawler/crawl.mjs', 'crawler/run.mjs']) {
+  test(`${script} accepts an environment-only profile`, t => {
+    const dir = mkdtempSync(join(tmpdir(), 'jc-env-'));
+    t.after(() => rmSync(dir, { recursive: true }));
+    writeFileSync(join(dir, 'profile.json'), JSON.stringify({ data_dir: 'data', crawl: { companies_file: 'empty.json' } }));
+    writeFileSync(join(dir, 'empty.json'), '{"tracked_companies":[]}');
+    const run = profile => spawnSync(process.execPath, [resolve(ROOT, script)], {
+      cwd: dir, encoding: 'utf8', env: { ...process.env, JOBCRAWL_PROFILE: profile, JOBCRAWL_COMPANIES_OVERLAY: '' },
+    });
+    assert.equal(run('').status, 2);
+    const result = run(dir);
+    assert.equal(result.status, 0, result.stderr);
+  });
+}
