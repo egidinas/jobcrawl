@@ -22,19 +22,29 @@ registry package. The code is MIT; the data files of the atlas pack are CC BY 4.
 | what it writes | per-board state and delta events (JSON files or one SQLite store), NDJSON, JSON Feed 1.1, RSS 2.0, the classic `scan-history.tsv` and `catalog.json`, the board files of the web app |
 | how it runs | `jobcrawl run --due` from cron or a systemd timer, a daemon, or the classic `crawler/run.mjs` cycle; it never prompts, and exit codes and JSON logs are part of the contract |
 | dependencies | none for the crawler and the CLI (Node 22 standard library, `node:sqlite`); the Python 3.9 standard library for the board build; numpy, onnxruntime and umap are optional extras for embedding and the map |
-| tests | about 675 Node tests and the Python suite, offline (fixtures and local servers), on every push ([CI](.github/workflows/test.yml)) |
+| tests | Node tests and the Python suite, offline (fixtures and local servers), on every push ([CI](.github/workflows/test.yml)) |
 | fields | everything that depends on the field comes from a **profile** (`profiles/aerospace` is the reference, `profiles/minimal` the smallest example) |
 
 Matching and the map run in the browser. Nothing you enter, no CV and no rating, is uploaded.
 
 ## Quickstart
 
-Needs Node 22.5 or newer (for `node:sqlite`). A checkout runs as it is; there is nothing to install.
+Both toolchains install a command named `jobcrawl`. Use `node cli/jobcrawl.mjs` from the checkout
+(or `npx --no-install jobcrawl` after npm installation) for crawling, feeds and MCP. The npm package
+exposes ESM subpaths such as `@egidinas/jobcrawl/core/id`. The npm package omits the example profiles
+and Python pipeline. From a current checkout, run `python -m pip install .` to install the Python CLI
+and invoke it with `python -m jobcrawl` from any directory.
+The wheel includes geographic lookup data. Supply your own profile directory or use one from the checkout.
+After building a site, `python -m jobcrawl embed --site data/site --sample 2` previews work text without a model.
+
+The Node CLI needs Node 22.5 or newer (for `node:sqlite`) and runs directly from a checkout.
 
 ```sh
-# install from a tag (a library and the `jobcrawl` binary), or clone
-npm install github:egidinas/jobcrawl#v0.2.0
-git clone https://github.com/egidinas/jobcrawl && cd jobcrawl && git checkout v0.2.0
+# Optional for Node consumers who only need the library and binary
+npm install github:egidinas/jobcrawl#v0.3.0
+
+# The examples below use the current checkout and its profiles
+git clone https://github.com/egidinas/jobcrawl && cd jobcrawl
 
 # 1. a profile is a folder (profiles/minimal: three software employers in Germany); routing says which boards the new path may read
 echo '{"schema":"routing/v1","default":"shadow"}' > routing.json
@@ -141,6 +151,11 @@ the triage of listed roles, the cycle-wide history writers, the 3-day sweep and 
 for retiring them are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How the classic crawl works
+
+The provider breaker writes and clears `<data>/health/CRAWL_PROVIDER_DOWN.flag`. Set `JOBCRAWL_HEALTH_DIR`
+to redirect it. Use a separate directory for each independent crawl. `JOBCRAWL_LIFECYCLE` accepts
+`off` (default), `shadow` (record observations) or `on` (use observations for closure decisions).
+The legacy variables `MADE_HEALTH_DIR` and `MADE_LIFECYCLE` remain fallbacks.
 
 The classic cycle is what the reference deployment still runs, and its files are what the board and the web app are built from.
 

@@ -58,12 +58,18 @@ def _day(s):
 
 def read_catalog(path):
     """The catalog's items: a list, or an object with an "items" list."""
-    with open(path, encoding='utf-8') as fh:
-        raw = json.load(fh)
+    try:
+        with open(path, encoding='utf-8') as fh:
+            raw = json.load(fh)
+    except ValueError as exc:
+        raise BoardError(f'{path}: invalid catalog JSON ({exc})') from exc
     if isinstance(raw, dict) and isinstance(raw.get('items'), list):
         raw = raw['items']
     if not isinstance(raw, list):
         raise BoardError(f'{path}: expected a list of roles (crawler/catalog.mjs output)')
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            raise BoardError(f'{path}: expected an object at items[{index}]')
     return raw
 
 

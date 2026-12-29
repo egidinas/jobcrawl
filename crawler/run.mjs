@@ -25,14 +25,23 @@ const REPO = resolve(HERE, '..');
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 
-if (flag('help')) {
+if (flag('help') || args.includes('-h')) {
   console.log('usage: node crawler/run.mjs --profile <dir> [--data <dir>] [--jd] [--refresh-only] [--geo] [--places] [--texts] [--build] [--rebuild]');
   process.exit(0);
+}
+if (!args.length) {
+  console.error('no profile or options supplied. Pass --profile <dir> or see --help.');
+  process.exit(2);
+}
+const dataArg = args.includes('--data') ? args[args.indexOf('--data') + 1] : undefined;
+if (flag('data') && (!dataArg?.trim() || dataArg.startsWith('--'))) {
+  console.error('--data needs a folder');
+  process.exit(2);
 }
 let PROFILE;
 try { PROFILE = loadProfile(profileDirFromArgs(args)); } catch (e) { console.error(`[run] ${e.message}`); process.exit(2); }
 if (!PROFILE) { console.error('[run] no profile. Pass --profile <dir> (or set JOBCRAWL_PROFILE).'); process.exit(2); }
-const DATA = resolveDataDir(args.includes('--data') ? args[args.indexOf('--data') + 1] : undefined, PROFILE);
+const DATA = resolveDataDir(dataArg, PROFILE);
 const PY = process.env.PYTHON ?? 'python3';
 
 const node = (script, extra = []) => spawnSync(process.execPath, ['--no-warnings', resolve(HERE, script), '--profile', PROFILE.dir, '--data', DATA, ...extra], { stdio: 'inherit' });

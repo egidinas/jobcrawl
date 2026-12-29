@@ -37,7 +37,7 @@ def build_parser():
             sp.add_argument("--excerpt", type=int, metavar="N", help="cut descriptions to N characters (default: full text)")
         if name == "embed":
             sp.add_argument("--site", metavar="DIR", required=True, help="site folder (jobs-index.json, jobs-desc-XX.json)")
-            sp.add_argument("--model-dir", metavar="DIR", required=True, help="model folder from scripts/fetch_model.py (default layout: models/eg2)")
+            sp.add_argument("--model-dir", metavar="DIR", help="required unless --sample: model folder from scripts/fetch_model.py (default layout: models/eg2)")
             sp.add_argument("--profile", metavar="DIR", help="profile folder: embed.* and companies_catalogue (schema defaults without it)")
             sp.add_argument("--vectors", metavar="DIR", help="vectors folder (default: SITE/../vectors)")
             sp.add_argument("--only-missing", action="store_true", help="embed only the roles that have no vector yet")
@@ -111,7 +111,7 @@ def cmd_build(args):
         return 2
     try:
         counts = board.build(profile, args.catalog, args.out, args.excerpt)
-    except board.BoardError as e:
+    except (board.BoardError, OSError) as e:
         print(f"jobcrawl build: {e}", file=sys.stderr)
         return 2
     print(f"jobcrawl build: {counts['roles']} roles, {counts['shards']} description shards, feed of {counts['feed']} -> {args.out}"
@@ -134,9 +134,16 @@ def cmd_embed(args):
     from jobcrawl.embed import roles
     if err := _check_site("embed", args.site):
         return err
-    if args.sample:
-        roles.sample(args.site, args.sample)
+    if args.sample is not None:
+        if args.sample < 1:
+            return _usage_error("embed", "--sample must be positive")
+        try:
+            roles.sample(args.site, args.sample)
+        except (ValueError, OSError) as e:
+            return _usage_error("embed", e)
         return 0
+    if not args.model_dir:
+        return _usage_error("embed", "--model-dir is required unless using --sample")
     try:
         profile = load_profile(args.profile) if args.profile else None
     except (ProfileError, OSError) as e:
@@ -153,7 +160,7 @@ def cmd_embed(args):
             print(f"jobcrawl embed: {m} company vectors -> {vectors}")
     except ImportError as e:
         return _usage_error("embed", f"{e}. The embed step needs the embed extra: pip install -r requirements-embed.txt")
-    except (roles.RoleVectorError, ValueError) as e:
+    except (roles.RoleVectorError, ValueError, OSError) as e:
         return _usage_error("embed", e)
     return 0
 

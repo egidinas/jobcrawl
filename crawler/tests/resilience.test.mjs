@@ -285,3 +285,18 @@ test('zombie entries older than 7 days with no recent failures are pruned', () =
   assert.equal(stateOf(d).jibe, undefined, 'zombie entry must be pruned after 7 days');
   assert.ok(r.lines.some((l) => /\[breaker\] jibe: pruned stale entry/.test(l)), r.lines.join('\n'));
 });
+
+test('breaker: alerts stay with their data unless explicitly redirected', () => {
+  const root = mkdtempSync(join(tmpdir(), 'brk-local-'));
+  const legacy = join(root, 'legacy'), override = join(root, 'override');
+  for (const [env, expected] of [[{}, join(root, 'health')], [{ MADE_HEALTH_DIR: legacy }, legacy],
+    [{ MADE_HEALTH_DIR: legacy, JOBCRAWL_HEALTH_DIR: override }, override]]) {
+    const b = makeBreaker({ dataDir: root, env, log: () => {} });
+    for (let i = 0; i < 3; i++) {
+      const key = b.record('reachmee', '', false, { cls: 'HTTP_5XX', code: 500, detail: 'HTTP 500' });
+      if (key) b.commit(key, true);
+    }
+    b.finish();
+    assert.ok(existsSync(join(expected, 'CRAWL_PROVIDER_DOWN.flag')));
+  }
+});

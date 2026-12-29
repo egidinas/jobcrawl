@@ -63,7 +63,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e .
+      - name: Install the wheel and verify runtime data outside the checkout
+        run: |
+          python -m pip install .
+          cd "$RUNNER_TEMP"
+          python -I - <<'PY'
+          from pathlib import Path
+          import jobcrawl
+          root = Path(jobcrawl.__file__).parent
+          for name in ("geo/cities.tsv.gz", "geo/gazetteer.tsv.gz", "geo/nuts.tsv.gz",
+                       "geo/postcodes.tsv.gz", "geo/geo_coords.json", "map/water.json"):
+              assert (root / name).stat().st_size > 0, name
+          PY
       - name: Offline hydration suites and the JS/Python contract (needs node)
         run: |
           set -e

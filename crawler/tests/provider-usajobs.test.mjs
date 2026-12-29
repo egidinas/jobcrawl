@@ -1,7 +1,7 @@
 // USAJOBS Search API provider: the item -> job mapping on a trimmed captured response (crawler/tests/fixtures/usajobs-search.json,
 // two NASA announcements, Fields=Full, 2026-11-01), detect() on both URL forms, fetch() without credentials and fetch() paging against a
-// stubbed global fetch. No network. The tests never read the real USAJOBS_KEY/USAJOBS_EMAIL: the child process gets a copy of the
-// environment without them, and the paging test sets dummies and restores whatever was there.
+// stubbed global fetch. No network. The tests never read the real USAJOBS_KEY/USAJOBS_EMAIL: the child uses a minimal environment
+// and the paging test swaps in an isolated environment with dummy values.
 //   Run: node --test crawler/tests/provider-usajobs.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -126,10 +126,8 @@ test('usajobs: a remote announcement, HTML in a section, several duties, a bare 
 
 test('usajobs: fetch throws before any request when the credentials are not in the environment', () => {
   const run = (vars) => {
-    const env = { ...process.env };
-    delete env.USAJOBS_KEY;
-    delete env.USAJOBS_EMAIL;
-    Object.assign(env, vars);
+    const env = { ...vars };
+    if (process.platform === 'win32') env.SystemRoot = process.env.SystemRoot;
     const code = `import { usajobs } from ${JSON.stringify(MODULE_URL)};
 globalThis.fetch = () => { throw new Error('a network request was attempted'); };
 try { await usajobs.fetch('Organization=NN'); console.log('resolved'); } catch (e) { console.log(e.message); }`;
@@ -143,11 +141,10 @@ try { await usajobs.fetch('Organization=NN'); console.log('resolved'); } catch (
 });
 
 test('usajobs: fetch pages the query with the three headers and maps every item', async () => {
-  const saved = { key: process.env.USAJOBS_KEY, email: process.env.USAJOBS_EMAIL };
+  const saved = process.env;
   const realFetch = globalThis.fetch;
   const calls = [];
-  process.env.USAJOBS_KEY = 'test-key';
-  process.env.USAJOBS_EMAIL = 'tester@example.invalid';
+
   const all = fixture.SearchResult.SearchResultItems;
   globalThis.fetch = async (url, init) => {
     const u = new URL(url);
@@ -158,6 +155,7 @@ test('usajobs: fetch pages the query with the three headers and maps every item'
     return { ok: true, status: 200, json: async () => ({ SearchResult: { SearchResultCount: items.length, SearchResultCountAll: all.length, SearchResultItems: items } }) };
   };
   try {
+    process.env = { USAJOBS_KEY: 'test-key', USAJOBS_EMAIL: 'tester@example.invalid' };
     const jobs = await usajobs.fetch('Organization=NN&ResultsPerPage=1');
     assert.equal(calls.length, 2, 'SearchResultCountAll rows reached after two pages');
     for (const [i, c] of calls.entries()) {
@@ -181,8 +179,6 @@ test('usajobs: fetch pages the query with the three headers and maps every item'
     await assert.rejects(usajobs.fetch(''), /usajobs: the slug must be a Search query/);
   } finally {
     globalThis.fetch = realFetch;
-    for (const [name, value] of [['USAJOBS_KEY', saved.key], ['USAJOBS_EMAIL', saved.email]]) {
-      if (value === undefined) delete process.env[name]; else process.env[name] = value;
-    }
+    process.env = saved;
   }
 });

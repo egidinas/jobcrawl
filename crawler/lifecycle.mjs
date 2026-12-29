@@ -11,7 +11,7 @@
 // Files under <data>/lifecycle/:
 //   state.json                  url -> [board that last listed it, last day seen (YYYY-MM-DD), consecutive misses]
 //   events/<day>/ev-<ts>.jsonl  the cycle's lines, append-only, one file per cycle (never rewritten)
-// The mode is read from MADE_LIFECYCLE: off (default) writes nothing. shadow records only and changes nothing else in the crawl.
+// The mode is read from JOBCRAWL_LIFECYCLE (legacy MADE_LIFECYCLE): off (default) writes nothing. shadow records only and changes nothing else in the crawl.
 // 'on' (stage 3, switched on only after the replay gate, coordinator 2026-11-24): the crawl's own status follows the same rule as the
 // lifecycle deriver: a posting a complete answer lacks is 'gone' only at K_MISSES counted misses and at least FLOOR_H hours after it
 // was last seen (closable()); the 3-day sweep closes only on that evidence and marks a posting nothing has listed for UNKNOWN_DAYS
@@ -33,7 +33,7 @@ export const K_MISSES = 3, FLOOR_H = 24, UNKNOWN_DAYS = 14;
 export const PAGE_CAPS = CAPPED_COUNTS;   // one list for the crawl and its lifecycle lines
 
 export function lifecycleMode(env = process.env) {
-  const m = String(env.MADE_LIFECYCLE ?? 'off').trim().toLowerCase();
+  const m = String(env.JOBCRAWL_LIFECYCLE ?? env.MADE_LIFECYCLE ?? 'off').trim().toLowerCase();
   return m === 'shadow' || m === 'on' ? m : 'off';
 }
 

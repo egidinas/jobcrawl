@@ -1,3 +1,4 @@
 packs/** -text
 core/tests/fixtures/packs/** -text
 core/tests/fixtures/store-compat/**/*.sqlite binary
+docs/SCHEMAS.md text eol=lf

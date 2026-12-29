@@ -20,3 +20,7 @@ jobcrawl = "jobcrawl.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["jobcrawl*"]
+
+[tool.setuptools.package-data]
+"jobcrawl.geo" = ["*.tsv.gz", "geo_coords.json"]
+"jobcrawl.map" = ["water.json"]

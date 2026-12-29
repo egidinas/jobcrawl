@@ -253,8 +253,14 @@ class Commands(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('model folder not found', err)
 
+    def test_embed_invalid_arguments(self):
+        for args in ([], ['--sample', '0'], ['--sample', '-1']):
+            code, _, err = self.run_cli(['embed', '--site', self.site] + args)
+            self.assertEqual(code, 2)
+            self.assertIn('--sample', err)
+
     def test_embed_sample_needs_no_model(self):
-        code, out, _ = self.run_cli(['embed', '--site', self.site, '--model-dir', 'unused', '--sample', '2'])
+        code, out, _ = self.run_cli(['embed', '--site', self.site, '--sample', '2'])
         self.assertEqual(code, 0)
         self.assertIn('roles have 150+ characters of work text', out)
 

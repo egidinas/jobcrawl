@@ -62,8 +62,17 @@ options:
 (companies-file key title_release {enabled, employers_file, max_per_cycle, max_per_board_per_cycle, window {tz, from, to}}: at the listed boards a role that
  fails only the title rules is kept 'open' instead of 'extra', within the caps; --no-title-release or JOBCRAWL_TITLE_RELEASE=0 turns it off)`;
 
-if (flag('help')) { console.log(USAGE); process.exit(0); }
+if (flag('help') || args.includes('-h')) { console.log(USAGE); process.exit(0); }
 
+if (!args.length) {
+  console.error('no profile or options supplied. Pass --profile <dir> or see --help.');
+  process.exit(2);
+}
+const dataArg = args.includes('--data') ? args[args.indexOf('--data') + 1] : undefined;
+if (flag('data') && (!dataArg?.trim() || dataArg.startsWith('--'))) {
+  console.error('--data needs a folder');
+  process.exit(2);
+}
 let PROFILE;
 try { PROFILE = loadProfile(profileDirFromArgs(args)); } catch (e) { console.error(`crawl: ${e.message}`); process.exit(2); }
 if (!PROFILE) { console.error('crawl: no profile. Pass --profile <dir> (or set JOBCRAWL_PROFILE). See crawl.mjs --help.'); process.exit(2); }
@@ -74,7 +83,7 @@ const CONFIG = pathResolve(opt('config') ?? PROFILE.companiesFile);   // --confi
 if (!existsSync(CONFIG)) { console.error(`crawl: companies file not found: ${CONFIG} (profile key crawl.companies_file)`); process.exit(2); }
 const CATALOGUE = PROFILE.catalogueFile;   // optional (profile key crawl.catalogue_file): names that count as protected employers
 const PROB_FILE_NAME = 'probation-state.json';
-const OUT_DIR = resolveDataDir(opt('data'), PROFILE);
+const OUT_DIR = resolveDataDir(dataArg, PROFILE);
 setCacheDir(OUT_DIR);
 // EURES: one request start per gap across this crawl and any other process on the same data dir (eures-employer-detail.mjs)
 setEuresRateFile(pathResolve(OUT_DIR, 'eures-rate.json'));

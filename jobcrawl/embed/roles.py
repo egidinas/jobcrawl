@@ -138,8 +138,7 @@ def sample(site, n, log=print):
     """Prints n random roles with the text before and after the work-text recipe; no model needed."""
     import random
     rows = board_texts(site)
-    random.seed(4)
-    for r, x, body, d in random.sample(rows, min(n, len(rows))):
+    for r, x, body, d in random.Random(4).sample(rows, min(n, len(rows))):
         rt = role_rich_text(r, d, body)
         jo = role_jobonly_text(r, body)
         log(f'--- {r[2]} | {r[1]}\n  rich:    {rt[:260]!r}\n  jobonly: {jo[:260]!r}')

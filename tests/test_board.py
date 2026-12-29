@@ -227,6 +227,19 @@ class Cli(unittest.TestCase):
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    def test_invalid_catalog(self):
+        with tempfile.TemporaryDirectory() as out:
+            path = os.path.join(out, 'bad.json')
+            for data, message in [('{', 'invalid catalog JSON'), ('{"items":[{},null]}', 'items[1]')]:
+                with open(path, 'w') as fh:
+                    fh.write(data)
+                with self.assertRaises(board.BoardError):
+                    board.read_catalog(path)
+                code, _, err = self.run_cli(['build', '--profile', PROFILE, '--catalog', path, '--out', out])
+                self.assertEqual(code, 2)
+                self.assertIn(message, err)
+                self.assertFalse(os.path.exists(os.path.join(out, 'jobs-index.json')))
+
     def test_missing_catalog(self):
         out = tempfile.mkdtemp(prefix='jc-cli-')
         try:

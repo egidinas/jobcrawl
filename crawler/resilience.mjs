@@ -25,7 +25,6 @@
 // State in <data>/provider-breaker.json. The alert is ONE flag file (CRAWL_PROVIDER_DOWN.flag) in the health folder, same
 // "<timestamp> <what is down>" shape as DOWN.flag, removed when no provider is open any more.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const msgOf = (e) => String(e?.message ?? e ?? '');
@@ -124,9 +123,10 @@ const PLATFORM = new Set(['successfactors']);
 // Providers that never trip it: EURES has its own slow lane (answers come from lane files), usajobs is deferred.
 const EXEMPT = new Set(['eures', 'usajobs']);
 
-export function makeBreaker({ dataDir, healthDir, dryRun = false, log = console.log } = {}) {
+export function makeBreaker({ dataDir, healthDir, env = process.env, dryRun = false, log = console.log } = {}) {
   const file = dataDir ? join(dataDir, 'provider-breaker.json') : null;
-  const flagFile = join(healthDir ?? process.env.MADE_HEALTH_DIR ?? join(homedir(), 'atlas', 'health'), 'CRAWL_PROVIDER_DOWN.flag');
+  const flagFile = file ? join(healthDir || env.JOBCRAWL_HEALTH_DIR || env.MADE_HEALTH_DIR ||
+    join(dataDir, 'health'), 'CRAWL_PROVIDER_DOWN.flag') : null;
   let state = { cycle: 0, providers: {} };
   try { if (file && existsSync(file)) state = JSON.parse(readFileSync(file, 'utf8')); } catch { /* fresh */ }
   state.providers ??= {};

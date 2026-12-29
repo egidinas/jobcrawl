@@ -17,7 +17,7 @@ import { providers, setCacheDir, loadSitemapCache } from '../providers.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-for (const script of ['crawler/ats-resolve.mjs', 'crawler/contacts.mjs', 'crawler/discover.mjs']) {
+for (const script of ['crawler/crawl.mjs', 'crawler/run.mjs', 'crawler/ats-resolve.mjs', 'crawler/contacts.mjs', 'crawler/discover.mjs']) {
   for (const flag of ['--help', '-h']) {
     test(`${script} ${flag} exits 0 without touching disk or requiring a profile`, () => {
       const dir = mkdtempSync(join(tmpdir(), 'jc-help-'));
@@ -121,3 +121,16 @@ test('providers.sitemap does not cache transient HTTP 500 page errors as job: nu
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+for (const script of ['crawler/crawl.mjs', 'crawler/run.mjs', 'cli/jobcrawl.mjs']) {
+  test(`${script} refuses missing --data values before opening a profile or using defaults`, () => {
+    const cmd = script.startsWith('cli/') ? ['run'] : [];
+    for (const tail of [[], ['--json']]) {
+      const r = spawnSync(process.execPath, [resolve(ROOT, script), ...cmd, '--data', ...tail],
+        { encoding: 'utf8', env: { ...process.env, JOBCRAWL_PROFILE: '' } });
+      assert.equal(r.status, 2);
+      assert.match(r.stderr + r.stdout, /--data/);
+      if (cmd.length && tail.length) assert.match(JSON.parse(r.stdout).error, /--data/);
+    }
+  });
+}

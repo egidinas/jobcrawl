@@ -17,6 +17,7 @@ const M = { provider: 'greenhouse', host: 'boards.greenhouse.io' };
 
 test('mode: off unless shadow or on', () => {
   assert.equal(lifecycleMode({}), 'off');
+  assert.equal(lifecycleMode({ JOBCRAWL_LIFECYCLE: 'on', MADE_LIFECYCLE: 'off' }), 'on');
   assert.equal(lifecycleMode({ MADE_LIFECYCLE: 'SHADOW' }), 'shadow');
   assert.equal(lifecycleMode({ MADE_LIFECYCLE: 'yes' }), 'off');
   assert.equal(openLifecycle(mkdtempSync(join(tmpdir(), 'lc-')), { mode: 'off', log: quiet }), null);
