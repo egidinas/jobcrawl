@@ -122,7 +122,13 @@ export function takeLock(lockFile, content) {
   return false;
 }
 
-function readJson(file, dflt) { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return dflt; } }
+export function readJson(file, dflt) {
+  try { return JSON.parse(readFileSync(file, 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return dflt;
+    throw error;
+  }
+}
 
 async function main() {
   const args = process.argv.slice(2);

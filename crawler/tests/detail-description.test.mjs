@@ -192,3 +192,20 @@ test('adp.fetchDescription: resolves revised itemID via list cache without chang
     resetAdpItemIdCache();
   }
 });
+
+test('ADP rejects broken pages and missing IDs but accepts an explicit empty list', async t => {
+  const slug = '3987fb90-a359-4b6a-9764-583faaebaa9a|19000101_000001';
+  let body = {};
+  t.mock.method(globalThis, 'fetch', async () => Response.json(body));
+  await assert.rejects(providers.adp.fetch(slug), /malformed/);
+  body = { jobRequisitions: [{ requisitionTitle: 'Engineer' }] };
+  await assert.rejects(providers.adp.fetch(slug), /malformed/);
+  body = { jobRequisitions: [] };
+  assert.deepEqual(await providers.adp.fetch(slug), []);
+});
+
+test('text backfill defaults only for absent files', async () => {
+  const { readJson } = await import('../text-backfill.mjs');
+  assert.throws(() => readJson(new URL(import.meta.url), {}), SyntaxError);
+  assert.deepEqual(readJson(new URL('./absent-state.fixture', import.meta.url), {}), {});
+});

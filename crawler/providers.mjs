@@ -540,6 +540,12 @@ export function reachmeeRows(html, origin) {
 
 const csodShared = new Map();   // site URL -> { at, p }: one read per career site per cycle
 const CSOD_SHARE_MS = 20 * 60 * 1000;
+function adpPage(body) {
+  const rows = body?.jobRequisitions;
+  if (!Array.isArray(rows) || rows.some(row => !String(row?.itemID ?? '').trim()))
+    throw new Error('adp: malformed job requisitions page');
+  return rows;
+}
 const adpItemIds = new Map();   // "cid|ccId" -> { map: Map<baseId, fullItemID>, at }
 const ADP_CACHE_MS = 30 * 60 * 1000;
 /** Clear the ADP itemID cache (for unit tests). */
@@ -3165,7 +3171,7 @@ export const providers = {
       const out = [];
       for (let skip = 0; skip < 2000; skip += 100) {
         const d = await get(`https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions?cid=${cid}&ccId=${ccId}&lang=en_US&locale=en_US&$top=100&$skip=${skip}`);
-        const reqs = d.jobRequisitions ?? [];
+        const reqs = adpPage(d);
         for (const j of reqs) {
           const fullId = String(j.itemID ?? '');
           const baseId = fullId.split('_')[0];
@@ -3199,7 +3205,7 @@ export const providers = {
         const map = new Map();
         for (let skip = 0; skip < 2000; skip += 100) {
           const d = await get(`https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions?cid=${cid}&ccId=${ccId}&lang=en_US&locale=en_US&$top=100&$skip=${skip}`);
-          const reqs = d?.jobRequisitions ?? [];
+          const reqs = adpPage(d);
           for (const j of reqs) {
             const fullId = String(j.itemID ?? '');
             const b = fullId.split('_')[0];
