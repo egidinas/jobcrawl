@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planBackfill, runQueue, nextRetry, lockIsActive, LIST_HAS_DESCRIPTION, jdAfterFetch } from '../detail-backfill.mjs';
+import { planBackfill, runQueue, nextRetry, nextRetryAt, FAILED_EMPTY_RETRY_MS, lockIsActive, LIST_HAS_DESCRIPTION, jdAfterFetch } from '../detail-backfill.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const row = (url, company, status, first_seen = '2026-10-20') => [url, { url, company, title: 't', location: 'x', first_seen, last_seen: first_seen, status, posted: '' }];
@@ -109,6 +109,35 @@ test('runQueue: budget, one request at a time per host with the delay, hosts in 
 test('nextRetry backs off 1, 7, 30 then 90 days', () => {
   const now = 0;
   assert.deepEqual([1, 2, 3, 4, 9].map((t) => nextRetry(t, now) / 864e5), [1, 7, 30, 90, 90]);
+});
+
+test('nextRetryAt: closed waits 365 d, transient backs off 1/7/30/90 d, empty/non-closed retries after 24 h', () => {
+  const now = Date.parse('2026-12-29T10:00:00Z');
+  assert.deepEqual(nextRetryAt({ closed: true, transient: false }, 1, now), { next: now + 365 * 864e5, closed: true });
+  assert.deepEqual(nextRetryAt({ closed: false, transient: true }, 2, now), { next: now + 7 * 864e5, closed: false });
+  assert.deepEqual(nextRetryAt({ closed: false, transient: false }, 4, now), { next: now + FAILED_EMPTY_RETRY_MS, closed: false });
+  assert.equal(FAILED_EMPTY_RETRY_MS, 24 * 3600e3);
+});
+
+test('planBackfill: self-heals non-closed entries poisoned by the 365-day TTL while leaving closed and normal backoff alone', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+  const u = (n) => `https://a.wd5.myworkdayjobs.com/A/job/x/${n}`;
+  const history = new Map([
+    row(u('poisoned-old'), 'Acme', 'open'),
+    row(u('poisoned-fresh'), 'Acme', 'open'),
+    row(u('closed-365'), 'Acme', 'open'),
+    row(u('backoff-7d'), 'Acme', 'open'),
+  ]);
+  const boards = new Map([['Acme', { provider: 'workday', slug: 'a|wd5|A' }]]);
+  const state = {
+    [u('poisoned-old')]: { ok: false, tries: 3, t: now - 2 * 864e5, next: now + 363 * 864e5, closed: false },
+    [u('poisoned-fresh')]: { ok: false, tries: 3, t: now - 2 * 3600e3, next: now + 364 * 864e5, closed: false },
+    [u('closed-365')]: { ok: false, tries: 1, t: now - 2 * 864e5, next: now + 363 * 864e5, closed: true },
+    [u('backoff-7d')]: { ok: false, tries: 2, t: now - 2 * 864e5, next: now + 5 * 864e5, closed: false },
+  };
+  const plan = planBackfill({ history, boards, state, now });
+  assert.deepEqual(plan.queue.map((q) => q.row.url.split('/').pop()), ['poisoned-old']);
+  assert.equal(plan.skipped.waiting, 3);
 });
 
 test('lockIsActive: alive and fresh holds; 13 h old, dead pid or unparseable content is stale', () => {

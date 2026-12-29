@@ -264,25 +264,42 @@ export function ultiproDescriptionOf(html) {
   return best;
 }
 
+/** Parse JSON-LD safely, tolerating literal ASCII control chars inside strings (some CMSes emit raw newlines/tabs). */
+function parseLdJson(raw) {
+  try { return JSON.parse(raw); } catch {
+    return JSON.parse(String(raw).replace(/[\x00-\x1f]/g, ' '));
+  }
+}
+
+/** Strip <script>/<style> blocks before plain() so full HTML documents inside JSON-LD (e.g. CSOD) yield clean prose. */
+const ldHtmlToText = (html = '') => plain(String(html).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' '));
+
 /** pageDescription on a page already fetched; pure, so the tests can run it on captured pages. */
 export function pageDescriptionOf(html, job = {}) {
   html = String(html);
   // RMK pages write their line breaks as &#13; entities, which decode to CRs after plain() has collapsed the whitespace.
   const tidy = (t) => t.replace(/\r/g, '').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  let hasJobPostingLd = false;
   for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
-      const d = JSON.parse(m[1]);
+      const d = parseLdJson(m[1]);
       for (const x of Array.isArray(d) ? d : (d['@graph'] ?? [d])) {
         const t = x?.['@type'];
-        if ((Array.isArray(t) ? t.includes('JobPosting') : t === 'JobPosting') && x.description) {
-          const text = plain(String(x.description));
-          if (text.length >= 600) return [text, jsonLdContact(x)].filter(Boolean).join('\n\n');
+        if (Array.isArray(t) ? t.includes('JobPosting') : t === 'JobPosting') {
+          hasJobPostingLd = true;
+          const desc = x.description ?? x.Description;   // CSOD emits PascalCase keys ("Description")
+          if (desc) {
+            const text = tidy(ldHtmlToText(String(desc)));
+            if (text.length >= 600) return [text, jsonLdContact(x)].filter(Boolean).join('\n\n');
+          }
         }
       }
     } catch { /* not valid JSON: ignore this block */ }
   }
-  if (/itemtype=["']https?:\/\/schema\.org\/JobPosting["']/i.test(html)) {
-    const text = tidy(plain(balancedElement(html, /<(?:div|span|section|p)\b[^>]*\bitemprop=["']description["'][^>]*>/i)));
+  // Microdata description: some SAP SuccessFactors RMK sites (e.g. careers.nus.edu.sg) omit itemtype="JobPosting" on ancestors.
+  const itempropDesc = balancedElement(html, /<(?:div|span|section|p)\b[^>]*\bitemprop=["']description["'][^>]*>/i);
+  if (itempropDesc) {
+    const text = tidy(ldHtmlToText(itempropDesc));
     if (text.length >= 600) return text;
   }
   const strip = (h) => plain(h.replace(/<(script|style|nav|header|footer|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')).replace(/\u00ad/g, '');
@@ -295,6 +312,13 @@ export function pageDescriptionOf(html, job = {}) {
     return i > 0 ? lines.slice(i).join('\n') : t;
   };
   let text = fromTitle(strip(html.match(/<(main|article)[\s\S]*?<\/\1>/i)?.[0] ?? ''));
+  if (text.length < 1500 && hasJobPostingLd) {
+    // Pages that declare @type: JobPosting with a teaser-only JSON-LD description (e.g. ipaxx.com) often hold the full posting
+    // in a main content container that is shorter than 1,500 chars.
+    const box = balancedElement(html, /<(?:div|section)\b[^>]*\bclass=["'][^"']*\b(?:content__main|job-description|job_description|jobDescription|job-detail|jobdetail)\b[^"']*["'][^>]*>/i);
+    const boxText = fromTitle(strip(box));
+    if (boxText.length >= 600) return boxText;
+  }
   if (text.length < 1500) text = fromTitle(strip(html.match(/<body[\s\S]*<\/body>/i)?.[0] ?? ''));
   return text.length >= 1500 ? text : '';
 }
@@ -516,6 +540,35 @@ export function reachmeeRows(html, origin) {
 
 const csodShared = new Map();   // site URL -> { at, p }: one read per career site per cycle
 const CSOD_SHARE_MS = 20 * 60 * 1000;
+const adpItemIds = new Map();   // "cid|ccId" -> { map: Map<baseId, fullItemID>, at }
+const ADP_CACHE_MS = 30 * 60 * 1000;
+/** Clear the ADP itemID cache (for unit tests). */
+export function resetAdpItemIdCache() { adpItemIds.clear(); }
+
+/**
+ * Zoho Recruit detail page: extracts Job_Description from the embedded `var jobs = JSON.parse('...');` JS literal
+ * (where characters like quotes, slashes, and hyphens are escaped as `\x22`, `\/`, `\-`). Returns plain text, or ''.
+ */
+export function zohoDescriptionOf(html, jobUrl = '') {
+  const m = String(html ?? '').match(/var\s+jobs\s*=\s*JSON\.parse\('((?:[^'\\]|\\.)*)'\)/);
+  if (!m) return '';
+  const unescaped = m[1].replace(/\\(x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|.)/g, (_, __, hex2, hex4) => {
+    if (hex2) return String.fromCharCode(parseInt(hex2, 16));
+    if (hex4) return String.fromCharCode(parseInt(hex4, 16));
+    if (__ === 'n') return '\n';
+    if (__ === 'r') return '\r';
+    if (__ === 't') return '\t';
+    return __;
+  });
+  let arr;
+  try { arr = JSON.parse(unescaped); } catch { return ''; }
+  if (!Array.isArray(arr) || !arr.length) return '';
+  const id = String(jobUrl ?? '').match(/\/jobs\/Careers\/(\d+)(?:\/|$|\?)/)?.[1];
+  const j = (id && arr.find((x) => String(x?.id ?? '') === id)) || arr[0];
+  const raw = j?.Job_Description ?? '';
+  if (!raw) return '';
+  return ldHtmlToText(raw);
+}
 // space-careers.com listing parser. A job is an <h3><a href="/job_display/..."> followed, in the same card, by div.companyName and
 // div.location (the two may sit directly after the h3 or inside their own rows: the site has used both layouts) and a
 // div.postedDate ("Posted 6 days ago"). Exported for the fixture test.
@@ -3108,31 +3161,59 @@ export const providers = {
     },
     async fetch(slug) {
       const [cid, ccId] = slug.split('|');
+      const map = new Map();
       const out = [];
       for (let skip = 0; skip < 2000; skip += 100) {
         const d = await get(`https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions?cid=${cid}&ccId=${ccId}&lang=en_US&locale=en_US&$top=100&$skip=${skip}`);
         const reqs = d.jobRequisitions ?? [];
         for (const j of reqs) {
+          const fullId = String(j.itemID ?? '');
+          const baseId = fullId.split('_')[0];
+          if (baseId && fullId) map.set(baseId, fullId);
           const loc = j.requisitionLocations?.[0];
           out.push({
             title: (j.requisitionTitle ?? '').trim(),
-            url: `https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=${cid}&ccId=${ccId}&lang=en_US&jobId=${String(j.itemID ?? '').split('_')[0]}`,
+            url: `https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=${cid}&ccId=${ccId}&lang=en_US&jobId=${baseId}`,
             location: loc?.nameCode?.shortName ?? [loc?.address?.cityName, loc?.address?.countrySubdivisionLevel1?.codeValue].filter(Boolean).join(', '),
             postedAt: (j.postDate ?? '').slice(0, 10),
           });
         }
         if (reqs.length < 100) break;
       }
+      if (map.size) adpItemIds.set(`${cid}|${ccId}`, { map, at: Date.now() });
       return out.filter((j) => j.title);
     },
-    // The list carries no text. The detail endpoint wants the full itemID ("<jobId>_1"); the role URL only keeps the part before "_"
-    // (measured 2026-11-21: jobId alone answers an empty shell, "<jobId>_1" the requisitionDescription).
+    // The list carries no text. The detail endpoint wants the full itemID ("<jobId>_<rev>", e.g. _2, _8, _51, _63), whereas
+    // role URLs only keep the part before "_" (measured 2026-12-29: guessing "_1" returns an empty shell whenever ADP bumps the revision).
+    // Resolve the current itemID from a per-(cid, ccId) list cache (populated free by fetch(), or fetched once lazily), then fall back to _1 / bare id.
     async fetchDescription(job) {
-      const cid = job.url.match(/[?&]cid=([0-9a-f-]{36})/i)?.[1], ccId = job.url.match(/[?&]ccId=(\w+)/i)?.[1] ?? '19000101_000001', id = job.url.match(/[?&]jobId=(\d+)/)?.[1];
-      if (!cid || !id) return '';
-      for (const item of [`${id}_1`, id]) {
+      const cid = job.url.match(/[?&]cid=([0-9a-f-]{36})/i)?.[1];
+      const ccId = job.url.match(/[?&]ccId=(\w+)/i)?.[1] ?? '19000101_000001';
+      const rawId = job.url.match(/[?&]jobId=(\d+(?:_\d+)?)/)?.[1];
+      if (!cid || !rawId) return '';
+      const baseId = rawId.split('_')[0];
+      const key = `${cid}|${ccId}`;
+      const cached = adpItemIds.get(key);
+      let mapped = (cached && Date.now() - cached.at < ADP_CACHE_MS) ? cached.map.get(baseId) : undefined;
+      if (!mapped && (!cached || Date.now() - cached.at >= ADP_CACHE_MS)) {
+        const map = new Map();
+        for (let skip = 0; skip < 2000; skip += 100) {
+          const d = await get(`https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions?cid=${cid}&ccId=${ccId}&lang=en_US&locale=en_US&$top=100&$skip=${skip}`);
+          const reqs = d?.jobRequisitions ?? [];
+          for (const j of reqs) {
+            const fullId = String(j.itemID ?? '');
+            const b = fullId.split('_')[0];
+            if (b && fullId) map.set(b, fullId);
+          }
+          if (reqs.length < 100) break;
+        }
+        adpItemIds.set(key, { map, at: Date.now() });
+        mapped = map.get(baseId);
+      }
+      const candidates = [...new Set([rawId.includes('_') ? rawId : null, mapped, `${baseId}_1`, baseId].filter(Boolean))];
+      for (const item of candidates) {
         const d = await get(`https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions/${item}?cid=${cid}&ccId=${ccId}&lang=en_US&locale=en_US`);
-        if (d?.requisitionDescription) return plain(d.requisitionDescription);
+        if (d?.requisitionDescription) return ldHtmlToText(d.requisitionDescription);
       }
       return '';
     },
@@ -3349,6 +3430,10 @@ export const providers = {
         department: j.Industry ?? '',
         postedAt: '',
       })).filter((j) => j.title);
+    },
+    async fetchDescription(job) {
+      const html = await get(job.url, { json: false, timeoutMs: 15000 });
+      return zohoDescriptionOf(html, job.url) || pageDescriptionOf(html, job);
     },
   },
 

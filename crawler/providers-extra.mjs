@@ -40,6 +40,7 @@ import { UA } from './useragent.mjs';
 import { requireMarkup } from './parse-guard.mjs';
 import { sfClassicProvider } from './providers-sfclassic.mjs';
 import { entryTimeoutMs } from './profile.mjs';
+import { PostingClosedError, DetailFetchError } from './resilience.mjs';
 // crawl.mjs gives one entry 35 s; paging providers stop after this budget and keep what they have.
 const BUDGET_MS = 28000;
 // The paging time budget of one board: 28 s, or the board's own fetch budget (entry.timeout_ms) minus 7 s when that is longer, so a
@@ -131,6 +132,36 @@ const taleoLoc = (v) => {
   return strip(s);
 };
 const taleoVal = (v) => (v == null ? '' : Array.isArray(v) ? v.map(taleoVal).filter(Boolean).join(', ') : typeof v === 'object' ? taleoVal(v.value ?? v.text ?? v.label ?? v.name ?? v.displayValue) : strip(String(v)));
+/**
+ * Oracle Taleo Enterprise (TEE) jobdetail.ftl page: the full requisition text is embedded URL-encoded inside the hidden
+ * `<input id="initialHistory" value="...">` field, with sections delimited by `!*!` and metadata fields by `!|!`.
+ * Deduplicates formatted/edit copies and returns clean plain text, or ''.
+ */
+export function taleoDescriptionOf(html) {
+  const s = String(html ?? '');
+  const m = s.match(/<input[^>]*\bid=["']initialHistory["'][^>]*\bvalue=["']([^"']*)["']/i)
+    ?? s.match(/<input[^>]*\bvalue=["']([^"']*)["'][^>]*\bid=["']initialHistory["']/i);
+  if (!m) return '';
+  const val = decode(m[1]);
+  const parts = val.split('!*!').slice(1);
+  const seen = new Set(), out = [];
+  for (const raw of parts) {
+    const seg = raw.split('!|!')[0];
+    let dec = seg;
+    try { dec = decodeURIComponent(seg); } catch {
+      dec = seg.replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    }
+    // Taleo escapes ':', '!', ',' etc. inside serialized values (e.g. "margin\:6.0pt", "position\: Lead").
+    const unesc = dec.replace(/\\([:!,$\\])/g, '$1').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ');
+    const txt = block(unesc);
+    const key = txt.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (key.length < 40 || seen.has(key)) continue;
+    seen.add(key);
+    out.push(txt);
+  }
+  return out.join('\n\n');
+}
+
 export function parseTaleoRows(data, board, heads) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
   if (!Array.isArray(data.requisitionList)) {
@@ -362,6 +393,16 @@ export const extraProviders = {
       const m = u.match(/^(https:\/\/(?!tre\.)[\w-]+\.taleo\.net\/careersection\/[\w.-]+\/)(?:jobsearch|joblist|jobdetail)\.ftl(\?[^#]*)?/i);
       const keep = ['lang', 'portal'].map((k) => [k, m?.[2]?.match(new RegExp(`[?&]${k}=([\\w-]+)`))?.[1]]).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
       return m ? `${m[1]}jobsearch.ftl${keep.length ? `?${keep.join('&')}` : ''}` : null;
+    },
+    async fetchDescription(job) {
+      const res = await req(job.url, { timeoutMs: 20000 });
+      if (!res.ok) {
+        const msg = `HTTP ${res.status} ${job.url}`;
+        if (res.status === 404 || res.status === 410) throw new PostingClosedError(msg, { status: res.status, url: job.url });
+        if (res.status === 403 || res.status === 429 || res.status >= 500) throw new DetailFetchError(msg, { status: res.status, url: job.url });
+        throw new Error(msg);
+      }
+      return taleoDescriptionOf(await res.text());
     },
     async fetch(slug, entry = {}) {
       const board = new URL(slug);

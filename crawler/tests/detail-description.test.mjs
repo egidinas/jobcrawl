@@ -2,7 +2,8 @@
 // page, and the helpers that write a fetched text into the description store (crawler/jdclean.mjs). Invented texts only; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { oracleDetailUrl, oracleDescriptionOf, ultiproDescriptionOf, pageDescriptionOf, providers } from '../providers.mjs';
+import { oracleDetailUrl, oracleDescriptionOf, ultiproDescriptionOf, pageDescriptionOf, zohoDescriptionOf, resetAdpItemIdCache, providers } from '../providers.mjs';
+import { taleoDescriptionOf } from '../providers-extra.mjs';
 import { jdBody, jdHeader, jdDocument, clipDescription, stripContactSection } from '../jdclean.mjs';
 
 test('oraclecloud: the detail call of a posting is built from its URL and the board slug', () => {
@@ -79,4 +80,115 @@ test('stripContactSection: the appended contact section and "Contact:" lines go,
   const sentence = 'Details on application and contact persons follow.\nContact with customers is part of the role.';
   assert.equal(stripContactSection(sentence), sentence, 'the words inside a sentence are not the heading');
   assert.equal(stripContactSection(null), '');
+});
+
+test('pageDescriptionOf: CSOD PascalCase JSON-LD Description strips embedded <style>/<script>', () => {
+  const body = 'For permanent employment our spacecraft engineering team in Bremen is looking for a PMO Manager (m/f/d). '.repeat(8);
+  const ld = JSON.stringify({
+    '@context': 'http://schema.org',
+    '@type': 'JobPosting',
+    Title: 'PMO Manager (m/f/d)',
+    Description: `<!DOCTYPE html><html><head><style>.wrapper { display: flex; color: red; }</style><script>window.x=1;</script></head><body><p>${body}</p></body></html>`,
+  }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  const html = `<html><head><script type="application/ld+json">${ld}</script></head><body><div id="root"></div></body></html>`;
+  const text = pageDescriptionOf(html);
+  assert.ok(text.length >= 600);
+  assert.match(text, /PMO Manager \(m\/f\/d\)/);
+  assert.ok(!text.includes('display: flex') && !text.includes('window.x'), 'style/script must be stripped');
+});
+
+test('pageDescriptionOf: bare itemprop="description" works without itemtype="JobPosting" (SuccessFactors RMK / NUS)', () => {
+  const body = 'Support laboratory operations, maintenance, and cleanroom equipment calibration across photonics and MEMS lines. '.repeat(7);
+  const html = `<html><body><div class="joblayouttoken"><span xml:lang="en-GB" itemprop="description" class="rtltextaligneligible"><div><h2>Job Description</h2><p>${body}</p></div></span></div></body></html>`;
+  const text = pageDescriptionOf(html);
+  assert.ok(text.length >= 600);
+  assert.match(text, /Job Description/);
+  assert.match(text, /cleanroom equipment calibration/);
+});
+
+test('pageDescriptionOf: JobPosting JSON-LD with raw control chars falls back to content__main when JSON-LD description is a teaser (ipaxx)', () => {
+  const mainBody = '9382 | Data Architect (m/w/x) Aufgaben: Analyse der Datenmodelle, ETL-Architektur, MS-Azure, Beratung zu IT-Security und DSGVO. '.repeat(8);
+  const ld = `\n{\n  "@context": "http://schema.org/",\n  "@type": "JobPosting",\n  "description": "Short teaser only",\n  "skills": "- Analyse\n- Datenarchitektur\n- MS-Azure"\n}`;
+  const html = `<html><head><script type="application/ld+json">${ld}</script></head><body><div class="page"><div class="content__main"><p>${mainBody}</p></div><footer>metrics</footer></div></body></html>`;
+  const text = pageDescriptionOf(html);
+  assert.ok(text.length >= 600 && text.length < 1500, `expected 600..1500 chars, got ${text.length}`);
+  assert.match(text, /Data Architect/);
+  assert.ok(!text.includes('metrics'), 'must stop at content__main boundary');
+});
+
+test('zohoDescriptionOf: decodes escaped var jobs JSON literal and picks the matching posting id', () => {
+  const desc = '<span id="spandesc"><p>Lead ground test integration from phase G2 to service entry (G10) for aerospace systems.</p><ul><li>Test planning</li><li>Verification</li></ul></span>';
+  const jobs = [
+    { id: '100', Posting_Title: 'Other Role', Job_Description: '<p>Wrong role</p>' },
+    { id: '200', Posting_Title: 'Ground Test Designer', Job_Description: desc },
+  ];
+  const literal = JSON.stringify(jobs).replace(/\\/g, '\\\\').replace(/"/g, '\\x22').replace(/\//g, '\\/').replace(/-/g, '\\-').replace(/'/g, "\\'");
+  const html = `<html><script>var jobs = JSON.parse('${literal}');</script><body>JS shell</body></html>`;
+  const text = zohoDescriptionOf(html, 'https://acme.zohorecruit.ca/jobs/Careers/200/Ground-Test-Designer');
+  assert.match(text, /Lead ground test integration/);
+  assert.match(text, /Verification/);
+  assert.ok(!text.includes('Wrong role') && !text.includes('<'));
+  assert.equal(zohoDescriptionOf('<html><body>No jobs var</body></html>'), '');
+  assert.equal(typeof providers.zohorecruit.fetchDescription, 'function');
+});
+
+test('taleoDescriptionOf: extracts and deduplicates URL-encoded sections from initialHistory', () => {
+  const desc = '<p style="margin-bottom\\:3.0pt;">Lead AI governance across aviation safety programmes and engineering teams in Luton.</p>';
+  const qual = '<p style="color\\:#FF6600;">Experience in cyber security, platform engineering, and safety-critical systems governance.</p>';
+  const enc = (s) => encodeURIComponent(s);
+  const history = [
+    'ftlx0!|!header!|!17543',
+    enc(desc),
+    enc(desc),
+    `${enc(qual)}!|!`,
+    `${enc(qual)}!|!Legal!|!United Kingdom`,
+  ].join('!*!');
+  const html = `<html><body><input type="hidden" name="initialHistory" id="initialHistory" value="${history}" /></body></html>`;
+  const text = taleoDescriptionOf(html);
+  assert.match(text, /Lead AI governance across aviation safety programmes/);
+  assert.match(text, /Experience in cyber security/);
+  assert.equal(text.split('Lead AI governance').length - 1, 1, 'duplicate description copy must be removed');
+  assert.equal(text.split('Experience in cyber security').length - 1, 1, 'duplicate qualifications copy must be removed');
+  assert.ok(!text.includes('Legal') && !text.includes('margin-bottom'));
+  assert.equal(taleoDescriptionOf('<html><body>Empty shell</body></html>'), '');
+  assert.equal(typeof providers.taleo.fetchDescription, 'function');
+});
+
+test('adp.fetchDescription: resolves revised itemID via list cache without changing role URLs', async () => {
+  resetAdpItemIdCache();
+  const cid = '3987fb90-a359-4b6a-9764-583faaebaa9a';
+  const ccId = '19000101_000001';
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    calls.push(s);
+    if (s.includes('job-requisitions?')) {
+      return new Response(JSON.stringify({
+        jobRequisitions: [
+          { itemID: '9206090583722_51', requisitionTitle: 'Process Engineer', requisitionLocations: [{ nameCode: { shortName: 'Genas' } }], postDate: '2026-12-01' },
+        ],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (s.includes('/job-requisitions/9206090583722_51?')) {
+      return new Response(JSON.stringify({
+        requisitionDescription: '<p>Own injection molding process engineering and tooling qualification.</p>',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response(JSON.stringify({ postingInstructions: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const jobUrl = `https://workforcenow.adp.com/mascsr/default/mdf/recruitment/recruitment.html?cid=${cid}&ccId=${ccId}&lang=en_US&jobId=9206090583722`;
+    const text = await providers.adp.fetchDescription({ url: jobUrl });
+    assert.match(text, /injection molding process engineering/);
+    assert.equal(calls.length, 2, 'one list lookup + one detail fetch using exact _51 itemID');
+    assert.ok(calls[1].includes('/9206090583722_51?'));
+    // Second call reuses the cached itemID without re-fetching the list
+    const text2 = await providers.adp.fetchDescription({ url: jobUrl });
+    assert.match(text2, /injection molding/);
+    assert.equal(calls.length, 3, 'list lookup cached across detail reads');
+  } finally {
+    globalThis.fetch = origFetch;
+    resetAdpItemIdCache();
+  }
 });

@@ -266,7 +266,7 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | `gem` | `jobs.gem.com/([\w-]+)` | yes |
 | `deel` | `jobs.deel.com/(?:job-boards/)?([\w-]+)` |  |
 | `paylocity` | `recruiting.paylocity.com/recruiting/jobs/(?:All or Details)/([0-9a-...` |  |
-| `zohorecruit` | `([\w.-]+)/jobs/Careers` |  |
+| `zohorecruit` | `([\w.-]+)/jobs/Careers` | yes |
 | `odoo` | `([\w-]+.odoo.com)/jobs` |  |
 | `jobscore` | `jobscore.com/(?:careers or jobs)/([\w-]+)` |  |
 | `hrmanager` | `/vacancies/`, `/JobPortal.svc/([\w.-]{2,60})/(?:PositionList or Position)\b` |  |
@@ -291,7 +291,7 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | provider | recognises (from its detect()) | detail fetch |
 |---|---|:---:|
 | `jobylon` | set by the entry (`slug` or `careers_url`) |  |
-| `taleo` | `.taleo.net/careersection` |  |
+| `taleo` | `.taleo.net/careersection` | yes |
 | `radancy` | set by the entry (`slug` or `careers_url`) |  |
 | `beesite` | `.beesite.de` |  |
 | `pageup` | `careers.pageuppeople.com` |  |

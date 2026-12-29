@@ -50,6 +50,9 @@ import { setEuresLane } from './providers-eures.mjs';
 export const LIST_HAS_DESCRIPTION = new Set(['greenhouse', 'ashby', 'lever', 'personio', 'recruitee', 'pinpoint', 'breezy', 'workable']);
 const NO_SCRAPE = /linkedin\.|indeed\.|glassdoor\.|xing\./i;
 const RETRY_DAYS = [1, 7, 30, 90];
+const MAX_BACKOFF_MS = 90 * 864e5;
+export const FAILED_EMPTY_RETRY_MS = 24 * 3600e3;   // empty / non-closed failed detail reads retry after 24 h (never 365 d)
+const CLOSED_RETRY_MS = 365 * 864e5;
 const THIN = 1200;   // a saved text shorter than this counts as missing (same threshold as the crawl's rolling rescore)
 const CLIP = 8900;   // a saved text at least this long was clipped by the crawl (clipDescription cuts at 9,000)
 const LOCK_MAX_AGE_MS = 12 * 3600e3;   // a lock older than this is stale even if its pid is alive (a pid reused by something else)
@@ -92,7 +95,11 @@ export function planBackfill({ history, boards, state = {}, now = Date.now(), st
     const st = state[row.url];
     // done, unless it is an open role fetched before the text was kept (no st.jd) whose saved text is still missing or thin: once more
     if (st?.ok && !(row.status === 'open' && !st.jd && jdInfo(row.url) < THIN)) { skipped.done++; continue; }
-    if (st && !st.ok && st.next > now && !retryFailed) { skipped.waiting++; continue; }
+    if (st && !st.ok && st.next > now && !retryFailed) {
+      // Self-heal entries poisoned by the old 365-day TTL on non-closed empty/error failures: cap them at FAILED_EMPTY_RETRY_MS.
+      const poisoned = !st.closed && Number.isFinite(st.t) && (st.next - st.t > MAX_BACKOFF_MS) && (now - st.t >= FAILED_EMPTY_RETRY_MS);
+      if (!poisoned) { skipped.waiting++; continue; }
+    }
     let priority = 1;                                   // extra and filtered: no text at all
     if (row.status === 'open') { const len = jdInfo(row.url); priority = len < THIN ? 0 : len >= CLIP ? 2 : 3; }
     queue.push({ row, board, priority, host: hostOf(row.url) });
@@ -167,6 +174,18 @@ export function jdAfterFetch(existing, row, text) {
 
 export function nextRetry(tries, now = Date.now()) {
   return now + RETRY_DAYS[Math.min(tries - 1, RETRY_DAYS.length - 1)] * 864e5;
+}
+
+/**
+ * Next retry timestamp and closed flag for a failed detail read.
+ * Closed postings (PostingClosedError, HTTP 404/410) wait 365 d; transient errors (DetailFetchError) back off 1/7/30/90 d;
+ * empty or short descriptions and any other non-closed failure retry after FAILED_EMPTY_RETRY_MS (24 h), so newly fixed
+ * readers recover within a day instead of staying frozen for a year.
+ */
+export function nextRetryAt(res, tries, now = Date.now()) {
+  if (res?.closed) return { next: now + CLOSED_RETRY_MS, closed: true };
+  if (res?.transient) return { next: nextRetry(tries, now), closed: false };
+  return { next: now + FAILED_EMPTY_RETRY_MS, closed: false };
 }
 
 export function loadHistory(file) {
@@ -279,10 +298,8 @@ async function backfill({ flag, opt, t0, say, PROFILE, dataDir }) {
     st.t = Date.now();
     if (res.ok) { st.ok = true; st.len = res.len; delete st.next; ok++; bump(board.provider, 'ok'); if (row.status === 'open') st.jd = keepText(row, res.text); }
     else { st.ok = false; st.len = res.len ?? 0; if (res.error) st.error = String(res.error).slice(0, 120);
-      // Only DetailFetchError (a transient detail-fetch failure) is retried: a closed posting or any other failure
-      // is left without a backoff retry date so it is not re-fetched every cycle. --retry-failed still re-examines it.
-      if (res.transient) st.next = nextRetry(st.tries);
-      else { st.next = Date.now() + 365 * 864e5; st.closed = !!res.closed; }
+      const { next, closed } = nextRetryAt(res, st.tries);
+      st.next = next; st.closed = closed;
       fail++; bump(board.provider, 'fail');
     }
     state[row.url] = st;
