@@ -29,3 +29,29 @@ def test_other_title_is_another_job(tmp_path):
 def test_pay_heading_and_unknown_names(tmp_path):
     hits, new = run(tmp_path, "https://swissto12.careers.hibob.com/api/job-ad", {"groups": [{"label": "AIT", "positions": [{"id": URLS[3][0].rsplit("/", 1)[-1], "title": "Lead AIT Electrical Engineer", "payTransparencyMinSalary": 90000, "payTransparencyMaxSalary": 110000, "payTransparencySalaryCurrency": "CHF", "departmentId": 26, "bonusScheme": "yes"}]}]})
     f = hits[URLS[3][0]]; assert f["pay"] == "90000-110000 CHF per year" and f["department"] == "AIT" and any(k.endswith("bonusScheme") for k in new)
+
+
+def test_interrupted_run_goes_on_and_newest_wins(tmp_path):
+    raw, out = tmp_path / "raw", tmp_path / "out"; (raw / "index").mkdir(parents=True); out.mkdir()
+
+    def store(day, sha, category):
+        (raw / "objects" / sha[:2]).mkdir(parents=True, exist_ok=True); (raw / "objects" / sha[:2] / (sha + ".gz")).write_bytes(gzip.compress(json.dumps({"jobs": [{"id_icims": "3183163", "title": "Brand Designer, Amazon Leo", "job_category": category}]}).encode()))
+        with open(raw / "index" / (day + ".jsonl"), "a") as g: g.write(json.dumps({"url": "https://www.amazon.jobs/en/search.json", "status": 200, "ct": "application/json", "bytes": 999, "sha256": sha}) + "\n")
+    get = lambda: dict((p, v) for p, v, _ in L.collect(str(raw), str(tmp_path), str(out), URLS, 1, lambda *a, **k: None)[0][URLS[0][0]])
+    store("2026-12-22", "aa1", "Design"); assert get()["function"] == "Design"
+    store("2026-12-20", "bb1", "Old"); assert get()["function"] == "Design"
+    store("2026-12-23", "cc1", "Marketing"); assert get()["function"] == "Marketing"
+
+
+def test_eures_with_lists_as_values(tmp_path):
+    (tmp_path / "eures-lane").mkdir(); u = "https://europa.eu/eures/portal/jv-se/jv-details/ABC123?lang=en"
+    with gzip.open(tmp_path / "eures-lane" / "a.json.gz", "wt") as g: json.dump({"jobs": [{"url": u, "meta": {"schedule": ["fulltime", "parttime"], "contract": ["directhire"], "categories": ["welder"]}}]}, g)
+    f = {p: v for p, v, _ in L.eures(str(tmp_path), [u])[u]}; assert f["contract"] == "direct hire" and "fulltime" in f["hours"] and f["function"] == "welder"
+
+
+def test_own_fields_sections_salary_and_hours():
+    f, new = L.fields({"title": "Engineer", "departments": [{"id": 4, "name": "Avionics"}], "metadata": [{"id": 1, "name": "Employment Type", "value": "Permanent"}, {"id": 2, "name": "Cost pool", "value": "X9"}], "lists": [{"text": "What you will do", "content": "<li>Build things</li><li>Test things</li>"}, {"text": "Your profile", "content": "<li>Degree</li>"}],
+                       "salaryRange": {"min": 60000, "max": 80000, "currency": "EUR", "interval": "per-year-salary"}, "min_hours_per_week": 32, "max_hours_per_week": 40, "on_site": True, "minimumYearsExperience": 3, "numberOfVacancies": 2})
+    f = {k: v[0] for k, v in f.items()}
+    assert f["department"] == "Avionics" and f["contract"] == "Permanent" and f["_tasks"].startswith("Build things") and "Test things" in f["_tasks"] and f["_requirements"] == "Degree"
+    assert f["pay"].startswith("60000-80000 EUR") and f["weekly"] == "32-40" and f["workplace"] == "on site" and f["years"] == "3" and f["openings"] == "2" and new["metadata:Cost pool"] == 1
