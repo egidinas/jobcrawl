@@ -101,8 +101,8 @@ test('posting/v1 from toPosting validates against the FROZEN schema and equals t
 });
 
 // ---- 3. Source ---------------------------------------------------------------------------------------------------------------------
-const SOURCE_MEMBERS = new Set(['detect', 'fetch', 'fetchDescription', 'fetchOnce', 'probe']);
-const SOURCE_FROZEN = new Set(['detect', 'fetch', 'fetchDescription']);       // fetchOnce and probe are internal helpers (0.x)
+const SOURCE_MEMBERS = new Set(['detect', 'fetch', 'fetchDescription', 'fetchOnce', 'probe', 'detailSince']);
+const SOURCE_FROZEN = new Set(['detect', 'fetch', 'fetchDescription']);       // fetchOnce, probe and detailSince are internal helpers (0.x)
 
 test('Source: every provider of the registry has the frozen shape (fetch required; detect and fetchDescription optional functions; no unknown member)', async () => {
   const { providers, resolve } = await import('../../crawler/providers.mjs');

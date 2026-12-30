@@ -143,6 +143,34 @@ export function readCounts(results) {
   return { attempted: attempted.length, failed: attempted.filter((r) => !r || r.error).length };
 }
 
+/** A spot is earned by a share of fitting roles, not by one title on a long list (owner 2026-12-23): 1 of up to 10 roles, then a tenth. */
+export function spotEarned(relevant, total) {
+  return relevant > 0 && relevant >= Math.ceil(total * 0.1);
+}
+
+// Rest: an employer whose postings are almost all outside our fields leaves the crawl and is looked at again rarely.
+export const REST_DAYS = [30, 60, 90];
+/** v = { n, other, core, vouched }: positions, share rated outside our fields, number rated core work of our fields, researched profile in our fields (employer scope file). */
+export function restVerdict(v) {
+  return !!v && !v.vouched && v.n >= 5 && v.other >= 0.9 && (v.core ?? 0) <= Math.max(1, v.n * 0.03);
+}
+const restUntil = (st, nowMs, spread) => new Date(nowMs + REST_DAYS[Math.min(st.rests ?? 0, REST_DAYS.length - 1)] * 864e5 * spread).toISOString();
+/** Puts the employers of the scope file to rest; one that earned its spot back is left alone for 90 days. Returns the names newly at rest. */
+export function applyScope(probation, employers, tracked, { now, nowMs, spread = () => 1 }) {
+  const rested = [];
+  for (const c of tracked) {
+    if (c.pinned === true || isRelevantText(stripVia(c.name)) || !restVerdict(employers[c.name])) continue;      // the name itself says our field: stays
+    const st = (probation[c.name] ??= newProbation(now));
+    if (st.state === 'resting' || st.state === 'disabled' || (st.earned_at && nowMs - Date.parse(st.earned_at) < 90 * 864e5)) continue;
+    const v = employers[c.name];
+    Object.assign(st, { state: 'resting', rests: 0, rested_at: now, reason: `${Math.round(v.other * 100)} % of ${v.n} positions outside our fields` });
+    st.recheck_at = restUntil(st, nowMs, spread(c));
+    rested.push(c.name);
+  }
+  return rested;
+}
+export const restDue = (st, nowMs) => !(Date.parse(st?.recheck_at) > nowMs);
+
 export function newProbation(now) {
   return { state: 'probation', probation_disabled: false, relevant_seen: 0, irrelevant_seen: 0, cycles_ok: 0, wrong_streak: 0, first_cycle: now, last_cycle: null, sample_irrelevant: [] };
 }
@@ -150,7 +178,7 @@ export function newProbation(now) {
 /**
  * Fold one finished cycle of a probation company into its state (mutates and returns it).
  *   cyc = { ok, total, relevant, irrelevant, protectedNow, now, samples, needed }
- * A failed or empty cycle changes nothing (it neither counts toward the streak nor resets it). Promotion on one relevant role;
+ * A failed or empty cycle changes nothing (it neither counts toward the streak nor resets it). Promotion when a tenth of the roles fit (spotEarned);
  * disable only after `needed` consecutive successful cycles that showed irrelevant roles and no relevant one.
  */
 export function probationCycle(st, cyc) {
@@ -167,6 +195,15 @@ export function probationCycle(st, cyc) {
   st.irrelevant_seen += cyc.irrelevant;
   st.last_cycle = { at: cyc.now, total: cyc.total, relevant: cyc.relevant, irrelevant: cyc.irrelevant };
   if (cyc.samples?.length) st.sample_irrelevant = [...new Set([...cyc.samples, ...(st.sample_irrelevant ?? [])])].slice(0, 5);
+  if (st.state === 'resting') {      // a look after the rest: back only with a clear share of fitting roles
+    if (cyc.relevant >= Math.min(3, cyc.total) && cyc.relevant / cyc.total >= 0.3 && !cyc.employerMismatch && !cyc.junkHold) {
+      Object.assign(st, { state: 'promoted', wrong_streak: 0, promoted_at: cyc.now, earned_at: cyc.now }); delete st.recheck_at; delete st.reason;
+    } else {
+      st.rests = (st.rests ?? 0) + 1;
+      st.recheck_at = restUntil(st, cyc.nowMs ?? Date.parse(cyc.now), cyc.spread ?? 1);
+    }
+    return st;
+  }
   if (st.state === 'promoted' || st.state === 'protected') return st;
   if (cyc.protectedNow) { st.state = 'protected'; st.wrong_streak = 0; return st; }
   // employer_mismatch (registry, 2026-11-07): the board's own company name does not match the tracked employer; it stays on
@@ -174,7 +211,8 @@ export function probationCycle(st, cyc) {
   if (cyc.relevant > 0 && cyc.employerMismatch) { st.employer_mismatch = cyc.employerMismatch; return st; }
   // junk gate in "hold" mode (junkgate.mjs): the list does not look like a job list, so a relevant title does not promote the board
   if (cyc.relevant > 0 && cyc.junkHold) { st.junk_hold = cyc.junkHold; return st; }
-  if (cyc.relevant > 0) { st.state = 'promoted'; st.wrong_streak = 0; st.promoted_at = cyc.now; delete st.employer_mismatch; delete st.junk_hold; return st; }
+  if (spotEarned(cyc.relevant, cyc.total)) { st.state = 'promoted'; st.wrong_streak = 0; st.promoted_at = cyc.now; delete st.employer_mismatch; delete st.junk_hold; return st; }
+  if (cyc.relevant > 0) return st;      // some fit, too few to earn the spot: stays on probation, only the fitting roles are taken
   if (cyc.irrelevant > 0) {
     st.wrong_streak += 1;
     if (st.wrong_streak >= needed) {

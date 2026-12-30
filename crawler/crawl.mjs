@@ -12,7 +12,7 @@ import { providers, resolve, setCacheDir, pageDescription, detailConcurrencyOf }
 import { fingerprintText } from './fingerprint.mjs';
 import { isCrossListing, sameEmployer, canonCompany, canonTitle, isAggregatorRow, isAggregatorEntry, rowPostingKeys, setApplyKeys } from './crosslist.mjs';
 import { isRelevantRole, makeEmployerIndex, protectedFromHistory, loadCatalogueNames, strictVerdict, probationCycle, newProbation, massReadFailure, readCounts,
-  useRelevance, INDUSTRY_AGGREGATOR_PROVIDERS, INDUSTRY_VIA, PROBATION_VERDICT } from './relevance.mjs';
+  useRelevance, INDUSTRY_AGGREGATOR_PROVIDERS, INDUSTRY_VIA, PROBATION_VERDICT, applyScope, restDue } from './relevance.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters, entryTimeoutMs } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
 import { junkVerdict } from './junkgate.mjs';
@@ -22,6 +22,7 @@ import { cleanJd, jdFileName } from './jdclean.mjs';
 import { writeHistoryFile } from './history-write.mjs';
 import { installRawCapture, rawCaptureSummary } from './rawcapture.mjs';
 import { setEuresRateFile, setEuresLane } from './providers-eures.mjs';
+import { makeOutages } from './outage.mjs';
 import { classifyError, makeBreaker, hostOf, breakerHostOf, livenessGuard, isCappedAnswer } from './resilience.mjs';
 import { openLifecycle } from './lifecycle.mjs';
 import { buildTelemetryRecord, inactiveReasonForOutcome, telemetryLine } from './telemetry.mjs';
@@ -466,6 +467,16 @@ async function scan() {
   const PROB_FILE = pathResolve(OUT_DIR, PROB_FILE_NAME);
   const probation = existsSync(PROB_FILE) ? JSON.parse(readFileSync(PROB_FILE, 'utf8')) : {};
   let probationDirty = false;
+  // Employer scope file (JOBCRAWL_EMPLOYER_SCOPE, made with every board build): who posts almost only outside our fields goes to rest. Unset = off.
+  const atRest = (c) => !!SCOPE_FILE && probation[c.name]?.state === 'resting';
+  const SCOPE_FILE = process.env.JOBCRAWL_EMPLOYER_SCOPE;
+  if (SCOPE_FILE && existsSync(SCOPE_FILE) && !only) {
+    try {
+      const rested = applyScope(probation, JSON.parse(readFileSync(SCOPE_FILE, 'utf8')).employers ?? {}, cfg.tracked_companies.filter((c) => c.enabled !== false && !isAggregatorEntry(c)), { now: new Date(nowMs).toISOString(), nowMs, spread: stagger });
+      probationDirty = rested.length > 0;
+      console.log(`Rest: ${rested.length} employers newly at rest (outside our fields), ${Object.values(probation).filter((s) => s.state === 'resting').length} in all${rested.length ? `: ${rested.slice(0, 8).join(', ')}` : ''}`);
+    } catch (e) { console.error(`crawl: employer scope file not used (${e?.message ?? e})`); }
+  }
   const protectedIdx = makeEmployerIndex([
     ...loadCatalogueNames(CATALOGUE),
     ...protectedFromHistory(history.values()),
@@ -478,7 +489,7 @@ async function scan() {
   const probationSkipped = enabledAll.length - enabled.length;
   // the due boards, each provider's spread over the cycle (policy.mjs interleaveByProvider): boards that share a host (an ATS API,
   // EURES) do not run side by side, so a host's Crawl-delay or rate limit meets one board at a time
-  const companies = interleaveByProvider(enabled.filter(due));
+  const companies = interleaveByProvider(enabled.filter((c) => (atRest(c) ? only || restDue(probation[c.name], nowMs) : due(c))));
   // Output authority for the new path (core/legacy/own-route.mjs): boards listed in routing.json "own_boards" with "own_armed": true are
   // read by core/run-board.mjs and applied by core/legacy/board-processor.mjs. Off unless armed; then nothing in this file changes.
   let OWN = null, ownMod = null;
@@ -595,6 +606,7 @@ async function scan() {
 
   const boardLabels = loadLabels(OUT_DIR);
   const breaker = makeBreaker({ dataDir: OUT_DIR, dryRun: flag('dry-run') });
+  const outages = makeOutages({ dataDir: OUT_DIR, dryRun: flag('dry-run') });   // announced vendor outages: nothing of theirs is closed
   const triageRows = [];   // one row per board outcome, for the triage log and the class counts
   let labelsDirty = false;
   let boardsDone = 0;
@@ -745,9 +757,9 @@ async function scan() {
     const relMode = companies[i].relevance ?? (res.r.provider === 'mycareersfuture' ? 'strict' : 'off');
     const sgVerdict = (j) => { const v = relMode === 'off' ? null : strictVerdict(j, trustedSg, relMode); if (v) gatedSg++; return v; };
     // Probation: gate on role relevance until the company has shown one relevant role (or is protected).
-    const isProb = companies[i].probation === true;
+    const isProb = companies[i].probation === true || atRest(companies[i]);
     const pst = isProb ? (probation[name] ??= newProbation(date)) : null;
-    const protectedNow = isProb && isProtected(name);
+    const protectedNow = isProb && !atRest(companies[i]) && isProtected(name);
     const probGated = isProb && !protectedNow && pst.state !== 'promoted' && pst.state !== 'protected';
     const pc = { relevant: 0, irrelevant: 0, samples: [] };
     const probVerdict = (j) => {
@@ -931,7 +943,7 @@ async function scan() {
           if (PROFILE.junkGate === 'hold') junkHold = jv.reasons.join('; ');
         } else delete pst.junk;
       }
-      probationCycle(pst, { ok: true, total: res.jobs.length, relevant: pc.relevant, irrelevant: pc.irrelevant, samples: pc.samples, protectedNow, now: date, employerMismatch, junkHold });
+      probationCycle(pst, { ok: true, total: res.jobs.length, relevant: pc.relevant, irrelevant: pc.irrelevant, samples: pc.samples, protectedNow, now: date, nowMs, spread: stagger(companies[i]), employerMismatch, junkHold });
       if (employerMismatch) problems.push(`EMPLOYER MISMATCH: ${name} stays on probation (${employerMismatch})`);
       probationDirty = true;
       if (pst.state === 'disabled') problems.push(`PROBATION: ${name} disabled - ${pst.reason}`);
@@ -961,6 +973,7 @@ async function scan() {
     if (authMod) { try { authMod.reached(AUTH, name); } catch {} }   // never throws (any error: the legacy rule for that board)
     for (const row of openRows) {
       if (!live.has(row.url)) {
+        if (outages.holds(row.url)) continue;
         if (lc?.mode === 'on' && !lc.closable(row.url)) { held++; continue; }   // MADE_LIFECYCLE=on: gone only on K misses + the floor
         if (adm.mayClose(row.url, name)) continue;   // another board admitted it within 48 h and still lists it (admission.mjs)
         let byNew = null;   // board routed `new`: the new path decides (null: legacy rule; any error: legacy rule)
@@ -977,6 +990,7 @@ async function scan() {
       for (const u of adm.saidGone(name)) {
         const row = history.get(u);
         if (!row || row.status !== 'open' || own.has(row)) continue;
+        if (outages.holds(u)) continue;
         if (lc?.mode === 'on' && !lc.closable(u)) { held++; continue; }
         if (adm.mayClose(u, name)) continue;
         row.status = 'gone';
@@ -1156,6 +1170,7 @@ async function scan() {
       } catch { /* telemetry is observational: never fail a crawl over it */ }
     }
     const b = breaker.finish();
+    for (const [k] of b.open) outages.down(k.split('@')[0]);
     if (b.open.length) problems.unshift(`provider breaker open: ${b.open.map(([k, v]) => `${k} (${v.cls}${v.code ? ' ' + v.code : ''}, until cycle ${v.open_until})`).join(', ')}${b.skipped ? `; skipped this cycle: ${b.skipped}` : ''}`);
   }
   await policySettled();
@@ -1171,11 +1186,13 @@ async function scan() {
   const lcOn = lc?.mode === 'on';
   for (const row of history.values()) {
     if (!((row.status === 'open' || row.status === 'dup' || row.status === 'extra') && row.last_seen < cutoff)) continue;
+    if (outages.holds(row.url)) continue;   // an announced outage of the vendor (outage.mjs)
     if (IH?.sweepExempt(row)) continue;   // a board crawled less often keeps its roles until its own (longer) cutoff
     if (!lcOn) row.status = 'gone';
     else if (lc.closable(row.url)) row.status = 'gone';
     else if (lc.unknownSince(row.url, row.last_seen)) row.status = 'unknown';
   }
+  for (const line of outages.finish()) console.log(line);
   // The description retention (jdCleanup) needs the rows the prune below drops, so it gets a copy taken before the prune.
   const jdRows = new Map(history);
   // Retention (crawl.history_prune_days, default 0 = off: hoard first, reduce later). When a profile sets it, gone/filtered

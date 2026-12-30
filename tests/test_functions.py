@@ -92,6 +92,32 @@ class DomainsTest(unittest.TestCase):
         self.assertEqual(out['d'][0], 'defence')
         self.assertEqual(out['d'][1], 'space')          # a second domain when it is close
 
+    def test_agencies_do_not_inherit_employer_domain(self):
+        rows = [
+            ('s1', 'Satellite Engineer', 'spacecraft mission', 'staffco'),
+            ('s2', 'Autodesk Revit Designer', 'BIM modelling HVAC', 'staffco'),
+            ('b1', 'Satellite Engineer', 'Arbeitnehmerüberlassung bei Kunden', 'boilco'),
+            ('b2', 'IT Network Admin', 'Ingenieurdienstleister mit Arbeitnehmerüberlassung', 'boilco'),
+        ]
+        cat = {'staffco': {'tags': ['space']}, 'boilco': {'tags': ['space']}}
+        out = domains.classify(rows, self.DOMS, cat, agencies={'staffco'})
+        self.assertEqual(out['s1'][0], 'space')         # own text still decides
+        self.assertEqual(out['s2'], ['industry', ''])   # flagged agency does not inherit space
+        self.assertEqual(out['b1'][0], 'space')         # own text still decides
+        self.assertEqual(out['b2'], ['industry', ''])   # staffing boilerplate disables inheritance
+
+    def test_diffuse_or_tied_employer_does_not_poison_unrelated_roles(self):
+        doms = self.DOMS + [{'id': 'energy', 'pattern': r'\b(turbine|power plant|energie)\b'}]
+        rows = [
+            ('r1', 'Spacecraft Systems Engineer', '', 'multi'),
+            ('r2', 'Turbine Engineer', '', 'multi'),
+            ('r3', 'IT Network Specialist', 'routers switches linux', 'multi'),
+        ]
+        out = domains.classify(rows, doms, catalogue={})
+        self.assertEqual(out['r1'][0], 'space')
+        self.assertEqual(out['r2'][0], 'energy')
+        self.assertEqual(out['r3'], ['industry', ''])   # exact tie does not break to first domain ('space')
+
 
 if __name__ == '__main__':
     unittest.main()

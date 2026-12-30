@@ -55,6 +55,10 @@ export function postingKey(url) {
     const r = last.match(/_([A-Za-z]{0,4}-?\d{3,})(?:-\d{1,2})?$/);
     return r && p.includes('job') ? key('workday', r[1].replace('-', ''), m[1], false) : null;
   }
+  if (/^wd\d+\.myworkdaysite\.com$/.test(h)) {   // the same requisitions on Workday's shared host: /[locale/]recruiting/<tenant>/<site>/job/...
+    const i = p.indexOf('recruiting'), r = (p[p.length - 1] ?? '').match(/_([A-Za-z]{0,4}-?\d{3,})(?:-\d{1,2})?$/);
+    return r && i >= 0 && p.includes('job') ? key('workday', r[1].replace('-', ''), p[i + 1], false) : null;
+  }
   // SmartRecruiters: /<company>/<id>[-slug]
   if (h === 'jobs.smartrecruiters.com' || h === 'careers.smartrecruiters.com') {
     const r = (p[1] ?? '').match(/^(\d{9,})(?:-|$)/);

@@ -219,7 +219,7 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | `teamtailor` | `careers.reorbit.space`, `careers.revolvspace.com` (+4) |  |
 | `recruitee` | `([\w-]+).recruitee.com`, `career.quantum-systems.com` (+2) |  |
 | `sitemap` | set by the entry (`slug` or `careers_url`) |  |
-| `csod` | `https://[\w-]+.csod.com/ux/ats/careersite/\d+` |  |
+| `csod` | `https://[\w-]+.csod.com/ux/ats/careersite/\d+` | yes |
 | `eightfold` | `https://[\w-]+.eightfold.ai/` |  |
 | `softgarden` | `([\w-]+.softgarden.io)` |  |
 | `rheinmetall` | `https://rheinmetall.com/` |  |
@@ -243,11 +243,11 @@ first provider whose detect() recognises the entry's `careers_url` is used (regi
 | `dassault` | `3ds.com` |  |
 | `breezy` | `([a-z0-9-]+).breezy.hr` |  |
 | `pinpoint` | `([a-z0-9-]+).pinpointhq.com` |  |
-| `avature` | `avature.net`, `jobs.rohde-schwarz.com` |  |
+| `avature` | `avature.net`, `jobs.rohde-schwarz.com` | yes |
 | `oraclecloud` | `([a-z0-9_.-]+.oraclecloud.com)[^\s]*/sites/([a-zA-Z0-9_-]+)` | yes |
 | `mbda` | `mbda-careers.de` |  |
 | `lucca` | `jobs.world.luccasoftware.com/([a-zA-Z0-9_-]+)` |  |
-| `onlyfy` | `([\w-]+).onlyfy.jobs` |  |
+| `onlyfy` | `([\w-]+).onlyfy.jobs` | yes |
 | `reachmee` | `web\d+.reachmee.com/ext/I\d+/\d+/main\?[^"'<>\s]*validator=[^"'<>\s...` | yes |
 | `bite` | `data-bite-jobs-api-listing="([\w.-]+:[\w-]+)"`, `cs-assets.b-ite.com/([\w.-]+)/jobs-api/([\w-]+)(?:.min)?.js` |  |
 | `lufthansagroup` | `lufthansagroup.careers` | yes |

@@ -3,6 +3,7 @@
 // (Die Attach / Wire Bond / Assembly process engineers) and for the same role in different cities, and a search must
 // keep those. Two postings are one role only when the description fingerprints match AND the titles match AND the
 // employer matches (or one side is an aggregator that may name the employer differently) AND the places overlap.
+import { existsSync, readFileSync } from 'node:fs';
 import { isDuplicate } from './fingerprint.mjs';
 import { postingKey, textPostingKeys, keysMatch } from './postingkey.mjs';
 
@@ -11,7 +12,7 @@ const UMLAUT_MAP = { 'ä': 'ae', 'ö': 'oe', 'ü': 'ue', 'ß': 'ss', 'Ä': 'ae',
 const norm = (s) => String(s ?? '').replace(UMLAUT_RE, (ch) => UMLAUT_MAP[ch] || ch).replace(/[\u2011\u2013\u2014]/g, '-').replace(/\u00a0/g, ' ').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
 
 const GENDER_TAGS = /\(?\b(?:[mwfdxg]\s*\/\s*){1,3}[mwfdxgn]\b\)?|\(?\ball genders\)?|\(?\bgn\b\)?|\(?\bdiv(?:erse)?\b\)?/g;
-export const canonTitle = (t) => norm(t).replace(GENDER_TAGS, ' ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/ {2,}/g, ' ');
+export const canonTitle = (t) => norm(t).replace(GENDER_TAGS, ' ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().replace(/ {2,}/g, ' ');
 
 const tokens = (s) => new Set(s.split(" ").filter(Boolean));
 // A level word on one side only means a different role (Senior vs. non-senior, Head of vs. Manager).
@@ -141,6 +142,20 @@ export function samePostingId(rowA, rowB, boardNames = new Set()) {
   return ka.some((a) => kb.some((b) => keysMatch(a, b, sameTitle)));
 }
 
+// Pairs the release found to be one opening by reading the full texts (near-same wording on another site, or judged): a JSON list
+// of [urlA, urlB]. The crawler cannot see this from fingerprints, so the release hands it back (position_sources.py).
+const pairKey = (a, b) => (a < b ? `${a}\n${b}` : `${b}\n${a}`);
+let known = null;
+export function setKnownSame(pairs) { known = new Set((pairs ?? []).map(([a, b]) => pairKey(a, b))); }
+function loadKnown() {
+  const p = process.env.JOBCRAWL_SAME_OPENINGS ?? `${process.env.HOME ?? ''}/atlas/same_openings.json`;
+  try { setKnownSame(existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : []); } catch { known = new Set(); }      // a broken file costs the hint, never the crawl
+}
+export function knownSame(rowA, rowB) {
+  if (known === null) loadKnown();
+  return Boolean(rowA?.url && rowB?.url && rowA.url !== rowB.url && known.has(pairKey(rowA.url, rowB.url)));
+}
+
 /**
  * Same role listed twice? `fpA`/`fpB` are the description fingerprints (fingerprint.mjs); rows are history rows.
  * Same employer is required unless one side is an aggregator.
@@ -148,7 +163,7 @@ export function samePostingId(rowA, rowB, boardNames = new Set()) {
  * whatever the descriptions and places say; fingerprints may then be empty.
  */
 export function isCrossListing(fpA, rowA, fpB, rowB, boardNames) {
-  if (samePostingId(rowA, rowB, boardNames)) return true;
+  if (knownSame(rowA, rowB) || samePostingId(rowA, rowB, boardNames)) return true;
   if (!fpA || !fpB) return false;
   if (!isDuplicate(fpA, fpB)) return false;
   if (!titleMatch(rowA.title, rowB.title)) return false;

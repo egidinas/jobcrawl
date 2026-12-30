@@ -191,11 +191,28 @@ function balancedElement(html, open) {
  * Returns '' when the page yields less than 600 characters, which means a JavaScript-rendered page this crawler cannot read.
  */
 export async function pageDescription(job) {
+  const cxs = workdaySiteDetailUrl(job.url);
+  if (cxs) return plain((await detailGet(cxs)).jobPostingInfo?.jobDescription ?? '');   // the page itself is an empty shell
   try {
     return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000 }), job);
   } catch {
     return '';
   }
+}
+
+/** A posting's own answer for the detail readers: gone means closed, any other failure is tried again later. */
+async function detailGet(url, { json = true } = {}) {
+  const r = await fetch(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : 'text/html' }, signal: AbortSignal.timeout(20000) });
+  if (r.status === 404 || r.status === 410) throw new PostingClosedError(`HTTP ${r.status}`, { status: r.status, url });
+  if (!r.ok) throw new DetailFetchError(`HTTP ${r.status}`, { status: r.status, url });
+  if (!json) return r.text();
+  try { return await r.json(); } catch { throw new DetailFetchError('not JSON', { url }); }
+}
+
+/** wdN.myworkdaysite.com/[locale/]recruiting/<tenant>/<site>/job/... -> the address of the posting's data; '' for any other URL. */
+export function workdaySiteDetailUrl(url) {
+  const m = String(url ?? '').match(/^(https:\/\/wd\d+\.myworkdaysite\.com)\/(?:[a-z]{2}-[A-Z]{2}\/)?recruiting\/([\w-]+)\/([\w-]+)(\/job\/[^?#]+)/);
+  return m ? `${m[1]}/wday/cxs/${m[2]}/${m[3]}${m[4]}` : '';
 }
 
 /** pageDescription that lets a failed fetch throw (the caller counts a try), through the egress guard; '' only for a page that was read and has no text. */
@@ -538,6 +555,7 @@ export function reachmeeRows(html, origin) {
   return out;
 }
 
+const csodTokens = new Map();   // career site -> { at, token, culture } for single postings
 const csodShared = new Map();   // site URL -> { at, p }: one read per career site per cycle
 const CSOD_SHARE_MS = 20 * 60 * 1000;
 function adpPage(body) {
@@ -896,6 +914,35 @@ export const providers = {
   // anonymous bearer token (plus session cookies some tenants insist on); the public search API takes it. Approach as
   // documented in the MIT-licensed career-ops project (providers/csod.mjs). slug = the career-site home URL.
   csod: {
+    detailSince: '2026-12-24',   // the day this vendor got a reader for single postings: failures from before are tried again (detail-backfill.mjs)
+    // One posting: the page is an empty shell, its own query answers with the whole description. The anonymous token comes from the career
+    // site's home page and is kept for 20 minutes per site. A language the posting does not have answers with one it has.
+    async fetchDescription(job) {
+      const u = new URL(job.url), siteId = u.pathname.match(/careersite\/(\d+)/)?.[1], id = u.pathname.match(/requisition\/(\d+)/)?.[1];
+      if (!siteId || !id) return '';
+      const corp = u.searchParams.get('c') || u.host.split('.')[0], key = `${u.origin}/${siteId}?c=${corp}`;
+      let s = csodTokens.get(key);
+      if (!s || Date.now() - s.at > 20 * 60e3) {
+        const home = await fetch(`${u.origin}/ux/ats/careersite/${siteId}/home?c=${encodeURIComponent(corp)}`, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+        if (!home.ok) throw new DetailFetchError(`HTTP ${home.status} csod home`, { status: home.status, url: home.url });
+        const html = await home.text(), token = html.match(/"token"\s*:\s*"([\w.-]+)"/)?.[1];
+        if (!token) throw new DetailFetchError('csod: no anonymous token', { url: home.url });
+        s = { at: Date.now(), token, culture: Number(html.match(/"cultureID"\s*:\s*(\d+)/)?.[1] ?? 1) };
+        csodTokens.set(key, s);
+      }
+      let best = '';
+      for (const culture of [...new Set([s.culture, 1])]) {
+        const res = await fetch(`${u.origin}/services/x/job-requisition/v2/requisitions/${id}/jobDetails?cultureId=${culture}`, { headers: { 'user-agent': UA, accept: 'application/json', authorization: `Bearer ${s.token}` }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+        if (res.status === 401 || res.status === 403) { csodTokens.delete(key); throw new DetailFetchError(`HTTP ${res.status} csod posting`, { status: res.status, url: res.url }); }
+        if (res.status === 404 || res.status === 410) throw new PostingClosedError(`HTTP ${res.status}`, { status: res.status, url: res.url });
+        if (!res.ok) throw new DetailFetchError(`HTTP ${res.status} csod posting`, { status: res.status, url: res.url });
+        const d = (await res.json())?.data ?? {};
+        const text = plain(String(d.externalDescription ?? '').replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' '));   // some tenants store a whole styled page
+        if (text.length > best.length) best = text;
+        if (best.length >= 200 && !/^insert title/i.test(String(d.displayTitle ?? ''))) break;
+      }
+      return best;
+    },
     detect: (u) => (/^https:\/\/[\w-]+\.csod\.com\/ux\/ats\/careersite\/\d+/i.test(u) ? u.split('#')[0] : null),
     // Several entries can name the same career site (OHB SE, MT Aerospace, OHB-System AG, KIRK: one board, four entries). csod.com asks for
     // Crawl-delay 10, so each full read costs 1 + pages x 10 s (OHB: 267 postings = 12 requests = 2 min); reading it once per cycle for all
@@ -1485,7 +1532,13 @@ export const providers = {
       }
       return jobs;
     },
+    detailSince: '2026-12-24',
     async fetchDescription(job) {
+      const id = String(job.url).match(/^(https:\/\/[\w-]+\.bamboohr\.com)\/(?:careers|jobs\/view\.php\?id=)\/?(\d+)/);
+      if (id) {   // the posting's own data; the page's meta tag holds only its opening sentence
+        const o = (await detailGet(`${id[1]}/careers/${id[2]}/detail`)).result?.jobOpening;
+        if (o?.description) return plain(o.description);
+      }
       try {
         const html = await get(job.url, { json: false });
         const og = html.match(/<meta property="og:description" content="([\s\S]*?)"/i) ||
@@ -1998,6 +2051,19 @@ export const providers = {
 
   // Avature: parses public server-rendered job list at /SearchJobs?jobOffset=N
   avature: {
+    detailSince: '2026-12-24',
+    // The posting is a list of labelled fields (article__content__view__field); the page around them is menu, imprint and contact.
+    async fetchDescription(job) {
+      const html = (await detailGet(job.url, { json: false })).replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ');
+      const out = [];
+      for (const part of html.split(/<div[^>]*class="[^"]*article__content__view__field(?![\w-])[^"]*"[^>]*>/).slice(1)) {
+        const label = plain(part.match(/view__field__label[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''), at = part.search(/view__field__value/);
+        if (at < 0) continue;
+        const value = plain(`<${part.slice(at).replace(/^[^>]*>/, 'div>')}`.split(/<\/article>|<footer|class="[^"]*section--(?:footer|banner)/)[0]);
+        if (value && !/^(?:contact$|lead recruiter|job posting video)/i.test(label)) out.push(value.length < 60 && label ? `${label}: ${value}` : `${label && !/posting title|internal/i.test(label) ? `${label}\n` : ''}${value}`);
+      }
+      return out.join('\n\n');
+    },
     detect: (u) => {
       if (/avature\.net/i.test(u)) return new URL(u).origin;
       if (/jobs\.rohde-schwarz\.com/i.test(u)) return 'https://jobs.rohde-schwarz.com';
@@ -2183,6 +2249,12 @@ export const providers = {
 
   // Onlyfy / Prescreen ATS: Next.js server-rendered jobsData array
   onlyfy: {
+    detailSince: '2026-12-24',
+    async fetchDescription(job) {   // the whole advert stands in the page's description tag (the visible part is drawn by script)
+      const html = await detailGet(job.url, { json: false });
+      const tags = [...html.matchAll(/<meta (?:property|name)="(?:og:|twitter:)?description" content="([^"]*)"/gi)].map((m) => plain(decode(m[1])));
+      return tags.sort((a, b) => b.length - a.length)[0] ?? '';
+    },
     detect: (u) => u.match(/([\w-]+)\.onlyfy\.jobs/i)?.[1],
     async fetch(slug, entry = {}) {
       const tenant = slug || entry.slug;

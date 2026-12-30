@@ -106,7 +106,8 @@ const STALE_PRUNE_MS = 7 * 864e5;
 // board's own site. SuccessFactors tenants sit on their own domains (jobs.avl.com, jobs.esa.int; 2026-11-25: with one key for about 35
 // tenants, three large boards that each time out on their own in a third to half of the cycles tripped it for every tenant in 31 % of
 // cycles). The other providers serve their boards from the vendor's shared API, so for them the provider is the host and the key.
-const PER_HOST = new Set(['jsonld_direct', 'paginated_list', 'sitemap', 'successfactors']);
+// iCIMS tenants have their own host too (careers-<tenant>.icims.com): 20-23 Dec 2026 three dead tenants kept all 22 employers skipped.
+const PER_HOST = new Set(['jsonld_direct', 'paginated_list', 'sitemap', 'successfactors', 'icims']);
 /**
  * The host a board's fetch goes to, as the breaker keys it. SuccessFactors fetches entry.api, else the slug (careers_url is often the
  * employer's own careers page, not the tenant), so those come first there. Elsewhere hostOf(), and the slug as a host name when hostOf()
@@ -119,7 +120,7 @@ export const breakerHostOf = (provider, entry, slug) => {
 // Per-host providers that also keep a platform-wide key (one vendor platform behind the tenant domains), and how many distinct failing
 // hosts trip it. 6 from the replay of the 148 recorded cycles (21-24 Nov; REVIEWB, 26 Nov): 5 still tripped by chance (0.73 trips), 6 never.
 export const PLATFORM_MIN_HOSTS = 6;
-const PLATFORM = new Set(['successfactors']);
+const PLATFORM = new Set(['successfactors', 'icims']);
 // Providers that never trip it: EURES has its own slow lane (answers come from lane files), usajobs is deferred.
 const EXEMPT = new Set(['eures', 'usajobs']);
 
@@ -168,6 +169,8 @@ export function makeBreaker({ dataDir, healthDir, env = process.env, dryRun = fa
         if (!p.tripped && !p.pending && p.ok === 0 && hs.size >= PLATFORM_MIN_HOSTS) { p.pending = { cls, triage, host, n: hs.size, tried: p.tried }; return provider; }
       }
       const n = x.fails[cls];
+      // A name that does not exist is a dead tenant, not a dead vendor: for a provider-wide key it counts only when many different hosts are gone.
+      if (cls === 'DNS' && triage?.code === 'ENOTFOUND' && !PER_HOST.has(provider)) { const hs = (x.hosts[cls] ??= new Set()); hs.add(host || '?'); if (hs.size < PLATFORM_MIN_HOSTS) return null; }
       if (!x.tripped && !x.pending && n >= 3 && n / x.tried >= 0.5) { x.pending = { cls, triage, host, n, tried: x.tried }; return k; }   // a candidate: the caller confirms it, then commit()
       return null;
     },

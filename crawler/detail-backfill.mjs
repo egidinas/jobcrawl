@@ -37,7 +37,7 @@
 import { openSync, closeSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, unlinkSync, mkdirSync } from 'node:fs';
 import { resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { providers, resolve, setCacheDir, pageDescription } from './providers.mjs';
+import { providers, resolve, setCacheDir, pageDescription, workdaySiteDetailUrl } from './providers.mjs';
 import { PostingClosedError, DetailFetchError } from './resilience.mjs';
 import { loadProfile, profileDirFromArgs, resolveDataDir, applyProfileFilters } from './profile.mjs';
 import { setUserAgent } from './useragent.mjs';
@@ -129,7 +129,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * The work list. history: Map url -> row ({url, company, title, status, first_seen, ...}); boards: Map company name -> {provider, slug};
  * state: the backfill state; jdInfo(url) -> text length of the saved description or -1. Returns {queue, skipped, byVendor}.
  */
-export function planBackfill({ history, boards, state = {}, now = Date.now(), statuses = ['extra', 'filtered', 'open'], vendors = null, jdInfo = () => -1, retryFailed = false }) {
+export function planBackfill({ history, boards, state = {}, now = Date.now(), statuses = ['extra', 'filtered', 'open'], vendors = null, jdInfo = () => -1, retryFailed = false, readers = providers }) {
   const want = new Set(statuses);
   const only = vendors ? new Set(vendors) : null;
   const skipped = { status: 0, 'no-board': 0, 'list-carries-description': 0, 'no-scrape': 0, done: 0, waiting: 0 };
@@ -142,8 +142,11 @@ export function planBackfill({ history, boards, state = {}, now = Date.now(), st
     if (NO_SCRAPE.test(row.url)) { skipped['no-scrape']++; continue; }
     const st = state[row.url];
     // done, unless it is an open role fetched before the text was kept (no st.jd) whose saved text is still missing or thin: once more
-    if (st?.ok && !(row.status === 'open' && !st.jd && jdInfo(row.url) < THIN)) { skipped.done++; continue; }
-    if (st && !st.ok && st.next > now && !retryFailed) {
+    // a text from before the vendor had its own reader may be only an opening sentence (provider.detailSince)
+    const reader = Date.parse(workdaySiteDetailUrl(row.url) ? '2026-12-24' : readers[board.provider]?.detailSince ?? '') || 0;
+    if (st?.ok && !(row.status === 'open' && (!st.jd || reader > (st.t ?? 0)) && jdInfo(row.url) < THIN)) { skipped.done++; continue; }
+    // a failure from before the vendor had a reader for single postings says nothing about the reader (provider.detailSince)
+    if (st && !st.ok && st.next > now && !retryFailed && !(reader > (st.t ?? 0))) {
       // Self-heal entries poisoned by the old 365-day TTL on non-closed empty/error failures: cap them at FAILED_EMPTY_RETRY_MS.
       const poisoned = !st.closed && Number.isFinite(st.t) && (st.next - st.t > MAX_BACKOFF_MS) && (now - st.t >= FAILED_EMPTY_RETRY_MS);
       if (!poisoned) { skipped.waiting++; continue; }
