@@ -110,6 +110,13 @@ export async function conditionalGet(url, validators = {}, { timeoutMs = 20000, 
 
 /** Effective per-provider detail-fetch concurrency: providerDef.detailConcurrency clamped to 1-8; returns `def`
  * (the current behaviour) when not set or invalid, so the default is unchanged. */
+// SmartRecruiters and others state the country as a two-letter code; written into a place text it reads as a US state
+const REGION_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
+export function countryName(code) {
+  const c = String(code ?? '').toUpperCase();
+  return /^[A-Z]{2}$/.test(c) && c !== 'US' ? REGION_NAMES.of(c) ?? c : c;
+}
+
 export const detailConcurrencyOf = (providerDef, def) => {
   let n = providerDef == null ? null : Number(providerDef.detailConcurrency);
   if (!Number.isFinite(n)) return def;
@@ -765,7 +772,7 @@ export const providers = {
         total = Number.isFinite(Number(d.totalFound)) ? Number(d.totalFound) : total;
         for (const j of d.content) {
           const locality = j.location?.city || j.location?.region;
-          const country = j.location?.country?.toUpperCase();
+          const country = countryName(j.location?.country);      // never the bare code: "Rabat, MA" was read as Massachusetts
           out.push({
             id: j.id,
             title: j.name,
