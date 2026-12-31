@@ -213,7 +213,7 @@ test('SmartRecruiters prefers fullLocation when only a country is supplied separ
     { id: '3', location: { country: 'de' } },
   ] };
   const jobs = await withFetch([[/api\.smartrecruiters\.com/, response]], () => providers.smartrecruiters.fetch('Example'));
-  assert.deepEqual(jobs.map((j) => j.location), ['Munich, Bavaria, Germany', 'Bavaria, DE', 'DE']);
+  assert.deepEqual(jobs.map((j) => j.location), ['Munich, Bavaria, Germany', 'Bavaria, Germany', 'Germany']);
 });
 
 test('a remote signal does not hide a later stated place; employer names and head text are not places', () => {
