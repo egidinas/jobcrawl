@@ -12,5 +12,9 @@ test('teasers with nothing before them are not a posting', () => {
 
 test('an ad followed by teasers, and an ad with dates, stay', () => {
   assert.equal(isTeaserList(`${'You plan budgets and report. '.repeat(30)}\n\n${list}`), false);
+  const short = 'CNC Machinist\nSet up milling machines, inspect parts against drawings.\nCompleted apprenticeship and Siemens controls.\nPermanent full-time contract in Ulm with paid training.\nApply now\nRelated jobs';
+  assert.equal(isTeaserList(`${short}\n\n${list}`), false);
+  assert.equal(isTeaserList(`${list}${short}`), false);
+  assert.ok(isTeaserList(`${list}Jobbenachrichtigung einrichten\n\nBelgien - Alle anzeigen\n${'Ort\n'.repeat(100)}`));
   assert.equal(isTeaserList('Role\n\n21.12.2026\n\nApply until\n\n31.01.2027\n\n- one'), false);
 });

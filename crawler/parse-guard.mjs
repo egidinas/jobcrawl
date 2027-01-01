@@ -20,11 +20,14 @@ export function lostPosting(asked, answered) {
 // (career.diehl.com, Jan 2027: 109 stored pages were only this, and the teasers were read as the role's requirements).
 const DATE_LINE = /^(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})$/;
 export function isTeaserList(text) {
-  const full = String(text ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const page = String(text ?? '').replace(/^#[^\n]*\n\s*(?:- (?:Company|Location|URL|First seen|Posted|Compensation \(posted\)|Department):[^\n]*\n)+/, '');
+  const full = page.split('\n').map((l) => l.trim()).filter(Boolean);
   const teaser = full.flatMap((l, n) => (DATE_LINE.test(l) && full.slice(n + 1, n + 5).includes('-') ? [n] : []));
   const first = teaser.find((n, k) => teaser[k + 2] !== undefined && teaser[k + 1] - n <= 9 && teaser[k + 2] - teaser[k + 1] <= 9);
-  // what stands before the first teaser: its own title, and at most a file header
-  return first > 0 && full.slice(0, first - 1).join('\n').length < 500;
+  // before the first teaser's title: at most the posting's own title; after the last teaser: nothing, or the job board's form
+  if (!(first > 0) || first > 2 || full.slice(0, first - 1).join('').length >= 200) return false;      // at most one short line before that title
+  const after = full.slice(full.indexOf('-', teaser.at(-1)) + 2);
+  return after.length <= 1 || after.some((l) => /^(Jobbenachrichtigung einrichten|Suchbegriffe?|(.+ - )?Alle anzeigen)$/.test(l));
 }
 
 // A job board's search form read in place of the ad (new.diehl.com and career.diehl.com, 1 Jan 2027): a search-field label with its
