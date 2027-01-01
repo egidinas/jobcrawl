@@ -25,6 +25,11 @@ export function isSearchForm(text) {
   return lines.some((l, i) => SEARCH_LABEL.test(l) && lines.slice(i + 1, i + 15).some((x) => SHOW_ALL.test(x)));
 }
 
+// The marks of the one-time cleanup of stored texts. 1: judged in full. 2: judged as a closed role (search form only: its employer's
+// other openings of that day are no longer known), so a role that reopens still gets the full test once.
+export function dueForJudging(mark, open) { return !mark || (mark === 2 && open); }
+export const judgedMark = (open) => (open ? 1 : 2);
+
 const flat = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** The text names many of the employer's OTHER openings: it is a list of openings, not one of them.
