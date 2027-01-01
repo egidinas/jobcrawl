@@ -201,11 +201,11 @@ function balancedElement(html, open) {
 // Diehl left Umantis for its own portal (31 Dec 2026); the old posting links redirect to the job board.
 const DIEHL = 'https://new.diehl.com/career/';
 // The portal serves every division in one list and its host is paced (10 s a page, minutes for the whole walk), so the entries that
-// share it read it once: three walks at once queued behind each other until every request timed out (1 Jan 2027).
+// share it read it together: three walks at once queued behind each other until every request timed out (1 Jan 2027).
 let diehlWalk = null;
 async function diehlPortal(entry) {
   const want = entry.filter_text ? new RegExp(entry.filter_text, 'i') : null;
-  diehlWalk ??= walkDiehl().catch((e) => { diehlWalk = null; throw e; });
+  diehlWalk ??= walkDiehl().finally(() => { diehlWalk = null; });   // shared only while it runs: a later cycle reads afresh
   return (await diehlWalk).filter(({ division, title }) => !want || want.test(`${division} ${title}`)).map(({ division, ...job }) => job);
 }
 
