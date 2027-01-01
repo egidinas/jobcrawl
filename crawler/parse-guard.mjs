@@ -5,3 +5,27 @@
 export function requireMarkup(body, pattern, provider, what = 'the platform markup') {
   if (!pattern.test(String(body ?? ''))) throw new Error(`${provider}: unexpected answer (no ${what})`);
 }
+
+// A stored description must be the posting itself. Two ways a board hands back something else (career.diehl.com, 31 Dec 2026:
+// every posting link redirected to the job board, and its filter lists and other openings were stored as the ad and read as
+// that employer's requirements):
+
+/** The request was redirected to an address that no longer carries the posting's number: that answer is another page. */
+export function lostPosting(asked, answered) {
+  const ids = String(asked ?? '').replace(/^https?:\/\/[^/]+/, '').match(/\d{5,}/g);
+  return !!ids && !!answered && !ids.some((id) => String(answered).includes(id));
+}
+
+const flat = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** The text names many of the employer's OTHER openings: it is a list of openings, not one of them.
+ *  titles: the employer's open titles. Short titles and titles that overlap the posting's own do not count. */
+export function listsOtherPostings(text, title, titles, least = 10) {
+  const body = flat(text), own = flat(title);
+  let found = 0;
+  for (const t of titles ?? []) {
+    const other = flat(t);
+    if (other.length > 14 && !own.includes(other) && !other.includes(own) && body.includes(other) && ++found >= least) return true;
+  }
+  return false;
+}

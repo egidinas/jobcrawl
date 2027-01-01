@@ -19,6 +19,7 @@ import { junkVerdict } from './junkgate.mjs';
 import { reprofileCycle } from './profiler/health.mjs';
 import { checkDisk } from './diskguard.mjs';
 import { cleanJd, jdFileName } from './jdclean.mjs';
+import { listsOtherPostings } from './parse-guard.mjs';
 import { writeHistoryFile } from './history-write.mjs';
 import { installRawCapture, rawCaptureSummary } from './rawcapture.mjs';
 import { setEuresRateFile, setEuresLane } from './providers-eures.mjs';
@@ -315,6 +316,28 @@ function jdBody(text) {
 // Long descriptions keep their beginning and their end: eligibility wording (export control, citizenship, equal opportunity) sits at the end and
 // a plain cut at 9,000 characters lost it for about one description in seven.
 const clipDescription = (d, max = 9000, tail = 1500) => (d.length <= max ? d : `${d.slice(0, max - tail - 8)}\n[...]\n${d.slice(-tail)}`);
+// The employer's open titles, to tell a stored list of openings from one opening.
+const titlesBy = new Map();
+const noteTitles = (rows) => { for (const r of rows) if (r.status === 'open') titlesBy.set(r.company, (titlesBy.get(r.company) ?? new Set()).add(r.title)); };
+const notThePosting = (row, text) => listsOtherPostings(text, row.title, titlesBy.get(row.company));
+// Stored descriptions that are no posting are set aside (not deleted), so the role is read again. Each file is judged once.
+function setAsideNonPostings(history, dryRun) {
+  const seenFile = pathResolve(OUT_DIR, 'jd-checked.json'), aside = pathResolve(OUT_DIR, 'jd-rejected');
+  let seen = {};
+  try { seen = JSON.parse(readFileSync(seenFile, 'utf8')); } catch { /* none yet */ }
+  let moved = 0;
+  for (const row of history.values()) {
+    if (row.status !== 'open' || seen[row.url] || (titlesBy.get(row.company)?.size ?? 0) <= 10) continue;
+    const f = jdFile(row.url);
+    if (!existsSync(f)) continue;
+    if (notThePosting(row, jdBody(readFileSync(f, 'utf8')))) {
+      moved++;
+      if (!dryRun) { mkdirSync(aside, { recursive: true }); renameSync(f, pathResolve(aside, jdFileName(row.url))); }
+    } else seen[row.url] = 1;
+  }
+  if (!dryRun && Object.keys(seen).length) { mkdirSync(OUT_DIR, { recursive: true }); writeFileSync(seenFile, JSON.stringify(seen)); }
+  if (moved) console.log(`descriptions: ${moved} stored text(s) list other openings, not one posting: ${dryRun ? 'would be set aside' : 'set aside to jd-rejected'}`);
+}
 function saveJd(row, j) {
   const f = jdFile(row.url);
   if (existsSync(f)) {
@@ -331,7 +354,7 @@ function saveJd(row, j) {
     if (changed) writeFileSync(f, cur);
     return;
   }
-  if (!j.description) return;
+  if (!j.description || notThePosting(row, j.description)) return;
   mkdirSync(JD_DIR, { recursive: true });
   const head = ['# ' + row.title, '', '- Company: ' + row.company, '- Location: ' + (row.location || '?'), '- URL: ' + row.url, '- First seen: ' + row.first_seen,
     j.postedAt ? '- Posted: ' + String(j.postedAt).slice(0, 10) : '', j.compensation ? '- Compensation (posted): ' + j.compensation : '', ...(j.meta?.departments ? ['- Department: ' + [].concat(j.meta.departments).join(' / ')] : []), ''].filter((x, i) => x !== '' || i === 1 || i > 2);
@@ -460,6 +483,8 @@ async function scan() {
   };
   const stagger = (c) => (parseInt(createHash('md5').update(c.name).digest('hex').slice(0, 6), 16) / 0xffffff) * 0.4 + 0.8;   // 0.8..1.2 of the interval
   const history = loadHistory();
+  noteTitles(history.values());
+  setAsideNonPostings(history, flag('dry-run'));
   IH?.seedHistory(history);
   const metaSeen = new Map();   // url -> board metadata of this cycle (department, workplace type, employment type, ...); written to job-meta.json
   // Probation (relevance.mjs): state per probation company in <data>/probation-state.json. Protected employers (catalogue,
@@ -1114,7 +1139,7 @@ async function scan() {
         if (sib.length >= THIN && sib.length > Math.max(len, text?.length ?? 0) + 200) { text = sib; borrowed++; }
       }
       const tries = (st?.tries ?? 0) + 1;
-      if (text && text.length > Math.max(len, 0) + 200) {
+      if (text && !notThePosting(row, text) && text.length > Math.max(len, 0) + 200) {
         if (len < 0) saveJd(row, { description: text });
         else {
           const f = jdFile(row.url), cur = readFileSync(f, 'utf8');
