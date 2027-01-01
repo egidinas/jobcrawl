@@ -17,7 +17,7 @@ import { adoptAProviders } from './providers-adopt-a.mjs';
 import { usajobsDetect, usajobsFetch } from './providers-usajobs.mjs';
 import { eures } from './providers-eures.mjs';
 import { UA } from './useragent.mjs';
-import { requireMarkup } from './parse-guard.mjs';
+import { requireMarkup, lostPosting } from './parse-guard.mjs';
 import { PolicyError, retryAfterSeconds, MAX_COOLDOWN_WAIT_MS } from './policy.mjs';
 import { entryTimeoutMs } from './profile.mjs';
 import { makeGuardedFetch } from '../core/fetch/guard.mjs';
@@ -77,8 +77,9 @@ export function joinPageProps(html) {
   return null;
 }
 
-async function get(url, { json = true, timeoutMs = 20000, fetchImpl } = {}) {
+async function get(url, { json = true, timeoutMs = 20000, fetchImpl, posting = false } = {}) {
   const res = await request(url, { headers: { 'user-agent': UA, accept: json ? 'application/json' : '*/*' } }, { timeoutMs, fetchImpl });
+  if (posting && res.redirected && lostPosting(url, res.url)) return '';
   if (json) return res.json();
   // A sitemap served as a raw gzip file (jobs.b-ite.com/sitemap.xml.gz) has no Content-Encoding, so fetch does not inflate it.
   if (/\.gz(?:[?#]|$)/i.test(url)) {
@@ -197,11 +198,35 @@ function balancedElement(html, open) {
  * no JSON-LD, seen 2026-11-01), else the page's <main>/<article> text, else its body text (without scripts, navigation and footer).
  * Returns '' when the page yields less than 600 characters, which means a JavaScript-rendered page this crawler cannot read.
  */
+// Diehl left Umantis for its own portal (31 Dec 2026); the old posting links redirect to the job board.
+const DIEHL = 'https://new.diehl.com/career/';
+async function diehlPortal(entry) {
+  const jobs = [], seen = new Set(), want = entry.filter_text ? new RegExp(entry.filter_text, 'i') : null;
+  for (let page = 1; page <= PAGE_CAP; page++) {
+    const html = await get(`${DIEHL}de/vacancy/search-result?p=${page}`, { json: false });
+    if (page === 1) requireMarkup(html, /title-block|stellenboerse/i, 'umantis', 'Diehl result list');
+    let fresh = 0;
+    for (const m of String(html).matchAll(/<a href="(\/career\/[^"]*\/vacancies\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+      const url = `https://new.diehl.com${m[1]}`, card = m[2];
+      if (seen.has(url)) continue;
+      seen.add(url);
+      fresh++;
+      const pick = (re) => plain(decode(card.match(re)?.[1] ?? '')).trim();
+      const title = pick(/<h3[^>]*>([\s\S]*?)<\/h3>/), division = pick(/class="tag [^"]*">([^<]*)</);
+      if (!title || (want && !want.test(`${division} ${title}`))) continue;
+      const day = card.match(/class="date">\s*(\d{2})\.(\d{2})\.(\d{4})/);
+      jobs.push({ title, url, location: pick(/class="city">[\s\S]*?<span class="icon-location"[^>]*><\/span>\s*<span>([\s\S]*?)<\/span>/) || 'Germany', postedAt: day ? `${day[3]}-${day[2]}-${day[1]}` : '' });
+    }
+    if (!fresh) break;
+  }
+  return jobs;
+}
+
 export async function pageDescription(job) {
   const cxs = workdaySiteDetailUrl(job.url);
   if (cxs) return plain((await detailGet(cxs)).jobPostingInfo?.jobDescription ?? '');   // the page itself is an empty shell
   try {
-    return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000 }), job);
+    return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000, posting: true }), job);
   } catch {
     return '';
   }
@@ -224,7 +249,7 @@ export function workdaySiteDetailUrl(url) {
 
 /** pageDescription that lets a failed fetch throw (the caller counts a try), through the egress guard; '' only for a page that was read and has no text. */
 export async function pageDescriptionStrict(job) {
-  return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000, fetchImpl: makeGuardedFetch() }), job);
+  return pageDescriptionOf(await get(job.url, { json: false, timeoutMs: 15000, fetchImpl: makeGuardedFetch(), posting: true }), job);
 }
 
 /**
@@ -1661,6 +1686,7 @@ export const providers = {
     },
     async fetch(slug, entry = {}) {
       const raw = slug || entry.slug || '5312';
+      if (raw === 'career.diehl.com') return diehlPortal(entry);
       const isNum = /^\d+$/.test(raw);
       const base = isNum ? `https://recruitingapp-${raw}.de.umantis.com` : (raw.startsWith('http') ? raw.replace(/\/$/, '') : `https://${raw}`);
       const jobs = [];
@@ -1746,6 +1772,7 @@ export const providers = {
       return jobs;
     },
     async fetchDescription(job) {
+      if (job.url?.startsWith(DIEHL)) return pageDescription(job);
       return job.description ?? '';
     },
   },
