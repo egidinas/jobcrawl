@@ -19,7 +19,7 @@ import { junkVerdict } from './junkgate.mjs';
 import { reprofileCycle } from './profiler/health.mjs';
 import { checkDisk } from './diskguard.mjs';
 import { cleanJd, jdFileName } from './jdclean.mjs';
-import { listsOtherPostings } from './parse-guard.mjs';
+import { isSearchForm, listsOtherPostings } from './parse-guard.mjs';
 import { writeHistoryFile } from './history-write.mjs';
 import { installRawCapture, rawCaptureSummary } from './rawcapture.mjs';
 import { setEuresRateFile, setEuresLane } from './providers-eures.mjs';
@@ -319,15 +319,15 @@ const clipDescription = (d, max = 9000, tail = 1500) => (d.length <= max ? d : `
 // The employer's open titles, to tell a stored list of openings from one opening.
 const titlesBy = new Map();
 const noteTitles = (rows) => { for (const r of rows) if (r.status === 'open') titlesBy.set(r.company, (titlesBy.get(r.company) ?? new Set()).add(r.title)); };
-const notThePosting = (row, text) => listsOtherPostings(text, row.title, titlesBy.get(row.company));
+const notThePosting = (row, text) => isSearchForm(text) || listsOtherPostings(text, row.title, titlesBy.get(row.company));
 // Stored descriptions that are no posting are set aside (not deleted), so the role is read again. Each file is judged once.
 function setAsideNonPostings(history, dryRun) {
-  const seenFile = pathResolve(OUT_DIR, 'jd-checked.json'), aside = pathResolve(OUT_DIR, 'jd-rejected');
+  const seenFile = pathResolve(OUT_DIR, 'jd-checked-2.json'), aside = pathResolve(OUT_DIR, 'jd-rejected');
   let seen = {};
   try { seen = JSON.parse(readFileSync(seenFile, 'utf8')); } catch { /* none yet */ }
   let moved = 0;
   for (const row of history.values()) {
-    if (row.status !== 'open' || seen[row.url] || (titlesBy.get(row.company)?.size ?? 0) <= 10) continue;
+    if (row.status !== 'open' || seen[row.url]) continue;
     const f = jdFile(row.url);
     if (!existsSync(f)) continue;
     if (notThePosting(row, jdBody(readFileSync(f, 'utf8')))) {

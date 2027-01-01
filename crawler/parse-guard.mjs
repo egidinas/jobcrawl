@@ -16,6 +16,15 @@ export function lostPosting(asked, answered) {
   return !!ids && !!answered && !ids.some((id) => String(answered).includes(id));
 }
 
+// A job board's search form read in place of the ad (new.diehl.com and career.diehl.com, 1 Jan 2027): a search-field label with its
+// "show all" choice under it. Its filter lists name no other opening, so the title test below never sees it.
+const SEARCH_LABEL = /^(suchbegriffe?|search term|search keywords?|keywords?|mots?[- ]cl[ée]s?)$/i;
+const SHOW_ALL = /^(alle anzeigen|show all|view all|alle filter|filter zur[üu]cksetzen|reset filters?|clear (all )?filters?|tout afficher)$/i;
+export function isSearchForm(text) {
+  const lines = String(text ?? '').split('\n').map((l) => l.replace(/^[\s*#-]+|\s+$/g, ''));
+  return lines.some((l, i) => SEARCH_LABEL.test(l) && lines.slice(i + 1, i + 15).some((x) => SHOW_ALL.test(x)));
+}
+
 const flat = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** The text names many of the employer's OTHER openings: it is a list of openings, not one of them.
