@@ -200,11 +200,20 @@ function balancedElement(html, open) {
  */
 // Diehl left Umantis for its own portal (31 Dec 2026); the old posting links redirect to the job board.
 const DIEHL = 'https://new.diehl.com/career/';
+// The portal serves every division in one list and its host is paced (10 s a page, minutes for the whole walk), so the entries that
+// share it read it together: three walks at once queued behind each other until every request timed out (1 Jan 2027).
+let diehlWalk = null;
 async function diehlPortal(entry) {
-  const jobs = [], seen = new Set(), want = entry.filter_text ? new RegExp(entry.filter_text, 'i') : null;
+  const want = entry.filter_text ? new RegExp(entry.filter_text, 'i') : null;
+  diehlWalk ??= walkDiehl().finally(() => { diehlWalk = null; });   // shared only while it runs: a later cycle reads afresh
+  return (await diehlWalk).filter(({ division, title }) => !want || want.test(`${division} ${title}`)).map(({ division, ...job }) => job);
+}
+
+async function walkDiehl() {
+  const jobs = [], seen = new Set();
   for (let page = 1; page <= PAGE_CAP; page++) {
     let html;
-    try { html = await get(`${DIEHL}de/vacancy/search-result?p=${page}`, { json: false }); }
+    try { html = await get(`${DIEHL}de/vacancy/search-result?p=${page}`, { json: false, timeoutMs: 60000 }); }   // the wait for the host's turn counts
     catch (e) { if (page > 1 && e instanceof PostingClosedError) break; throw e; }   // 404 past the last page
     if (page === 1) requireMarkup(html, /title-block|stellenboerse/i, 'umantis', 'Diehl result list');
     let fresh = 0;
@@ -215,9 +224,9 @@ async function diehlPortal(entry) {
       fresh++;
       const pick = (re) => plain(decode(card.match(re)?.[1] ?? '')).trim();
       const title = pick(/<h3[^>]*>([\s\S]*?)<\/h3>/), division = pick(/class="tag [^"]*">([^<]*)</);
-      if (!title || (want && !want.test(`${division} ${title}`))) continue;
+      if (!title) continue;
       const day = card.match(/class="date">\s*(\d{2})\.(\d{2})\.(\d{4})/);
-      jobs.push({ title, url, location: pick(/class="city">[\s\S]*?<span class="icon-location"[^>]*><\/span>\s*<span>([\s\S]*?)<\/span>/) || 'Germany', postedAt: day ? `${day[3]}-${day[2]}-${day[1]}` : '' });
+      jobs.push({ title, division, url, location: pick(/class="city">[\s\S]*?<span class="icon-location"[^>]*><\/span>\s*<span>([\s\S]*?)<\/span>/) || 'Germany', postedAt: day ? `${day[3]}-${day[2]}-${day[1]}` : '' });
     }
     if (!fresh) break;
   }
