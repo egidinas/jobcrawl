@@ -3,10 +3,10 @@
 // filter, dedups and tracks liveness in <data>/scan-history.tsv, and (with --jd) saves the full job description of every tracked
 // role to <data>/jd/. New postings of a run go to <data>/last-new.json. Reads public job feeds only; nothing in here knows about
 // any candidate. Run `node crawler/crawl.mjs --help` for the options.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, appendFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync, appendFileSync, statSync } from 'node:fs';
 import { loadLabels, saveLabels, merge as mergeLabel } from './board-labels.mjs';
 import { createHash } from 'node:crypto';
-import { resolve as pathResolve } from 'node:path';
+import { basename, resolve as pathResolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { providers, resolve, setCacheDir, pageDescription, detailConcurrencyOf } from './providers.mjs';
 import { fingerprintText } from './fingerprint.mjs';
@@ -19,7 +19,7 @@ import { junkVerdict } from './junkgate.mjs';
 import { reprofileCycle } from './profiler/health.mjs';
 import { checkDisk } from './diskguard.mjs';
 import { cleanJd, jdFileName } from './jdclean.mjs';
-import { isSearchForm, listsOtherPostings } from './parse-guard.mjs';
+import { dueForJudging, isSearchForm, judgedMark, listsOtherPostings } from './parse-guard.mjs';
 import { writeHistoryFile } from './history-write.mjs';
 import { installRawCapture, rawCaptureSummary } from './rawcapture.mjs';
 import { setEuresRateFile, setEuresLane } from './providers-eures.mjs';
@@ -326,14 +326,19 @@ function setAsideNonPostings(history, dryRun) {
   let seen = {};
   try { seen = JSON.parse(readFileSync(seenFile, 'utf8')); } catch { /* none yet */ }
   let moved = 0;
+  // listed once: most of the million closed rows have no file, and asking for each is slow
+  const stored = new Set(existsSync(JD_DIR) ? readdirSync(JD_DIR) : []);
   for (const row of history.values()) {
-    if (row.status !== 'open' || seen[row.url]) continue;
+    const open = row.status === 'open';
+    if (!dueForJudging(seen[row.url], open)) continue;
     const f = jdFile(row.url);
-    if (!existsSync(f)) continue;
-    if (notThePosting(row, jdBody(readFileSync(f, 'utf8')))) {
+    if (!stored.has(basename(f))) continue;
+    const text = jdBody(readFileSync(f, 'utf8'));
+    // a closed role stays in the employer's history, but its other openings are no longer known: only the search form is judged there
+    if (open ? notThePosting(row, text) : isSearchForm(text)) {
       moved++;
       if (!dryRun) { mkdirSync(aside, { recursive: true }); renameSync(f, pathResolve(aside, jdFileName(row.url))); }
-    } else seen[row.url] = 1;
+    } else seen[row.url] = judgedMark(open);
   }
   if (!dryRun && Object.keys(seen).length) { mkdirSync(OUT_DIR, { recursive: true }); writeFileSync(seenFile, JSON.stringify(seen)); }
   if (moved) console.log(`descriptions: ${moved} stored text(s) list other openings, not one posting: ${dryRun ? 'would be set aside' : 'set aside to jd-rejected'}`);
