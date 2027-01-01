@@ -327,10 +327,12 @@ function setAsideNonPostings(history, dryRun) {
   try { seen = JSON.parse(readFileSync(seenFile, 'utf8')); } catch { /* none yet */ }
   let moved = 0;
   for (const row of history.values()) {
-    if (row.status !== 'open' || seen[row.url]) continue;
+    if (seen[row.url]) continue;
     const f = jdFile(row.url);
     if (!existsSync(f)) continue;
-    if (notThePosting(row, jdBody(readFileSync(f, 'utf8')))) {
+    const text = jdBody(readFileSync(f, 'utf8'));
+    // a closed role stays in the employer's history, but its other openings are no longer known: only the search form is judged there
+    if (row.status === 'open' ? notThePosting(row, text) : isSearchForm(text)) {
       moved++;
       if (!dryRun) { mkdirSync(aside, { recursive: true }); renameSync(f, pathResolve(aside, jdFileName(row.url))); }
     } else seen[row.url] = 1;
