@@ -24,10 +24,13 @@ export function isTeaserList(text) {
   const full = page.split('\n').map((l) => l.trim()).filter(Boolean);
   const teaser = full.flatMap((l, n) => (DATE_LINE.test(l) && full.slice(n + 1, n + 5).includes('-') ? [n] : []));
   const first = teaser.find((n, k) => teaser[k + 2] !== undefined && teaser[k + 1] - n <= 9 && teaser[k + 2] - teaser[k + 1] <= 9);
-  // before the first teaser's title: at most the posting's own title; after the last teaser: nothing, or the job board's form
-  if (!(first > 0) || first > 2 || full.slice(0, first - 1).join('').length >= 200) return false;      // at most one short line before that title
-  const after = full.slice(full.indexOf('-', teaser.at(-1)) + 2);
-  return after.length <= 1 || after.some((l) => /^(Jobbenachrichtigung einrichten|Suchbegriffe?|(.+ - )?Alle anzeigen)$/.test(l));
+  // the page starts with the first teaser's title and, after the last teaser, ends or goes straight into the alert form.
+  // Any other line before, between or after could be the ad: then the page stays.
+  if (first !== 1) return false;
+  const after = full.slice(full.indexOf('-', teaser.at(-1)) + 2).filter((l) => l !== '[...]');
+  const form = after.findIndex((l) => /^(Jobbenachrichtigung einrichten|Suchbegriffe?)$/.test(l));
+  const card = after.slice(0, form);      // what precedes the form: nothing, or one more card that ends without its company
+  return !after.length || (form >= 0 && (form === 0 || (form <= 5 && DATE_LINE.test(card[1] ?? ''))) && after.every((l) => l.length < 160));
 }
 
 // A job board's search form read in place of the ad (new.diehl.com and career.diehl.com, 1 Jan 2027): a search-field label with its

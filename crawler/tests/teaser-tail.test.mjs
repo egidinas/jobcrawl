@@ -16,5 +16,7 @@ test('an ad followed by teasers, and an ad with dates, stay', () => {
   assert.equal(isTeaserList(`${short}\n\n${list}`), false);
   assert.equal(isTeaserList(`${list}${short}`), false);
   assert.ok(isTeaserList(`${list}Jobbenachrichtigung einrichten\n\nBelgien - Alle anzeigen\n${'Ort\n'.repeat(100)}`));
+  assert.equal(isTeaserList(`${list}${short}\nJobbenachrichtigung einrichten`), false);
+  assert.equal(isTeaserList(`CNC Machinist: Set up mills and inspect parts. Apprenticeship required. Permanent contract in Ulm.\n\n${list}`), false);
   assert.equal(isTeaserList('Role\n\n21.12.2026\n\nApply until\n\n31.01.2027\n\n- one'), false);
 });
