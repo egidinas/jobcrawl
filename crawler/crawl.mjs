@@ -322,7 +322,7 @@ const noteTitles = (rows) => { for (const r of rows) if (r.status === 'open') ti
 const notThePosting = (row, text) => isSearchForm(text) || listsOtherPostings(text, row.title, titlesBy.get(row.company));
 // Stored descriptions that are no posting are set aside (not deleted), so the role is read again. Each file is judged once.
 function setAsideNonPostings(history, dryRun) {
-  const seenFile = pathResolve(OUT_DIR, 'jd-checked-2.json'), aside = pathResolve(OUT_DIR, 'jd-rejected');
+  const seenFile = pathResolve(OUT_DIR, 'jd-checked-3.json'), aside = pathResolve(OUT_DIR, 'jd-rejected');
   let seen = {};
   try { seen = JSON.parse(readFileSync(seenFile, 'utf8')); } catch { /* none yet */ }
   let moved = 0;
@@ -1133,7 +1133,7 @@ async function scan() {
         const g = jdFile(o.url);
         if (!existsSync(g)) continue;
         const body = jdBody(readFileSync(g, 'utf8'));
-        if (body.length > best.length) best = body;
+        if (body.length > best.length && !notThePosting(row, body)) best = body;      // a list page is not another copy of the ad
       }
       return best;
     };
