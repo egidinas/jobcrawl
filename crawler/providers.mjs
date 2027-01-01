@@ -203,7 +203,9 @@ const DIEHL = 'https://new.diehl.com/career/';
 async function diehlPortal(entry) {
   const jobs = [], seen = new Set(), want = entry.filter_text ? new RegExp(entry.filter_text, 'i') : null;
   for (let page = 1; page <= PAGE_CAP; page++) {
-    const html = await get(`${DIEHL}de/vacancy/search-result?p=${page}`, { json: false });
+    let html;
+    try { html = await get(`${DIEHL}de/vacancy/search-result?p=${page}`, { json: false }); }
+    catch (e) { if (page > 1 && e instanceof PostingClosedError) break; throw e; }   // 404 past the last page
     if (page === 1) requireMarkup(html, /title-block|stellenboerse/i, 'umantis', 'Diehl result list');
     let fresh = 0;
     for (const m of String(html).matchAll(/<a href="(\/career\/[^"]*\/vacancies\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
